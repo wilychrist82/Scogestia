@@ -10,14 +10,14 @@ import {
 } from '@/app/actions/academique'
 import Link from 'next/link'
 import { sortClasses } from '@/lib/classes'
-import { 
-  ChevronRight, 
-  Table, 
-  Save, 
-  Loader2, 
-  User, 
-  ChevronLeft, 
-  CheckCircle2, 
+import {
+  ChevronRight,
+  Table,
+  Save,
+  Loader2,
+  User,
+  ChevronLeft,
+  CheckCircle2,
   AlertCircle,
   BookOpen,
   Calendar,
@@ -45,9 +45,9 @@ import {
   getMonthNumberFromTrimester,
   parseCellScoreInput,
 } from '@/lib/primary-class-grid'
-import { 
-  getCoefficientForSubject, 
-  detectClassSeriesKey, 
+import {
+  getCoefficientForSubject,
+  detectClassSeriesKey,
   LYCEE_SERIES_CONFIG,
   getPrimarySubjectMaxScore,
   detectPrimaryLevel,
@@ -83,11 +83,11 @@ const CATEGORY_PRIORITY: Record<string, number> = {
   'Général': 5,
 }
 
-export function NotesManager({ 
-  classes, 
-  subjects, 
-  students, 
-  primaryGrades, 
+export function NotesManager({
+  classes,
+  subjects,
+  students,
+  primaryGrades,
   secondaryGrades,
   isTeacher = false,
   schoolName,
@@ -168,7 +168,7 @@ export function NotesManager({
 
   const filteredClasses = sortClasses(classes.filter(c => {
     const full = ((c.level || '') + ' ' + (c.name || '')).toLowerCase();
-    
+
     if (selectedCycle === 'maternelle') {
       return ['s1', 's2', 'section1', 'section2', 'maternelle', 'ps', 'ms', 'gs'].some(k => full.includes(k));
     }
@@ -190,7 +190,7 @@ export function NotesManager({
   // Primary subjects sorted neatly by official curriculum order (Lecture followed directly by Étude de texte)
   const filteredPrimarySubjects = useMemo(() => {
     const list = localSubjects.filter(s => !s.cycle || s.cycle.toLowerCase() === 'primaire' || s.cycle.toLowerCase() === 'maternelle')
-    
+
     // Déduplication stricte par nom normalisé
     const seen = new Set<string>()
     const deduplicated: typeof list = []
@@ -765,7 +765,7 @@ export function NotesManager({
     setError(null)
     setSuccess(null)
     const formData = new FormData(e.currentTarget)
-    
+
     startTransition(async () => {
       if (isPrimaryCycle) {
         const result = await savePrimaryGrades(null, formData)
@@ -792,7 +792,7 @@ export function NotesManager({
             })
           }
           setAllPrimaryGrades(updatedGrades)
-          
+
           const studentName = currentStudent ? `${currentStudent.last_name} ${currentStudent.first_name}` : 'Élève'
           setSuccess(`Notes de ${studentName} enregistrées avec succès !`)
           setTimeout(() => setSuccess(null), 4000)
@@ -842,9 +842,9 @@ export function NotesManager({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-[var(--color-surface)] custom-scrollbar">
-      <div className="max-w-[1440px] mx-auto space-y-6">
-        
+    <div className="flex-1 overflow-y-auto bg-[var(--color-surface)] custom-scrollbar">
+      <div className="w-full max-w-[1800px] mx-auto space-y-5">
+
         {/* En-tête Exécutif — Scogestia Slate & Emerald */}
         <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F172A] via-[#132A3E] to-[#064E3B] px-6 py-5 text-white shadow-[0_14px_34px_-14px_rgba(6,78,59,0.5)] ring-1 ring-emerald-400/20 sm:px-7 sm:py-6 xl:flex-row xl:items-center">
           <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -926,18 +926,18 @@ export function NotesManager({
         )}
 
         <div className="bg-[var(--color-surface-container-lowest)] rounded-xl border border-[var(--color-outline-variant)] shadow-sm flex flex-col overflow-hidden">
-          
+
           {/* Top Filter Bar */}
           <div className="p-4 border-b border-[var(--color-outline-variant)] flex flex-wrap gap-4 bg-[var(--color-surface-bright)] items-end">
-            
+
             {/* Niveau */}
             <div className="flex flex-col gap-1.5 flex-1 min-w-[150px]">
               <label className="text-sm font-semibold text-[var(--color-on-surface)] flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[var(--color-on-surface-variant)]" />
                 Niveau
               </label>
-              <select 
-                value={selectedCycle} 
+              <select
+                value={selectedCycle}
                 onChange={(e) => {
                   const val = e.target.value
                   setSelectedCycle(val)
@@ -958,15 +958,15 @@ export function NotesManager({
                 <option value="lycee">Lycée (Semestriel)</option>
               </select>
             </div>
-            
+
             {/* Classe */}
             <div className="flex flex-col gap-1.5 flex-1 min-w-[150px]">
               <label className="text-sm font-semibold text-[var(--color-on-surface)] flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4 text-[var(--color-on-surface-variant)]" />
                 Classe
               </label>
-              <select 
-                value={selectedClass} 
+              <select
+                value={selectedClass}
                 onChange={(e) => {
                   setSelectedClass(e.target.value)
                   setSelectedStudent('')
@@ -1045,8 +1045,8 @@ export function NotesManager({
                       </button>
                     )}
                   </div>
-                  <select 
-                    value={selectedStudent} 
+                  <select
+                    value={selectedStudent}
                     onChange={(e) => setSelectedStudent(e.target.value)}
                     disabled={!selectedClass}
                     className="h-11 px-3 border border-[var(--color-outline-variant)] rounded-lg text-sm focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] font-medium disabled:opacity-50 disabled:bg-gray-50"
@@ -1068,14 +1068,14 @@ export function NotesManager({
               /* In Secondary mode: 3rd selector is Matière */
               <div className="flex flex-col gap-1.5 flex-1 min-w-[180px]">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Matière</label>
-                <select 
-                  value={selectedSubject} 
+                <select
+                  value={selectedSubject}
                   onChange={(e) => setSelectedSubject(e.target.value)}
                   className="h-11 px-3 border border-[var(--color-outline-variant)] rounded-lg text-sm focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] font-medium"
                 >
                   <option value="">Sélectionner une matière...</option>
                   {filteredSecondarySubjects.map(s => {
-                    const currentCoef = selectedClassObj 
+                    const currentCoef = selectedClassObj
                       ? getCoefficientForSubject(s.name, selectedClassObj.name, selectedClassObj.level, (s as any).coefficient || 2)
                       : null
                     return (
@@ -1095,8 +1095,8 @@ export function NotesManager({
                   <Calendar className="w-4 h-4 text-[var(--color-on-surface-variant)]" />
                   Trimestre
                 </label>
-                <select 
-                  value={selectedTerm} 
+                <select
+                  value={selectedTerm}
                   onChange={(e) => setSelectedTerm(e.target.value)}
                   className="h-11 px-3 border border-[var(--color-outline-variant)] rounded-lg text-sm focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] font-medium"
                 >
@@ -1113,8 +1113,8 @@ export function NotesManager({
                   <Calendar className="w-4 h-4 text-[var(--color-on-surface-variant)]" />
                   Semestre
                 </label>
-                <select 
-                  value={selectedTerm} 
+                <select
+                  value={selectedTerm}
                   onChange={(e) => setSelectedTerm(e.target.value)}
                   className="h-11 px-3 border border-[var(--color-outline-variant)] rounded-lg text-sm focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] font-medium"
                 >
@@ -1127,8 +1127,8 @@ export function NotesManager({
             {selectedCycle === 'secondaire' && (
               <div className="flex flex-col gap-1.5 flex-1 min-w-[150px]">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Période</label>
-                <select 
-                  value={selectedTerm} 
+                <select
+                  value={selectedTerm}
                   onChange={(e) => setSelectedTerm(e.target.value)}
                   className="h-11 px-3 border border-[var(--color-outline-variant)] rounded-lg text-sm focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] font-medium"
                 >
@@ -1207,7 +1207,7 @@ export function NotesManager({
                 </button>
               </div>
             ) : !selectedStudent ? (
-              /* Étape 3 : Grille collective de saisie directe par classe (N°, Nom et Prénoms, Sexe, Disciplines, Total, Moyenne) */
+              /* Étape 3 : Grille collective de saisie directe par classe (N°, Nom et Prénoms, Sexe, Disciplines, Total, Moyenne, Rang) */
               <PrimaryClassMatrixGrid
                 classId={selectedClass}
                 className={selectedClassObj?.name || ''}
@@ -1411,14 +1411,14 @@ export function NotesManager({
                         </th>
                       </tr>
                     </thead>
-                    
+
                     <tbody className="divide-y divide-[var(--color-outline-variant)] text-sm">
                       {filteredPrimarySubjects.map((subject, subjIdx) => {
                         const cat = subject.category || 'Général'
                         const maxScore = getPrimarySubjectMaxScore(subject.name, selectedClassObj?.name, selectedClassObj?.level)
                         return (
                           <tr key={subject.id} className="hover:bg-[var(--color-surface-container-lowest)]/80 bg-[var(--color-surface-container-lowest)] transition-colors group">
-                            
+
                             {/* Sticky Subject Cell */}
                             <td className="py-2.5 px-4 sticky left-0 bg-[var(--color-surface-container-lowest)] group-hover:bg-[var(--color-surface-bright)] z-10 border-r border-[var(--color-outline-variant)] shadow-[1px_0_0_var(--color-outline-variant)] min-w-[280px]">
                               <div className="flex flex-col">
@@ -1442,12 +1442,12 @@ export function NotesManager({
                               const isOutOfRange = currentVal !== '' && (parseFloat(currentVal) < 0 || parseFloat(currentVal) > maxScore);
 
                               return (
-                                <td 
-                                  key={i} 
+                                <td
+                                  key={i}
                                   className={`py-1.5 px-1.5 text-center ${month === 3 || month === 6 ? 'border-r border-[var(--color-outline-variant)]' : ''}`}
                                 >
-                                  <input 
-                                    type="number" 
+                                  <input
+                                    type="number"
                                     step="0.25"
                                     min="0"
                                     max={maxScore}
@@ -1463,24 +1463,23 @@ export function NotesManager({
                                     }}
                                     onKeyDown={(e) => handleKeyDown(e, subjIdx, month)}
                                     placeholder={`/${maxScore}`}
-                                    className={`w-16 h-9 text-center font-semibold text-sm border rounded-lg outline-none transition-all ${
-                                      isOutOfRange 
-                                        ? 'border-red-500 bg-red-50 text-red-700 focus:ring-2 focus:ring-red-200' 
-                                        : currentVal !== '' 
-                                          ? 'border-[var(--color-primary)]/40 bg-[var(--color-primary)]/5 text-[var(--color-on-surface)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20' 
-                                          : 'border-[var(--color-outline-variant)] bg-[var(--color-surface)] text-[var(--color-on-surface)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20'
-                                    }`}
+                                    className={`w-16 h-9 text-center font-semibold text-sm border rounded-lg outline-none transition-all ${isOutOfRange
+                                      ? 'border-red-500 bg-red-50 text-red-700 focus:ring-2 focus:ring-red-200'
+                                      : currentVal !== ''
+                                        ? 'border-[var(--color-primary)]/40 bg-[var(--color-primary)]/5 text-[var(--color-on-surface)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20'
+                                        : 'border-[var(--color-outline-variant)] bg-[var(--color-surface)] text-[var(--color-on-surface)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20'
+                                      }`}
                                   />
                                   {/* Dynamic max score and previous grade tracking */}
-                                  <input 
-                                    type="hidden" 
-                                    name={`max_${subject.id}`} 
-                                    value={maxScore} 
+                                  <input
+                                    type="hidden"
+                                    name={`max_${subject.id}`}
+                                    value={maxScore}
                                   />
-                                  <input 
-                                    type="hidden" 
-                                    name={`orig_${month}_${subject.id}`} 
-                                    value={hasPrevScore ? "1" : "0"} 
+                                  <input
+                                    type="hidden"
+                                    name={`orig_${month}_${subject.id}`}
+                                    value={hasPrevScore ? "1" : "0"}
                                   />
                                 </td>
                               )
@@ -1494,15 +1493,14 @@ export function NotesManager({
                                 <>
                                   <td className="py-1.5 px-2 text-center border-l border-[var(--color-outline-variant)] bg-[var(--color-surface-container-lowest)]">
                                     {dStat && dStat.count > 0 ? (
-                                      <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-bold ${
-                                        maxScore === 20
-                                          ? parseFloat(dStat.avgOnScale || '0') >= 10
-                                            ? 'bg-blue-100 text-blue-900 border border-blue-200'
-                                            : 'bg-red-100 text-red-800 border border-red-200'
-                                          : isPass
-                                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                            : 'bg-red-100 text-red-800 border border-red-200'
-                                      }`}>
+                                      <span className={`inline-block px-2.5 py-0.5 rounded text-xs font-bold ${maxScore === 20
+                                        ? parseFloat(dStat.avgOnScale || '0') >= 10
+                                          ? 'bg-blue-100 text-blue-900 border border-blue-200'
+                                          : 'bg-red-100 text-red-800 border border-red-200'
+                                        : isPass
+                                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                          : 'bg-red-100 text-red-800 border border-red-200'
+                                        }`}>
                                         {dStat.avgOnScale} <span className="text-[10px] font-normal opacity-75">/ {maxScore}</span>
                                       </span>
                                     ) : (
@@ -1546,8 +1544,8 @@ export function NotesManager({
                           const calc = monthCalculations[month];
 
                           return (
-                            <td 
-                              key={i} 
+                            <td
+                              key={i}
                               className={`py-2.5 px-2 text-center ${month === 3 || month === 6 ? 'border-r border-[var(--color-outline-variant)]' : ''}`}
                             >
                               {calc && calc.count > 0 ? (
@@ -1602,14 +1600,13 @@ export function NotesManager({
                           const isPass = avgNum !== null && avgNum >= 5;
 
                           return (
-                            <td 
-                              key={i} 
+                            <td
+                              key={i}
                               className={`py-2.5 px-2 text-center ${month === 3 || month === 6 ? 'border-r border-[var(--color-outline-variant)]' : ''}`}
                             >
                               {calc?.avg ? (
-                                <span className={`inline-block px-2 py-0.5 rounded font-bold text-xs ${
-                                  isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                                }`}>
+                                <span className={`inline-block px-2 py-0.5 rounded font-bold text-xs ${isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                                  }`}>
                                   {calc.avg}
                                 </span>
                               ) : (
@@ -1622,11 +1619,10 @@ export function NotesManager({
                         <td className="py-2.5 px-2 text-center border-l border-[var(--color-outline-variant)] bg-[var(--color-surface-container-high)] font-bold text-xs" colSpan={2}>
                           {termSummaries && termSummaries.annual.avg ? (
                             <div className="flex flex-col items-center">
-                              <span className={`inline-block px-2.5 py-0.5 rounded font-extrabold text-xs shadow-2xs ${
-                                parseFloat(termSummaries.annual.avg) >= 5
-                                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                                  : 'bg-red-100 text-red-900 border border-red-200'
-                              }`}>
+                              <span className={`inline-block px-2.5 py-0.5 rounded font-extrabold text-xs shadow-2xs ${parseFloat(termSummaries.annual.avg) >= 5
+                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                : 'bg-red-100 text-red-900 border border-red-200'
+                                }`}>
                                 {termSummaries.annual.avg} / 10
                               </span>
                               <span className="text-[9px] font-normal text-[var(--color-on-surface-variant)] mt-0.5">
@@ -1657,8 +1653,8 @@ export function NotesManager({
                           const r = computedPrimaryRanks[month]?.[selectedStudent]?.rankText;
 
                           return (
-                            <td 
-                              key={i} 
+                            <td
+                              key={i}
                               className={`py-2 px-2 text-center ${month === 3 || month === 6 ? 'border-r border-[var(--color-outline-variant)]' : ''}`}
                             >
                               {r ? (
@@ -1697,9 +1693,9 @@ export function NotesManager({
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <button 
-                      type="submit" 
-                      disabled={isPending} 
+                    <button
+                      type="submit"
+                      disabled={isPending}
                       onClick={() => setNextAfterSave(false)}
                       className="px-5 py-2.5 rounded-lg text-sm font-semibold bg-[var(--color-surface)] border border-[var(--color-outline-variant)] text-[var(--color-on-surface)] hover:bg-[var(--color-surface-container-high)] transition-all disabled:opacity-50 flex items-center gap-2 shadow-2xs cursor-pointer"
                     >
@@ -1708,9 +1704,9 @@ export function NotesManager({
                     </button>
 
                     {hasNextStudent && (
-                      <button 
-                        type="submit" 
-                        disabled={isPending} 
+                      <button
+                        type="submit"
+                        disabled={isPending}
                         onClick={() => setNextAfterSave(true)}
                         className="px-6 py-2.5 rounded-lg text-sm font-semibold bg-[var(--color-primary)] text-white hover:opacity-90 transition-all disabled:opacity-50 flex items-center gap-2 shadow-sm cursor-pointer"
                       >
@@ -1750,7 +1746,7 @@ export function NotesManager({
                 <input type="hidden" name="classId" value={selectedClass} />
                 <input type="hidden" name="subjectId" value={selectedSubject} />
                 <input type="hidden" name="term" value={selectedTerm} />
-                
+
                 <div className="overflow-x-auto min-h-[400px] custom-scrollbar">
                   <table className="w-full text-left border-collapse whitespace-nowrap">
                     <thead>
@@ -1775,11 +1771,11 @@ export function NotesManager({
                             {student.last_name} {student.first_name}
                             {student.matricule && <span className="text-xs text-[var(--color-on-surface-variant)] block font-normal">{student.matricule}</span>}
                           </td>
-                          
+
                           <td className="py-2 px-2 text-center">
-                            <input 
+                            <input
                               key={`${selectedClass}_${selectedSubject}_${selectedTerm}_${student.id}_class`}
-                              type="number" 
+                              type="number"
                               step="0.25"
                               min="0"
                               max="20"
@@ -1789,9 +1785,9 @@ export function NotesManager({
                             />
                           </td>
                           <td className="py-2 px-2 text-center">
-                            <input 
+                            <input
                               key={`${selectedClass}_${selectedSubject}_${selectedTerm}_${student.id}_comp`}
-                              type="number" 
+                              type="number"
                               step="0.25"
                               min="0"
                               max="20"
@@ -1805,7 +1801,7 @@ export function NotesManager({
                     </tbody>
                   </table>
                 </div>
-                
+
                 <div className="p-4 border-t border-[var(--color-outline-variant)] bg-[var(--color-surface-bright)] flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-[var(--color-on-surface-variant)]">
                     Barème sur <strong>20</strong> · Utilisez l&apos;en-tête ci-dessus pour l&apos;import ou l&apos;export Excel complet de la classe.

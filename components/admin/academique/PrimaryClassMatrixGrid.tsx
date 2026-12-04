@@ -321,11 +321,10 @@ export function PrimaryClassMatrixGrid({
             type="button"
             onClick={triggerSave}
             disabled={isSaving || matrix.invalidCellCount > 0 || pendingDiff.totalChanges === 0}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed ${
-              pendingDiff.totalChanges > 0 && matrix.invalidCellCount === 0
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed ${pendingDiff.totalChanges > 0 && matrix.invalidCellCount === 0
                 ? 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 ring-2 ring-emerald-300/40'
                 : 'bg-white/15 text-white/70 border border-white/15'
-            }`}
+              }`}
           >
             {isSaving ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -350,22 +349,20 @@ export function PrimaryClassMatrixGrid({
             <button
               type="button"
               onClick={() => setViewMode('alpha')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewMode === 'alpha'
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'alpha'
                   ? 'bg-[#1B365D] text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
-              }`}
+                }`}
             >
               Ordre alphabétique ({matrix.enrolledCount})
             </button>
             <button
               type="button"
               onClick={() => setViewMode('merit_all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'merit_all'
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === 'merit_all'
                   ? 'bg-[#1B365D] text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
-              }`}
+                }`}
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span>Ordre de mérite (Tous)</span>
@@ -373,11 +370,10 @@ export function PrimaryClassMatrixGrid({
             <button
               type="button"
               onClick={() => setViewMode('merit_passing')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'merit_passing'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === 'merit_passing'
                   ? 'bg-emerald-600 text-white shadow-2xs'
                   : 'text-emerald-800 hover:bg-emerald-50'
-              }`}
+                }`}
             >
               <Trophy className="w-3.5 h-3.5" />
               <span>
@@ -408,18 +404,16 @@ export function PrimaryClassMatrixGrid({
               <button
                 type="button"
                 onClick={() => onScaleChange(20)}
-                className={`px-2.5 rounded text-xs font-bold cursor-pointer transition-colors ${
-                  scale === 20 ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
+                className={`px-2.5 rounded text-xs font-bold cursor-pointer transition-colors ${scale === 20 ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
               >
                 / 20
               </button>
               <button
                 type="button"
                 onClick={() => onScaleChange(10)}
-                className={`px-2.5 rounded text-xs font-bold cursor-pointer transition-colors ${
-                  scale === 10 ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
+                className={`px-2.5 rounded text-xs font-bold cursor-pointer transition-colors ${scale === 10 ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
               >
                 / 10
               </button>
@@ -455,15 +449,29 @@ export function PrimaryClassMatrixGrid({
         </div>
       </div>
 
-      {/* Tableau Excel interactif : Élèves figés à gauche | Disciplines au centre | Total et Moyenne à droite */}
-      <div className="overflow-auto max-h-[64vh] bg-white custom-scrollbar">
-        <table className="w-full border-separate border-spacing-0 text-xs">
+      {/* Tableau Excel interactif :
+          - Sur PC (lg+) : toutes les disciplines + Total + Moyenne + Rang tiennent en 100% de la largeur sans barre horizontale
+          - Sur Mobile (< lg) : défilement horizontal tactile fluide avec N°/Nom/Sexe figés à gauche */}
+      <div className="overflow-x-auto lg:overflow-x-hidden overflow-y-auto max-h-[68vh] bg-white custom-scrollbar">
+        <table className="w-full max-lg:w-max max-lg:min-w-full lg:table-fixed border-separate border-spacing-0 text-xs">
+          <colgroup>
+            <col className="w-[38px] lg:w-[30px] 2xl:w-[36px]" />
+            <col className="w-[172px] lg:w-[144px] xl:w-[155px] 2xl:w-[195px]" />
+            <col className="w-[38px] lg:w-[30px] 2xl:w-[36px]" />
+            {matrix.subjects.map(sub => (
+              <col key={sub.id} className="w-[52px] lg:w-auto" />
+            ))}
+            <col className="w-[64px] lg:w-[48px] xl:w-[50px] 2xl:w-[58px]" />
+            <col className="w-[68px] lg:w-[54px] xl:w-[56px] 2xl:w-[64px]" />
+            <col className="w-[58px] lg:w-[46px] xl:w-[48px] 2xl:w-[56px]" />
+          </colgroup>
+
           <thead>
             {/* Row 1 : Groupes */}
-            <tr className="h-8 bg-[#1B365D] text-white font-bold text-[11px] tracking-wider uppercase">
+            <tr className="h-8 bg-[#1B365D] text-white font-bold text-[10.5px] tracking-wider uppercase">
               <th
                 colSpan={3}
-                className="sticky top-0 left-0 z-40 w-[300px] min-w-[300px] py-1.5 px-2 text-center bg-[#1B365D] border-b border-r border-slate-600 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.35)]"
+                className="sticky top-0 max-lg:left-0 z-40 py-1.5 px-2 text-center bg-[#1B365D] border-b border-r border-slate-600 max-lg:shadow-[2px_0_6px_-2px_rgba(15,23,42,0.35)]"
               >
                 ÉLÈVES
               </th>
@@ -474,22 +482,22 @@ export function PrimaryClassMatrixGrid({
                 NOTES PAR DISCIPLINE ({matrix.subjects.length})
               </th>
               <th
-                colSpan={2}
-                className="sticky top-0 xl:right-0 z-30 xl:z-40 w-[164px] min-w-[164px] py-1.5 px-2 text-center bg-[#0B3B2E] border-b border-slate-600 xl:shadow-[-2px_0_6px_-2px_rgba(15,23,42,0.35)]"
+                colSpan={3}
+                className="sticky top-0 z-30 py-1.5 px-1 text-center bg-[#0B3B2E] border-b border-slate-600"
               >
-                TOTAUX &amp; MOYENNES
+                TOTAUX, MOY. &amp; RANG
               </th>
             </tr>
 
             {/* Row 2 : En-têtes détaillés */}
-            <tr className="bg-[#1B365D] text-white font-bold text-xs">
-              <th className="sticky top-8 left-0 z-40 w-[44px] min-w-[44px] max-w-[44px] py-2 px-1.5 text-center bg-[#1B365D] border-b border-r border-slate-600">
+            <tr className="bg-[#1B365D] text-white font-bold text-[11px]">
+              <th className="sticky top-8 max-lg:left-0 z-40 max-lg:w-[38px] max-lg:min-w-[38px] py-2 px-1 text-center bg-[#1B365D] border-b border-r border-slate-600">
                 N°
               </th>
-              <th className="sticky top-8 left-[44px] z-40 w-[210px] min-w-[210px] max-w-[210px] py-2 px-3 text-left bg-[#1B365D] border-b border-r border-slate-600">
+              <th className="sticky top-8 max-lg:left-[38px] z-40 max-lg:w-[172px] max-lg:min-w-[172px] py-2 px-2 text-left bg-[#1B365D] border-b border-r border-slate-600">
                 Nom et Prénom
               </th>
-              <th className="sticky top-8 left-[254px] z-40 w-[46px] min-w-[46px] max-w-[46px] py-2 px-1 text-center bg-[#1B365D] border-b border-r border-slate-500 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.35)]">
+              <th className="sticky top-8 max-lg:left-[210px] z-40 max-lg:w-[38px] max-lg:min-w-[38px] py-2 px-0.5 text-center bg-[#1B365D] border-b border-r border-slate-500 max-lg:shadow-[2px_0_6px_-2px_rgba(15,23,42,0.35)]">
                 Sexe
               </th>
 
@@ -497,25 +505,24 @@ export function PrimaryClassMatrixGrid({
                 <th
                   key={sub.id}
                   title={`${sub.name} — Barème /${sub.maxScore}`}
-                  className="sticky top-8 z-20 w-[56px] min-w-[56px] max-w-[56px] bg-[#1B365D] border-b border-r border-slate-600 px-1 pt-2 pb-1.5 align-bottom"
+                  className="sticky top-8 z-20 max-lg:w-[52px] max-lg:min-w-[52px] bg-[#1B365D] border-b border-r border-slate-600 px-0.5 pt-2 pb-1.5 align-bottom"
                 >
-                  <div className="flex flex-col items-center justify-end gap-1.5 h-36">
+                  <div className="flex flex-col items-center justify-end gap-1 h-32 xl:h-36">
                     <div
-                      className="text-[11px] font-semibold leading-tight text-center text-white/95 overflow-hidden"
+                      className="text-[10px] xl:text-[10.5px] font-semibold leading-tight text-center text-white/95 overflow-hidden"
                       style={{
                         writingMode: 'vertical-rl',
                         transform: 'rotate(180deg)',
-                        maxHeight: '112px',
+                        maxHeight: '108px',
                       }}
                     >
                       {sub.name}
                     </div>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-tight ${
-                        sub.maxScore === 20
+                      className={`px-1 py-0.5 rounded text-[8.5px] font-extrabold tracking-tight ${sub.maxScore === 20
                           ? 'bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30'
                           : 'bg-white/10 text-slate-200'
-                      }`}
+                        }`}
                     >
                       /{sub.maxScore}
                     </span>
@@ -523,11 +530,14 @@ export function PrimaryClassMatrixGrid({
                 </th>
               ))}
 
-              <th className="sticky top-8 xl:right-[88px] z-20 xl:z-40 w-[76px] min-w-[76px] max-w-[76px] py-2 px-2 text-center bg-[#0B3B2E] border-b border-r border-emerald-700/70 xl:shadow-[-2px_0_6px_-2px_rgba(15,23,42,0.35)]">
+              <th className="sticky top-8 z-20 max-lg:w-[64px] max-lg:min-w-[64px] py-2 px-0.5 text-center bg-[#0B3B2E] border-b border-r border-emerald-700/70">
                 Total
               </th>
-              <th className="sticky top-8 xl:right-0 z-20 xl:z-40 w-[88px] min-w-[88px] max-w-[88px] py-2 px-2 text-center bg-[#0B3B2E] border-b border-emerald-700/70">
+              <th className="sticky top-8 z-20 max-lg:w-[68px] max-lg:min-w-[68px] py-2 px-0.5 text-center bg-[#0B3B2E] border-b border-r border-emerald-700/70">
                 Moyenne
+              </th>
+              <th className="sticky top-8 z-20 max-lg:w-[58px] max-lg:min-w-[58px] py-2 px-0.5 text-center bg-[#0B3B2E] border-b border-emerald-700/70">
+                Rang
               </th>
             </tr>
           </thead>
@@ -536,7 +546,7 @@ export function PrimaryClassMatrixGrid({
             {displayedRows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={3 + matrix.subjects.length + 2}
+                  colSpan={3 + matrix.subjects.length + 3}
                   className="py-12 px-6 text-center text-sm text-slate-500 border-b border-slate-200"
                 >
                   {viewMode === 'merit_passing'
@@ -555,20 +565,20 @@ export function PrimaryClassMatrixGrid({
                     key={row.student.id}
                     className={`${rowBg} hover:bg-sky-50/80 transition-colors group`}
                   >
-                    {/* N° figé gauche */}
+                    {/* N° figé gauche sur mobile */}
                     <td
-                      className={`sticky left-0 z-10 w-[44px] min-w-[44px] py-1.5 px-1.5 text-center font-semibold text-slate-500 border-b border-r border-slate-200 tabular-nums ${rowBg} group-hover:bg-sky-50`}
+                      className={`max-lg:sticky max-lg:left-0 max-lg:z-10 py-1.5 px-1 text-center font-semibold text-slate-500 border-b border-r border-slate-200 tabular-nums text-[11px] ${rowBg} group-hover:bg-sky-50`}
                     >
                       {rowIdx + 1}
                     </td>
 
-                    {/* Nom et Prénom figé gauche + lien discret vers fiche 9 mois */}
+                    {/* Nom et Prénom figé gauche sur mobile + lien discret vers fiche 9 mois */}
                     <td
-                      className={`sticky left-[44px] z-10 w-[210px] min-w-[210px] max-w-[210px] py-1 px-2.5 border-b border-r border-slate-200 ${rowBg} group-hover:bg-sky-50`}
+                      className={`max-lg:sticky max-lg:left-[38px] max-lg:z-10 max-lg:w-[172px] max-lg:min-w-[172px] max-lg:max-w-[172px] py-1 px-1.5 xl:px-2 border-b border-r border-slate-200 ${rowBg} group-hover:bg-sky-50`}
                     >
-                      <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center justify-between gap-1 min-w-0">
                         <span
-                          className="font-bold text-slate-900 truncate"
+                          className="font-bold text-slate-900 truncate text-[11px] xl:text-xs"
                           title={row.fullName}
                         >
                           {row.fullName}
@@ -577,23 +587,22 @@ export function PrimaryClassMatrixGrid({
                           type="button"
                           onClick={() => onOpenStudentFiche(row.student.id)}
                           title={`Ouvrir la fiche 9 mois de ${row.fullName}`}
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 px-1.5 py-0.5 rounded bg-slate-200/80 hover:bg-[#1B365D] hover:text-white text-[10px] font-bold text-slate-700 transition-all cursor-pointer flex items-center gap-0.5"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 px-1 py-0.5 rounded bg-slate-200/80 hover:bg-[#1B365D] hover:text-white text-[9.5px] font-bold text-slate-700 transition-all cursor-pointer flex items-center gap-0.5"
                         >
-                          <UserCheck className="w-3 h-3" />
+                          <UserCheck className="w-2.5 h-2.5" />
                           <span>9m</span>
                         </button>
                       </div>
                     </td>
 
-                    {/* Sexe figé gauche */}
+                    {/* Sexe figé gauche sur mobile */}
                     <td
-                      className={`sticky left-[254px] z-10 w-[46px] min-w-[46px] py-1.5 px-1 text-center font-bold border-b border-r border-slate-300 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${rowBg} group-hover:bg-sky-50 ${
-                        row.gender === 'F'
+                      className={`max-lg:sticky max-lg:left-[210px] max-lg:z-10 py-1.5 px-0.5 text-center font-bold text-[11px] border-b border-r border-slate-300 max-lg:shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${rowBg} group-hover:bg-sky-50 ${row.gender === 'F'
                           ? 'text-rose-700'
                           : row.gender === 'M'
                             ? 'text-sky-700'
                             : 'text-slate-400'
-                      }`}
+                        }`}
                     >
                       {row.gender || '—'}
                     </td>
@@ -615,7 +624,7 @@ export function PrimaryClassMatrixGrid({
                       return (
                         <td
                           key={sub.id}
-                          className="p-1 text-center border-b border-r border-slate-200 align-middle"
+                          className="p-[2px] xl:p-[3px] text-center border-b border-r border-slate-200 align-middle"
                         >
                           <input
                             id={`matrix-cell-${monthNumber}-${rowIdx}-${colIdx}`}
@@ -632,38 +641,56 @@ export function PrimaryClassMatrixGrid({
                                 : `${row.fullName} · ${sub.name} (/${sub.maxScore})`
                             }
                             aria-label={`${row.fullName} - ${sub.name} sur ${sub.maxScore}`}
-                            className={`w-12 h-8 text-center text-[13px] font-bold rounded-md border outline-none transition-all tabular-nums ${
-                              isInvalid
+                            className={`w-full h-7 xl:h-8 px-0.5 text-center text-[11.5px] xl:text-[12.5px] font-bold rounded border outline-none transition-all tabular-nums ${isInvalid
                                 ? 'border-red-500 bg-red-50 text-red-700 ring-1 ring-red-400'
                                 : isModified
                                   ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 focus:ring-2 focus:ring-emerald-300'
                                   : rawVal.trim() !== ''
                                     ? 'border-slate-300 bg-white text-slate-900 focus:border-[#065F46] focus:ring-2 focus:ring-emerald-200'
                                     : 'border-slate-200/80 bg-slate-50/60 text-slate-700 placeholder:text-slate-300 focus:bg-white focus:border-[#065F46] focus:ring-2 focus:ring-emerald-200'
-                            }`}
+                              }`}
                           />
                         </td>
                       )
                     })}
 
-                    {/* Total (figé droite sur xl) */}
+                    {/* Total */}
                     <td
-                      className={`xl:sticky xl:right-[88px] xl:z-10 w-[76px] min-w-[76px] py-1.5 px-2 text-center font-extrabold text-slate-900 border-b border-r border-slate-200 xl:shadow-[-2px_0_6px_-2px_rgba(15,23,42,0.12)] tabular-nums ${rowBg} group-hover:bg-sky-50`}
+                      className={`py-1.5 px-1 text-center font-extrabold text-[11.5px] xl:text-xs text-slate-900 border-b border-r border-slate-200 tabular-nums ${rowBg} group-hover:bg-sky-50`}
                     >
                       {row.isAbsent ? '—' : fmtComma(row.totalPoints, 1)}
                     </td>
 
-                    {/* Moyenne (figée droite sur xl, rouge si < seuil) */}
+                    {/* Moyenne (rouge si < seuil) */}
                     <td
-                      className={`xl:sticky xl:right-0 xl:z-10 w-[88px] min-w-[88px] py-1.5 px-2 text-center font-extrabold border-b border-slate-200 tabular-nums ${rowBg} group-hover:bg-sky-50 ${
-                        row.isAbsent
+                      className={`py-1.5 px-1 text-center font-extrabold text-[11.5px] xl:text-xs border-b border-r border-slate-200 tabular-nums ${rowBg} group-hover:bg-sky-50 ${row.isAbsent
                           ? 'text-slate-400'
                           : isFailing
                             ? 'text-red-600'
                             : 'text-emerald-700'
-                      }`}
+                        }`}
                     >
                       {row.isAbsent ? '—' : fmtComma(row.average, 2)}
+                    </td>
+
+                    {/* Rang à l'extrême droite */}
+                    <td
+                      className={`py-1 px-0.5 text-center border-b border-slate-200 tabular-nums ${rowBg} group-hover:bg-sky-50`}
+                    >
+                      {row.isAbsent ? (
+                        <span className="text-slate-400 font-semibold">—</span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center justify-center rounded-md px-1 py-0.5 text-[10.5px] xl:text-[11px] font-extrabold whitespace-nowrap ${row.rankNum === 1
+                              ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300'
+                              : row.rankNum !== null && row.rankNum <= 3
+                                ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200'
+                                : 'text-slate-700'
+                            }`}
+                        >
+                          {row.rankText}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 )
@@ -677,7 +704,7 @@ export function PrimaryClassMatrixGrid({
       <div className="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="space-y-1">
           <p className="text-[11px] italic text-slate-600">
-            Calcul automatique en temps réel : Total des points et Moyenne / {scale} (en rouge si &lt; {matrix.passThreshold}/{scale}). Les rangs et appréciations sont générés automatiquement dans Bulletins &amp; Livrets.
+            Calcul automatique en temps réel : Total des points, Moyenne / {scale} (en rouge si &lt; {matrix.passThreshold}/{scale}) et Rang officiel ex-æquo. Les appréciations et bulletins complets sont générés dans Bulletins &amp; Livrets.
           </p>
           <p className="text-[11px] text-slate-500 font-medium">
             Astuce clavier : <strong className="text-slate-700">Entrée / ↓</strong> élève suivant ·{' '}
@@ -691,11 +718,10 @@ export function PrimaryClassMatrixGrid({
           type="button"
           onClick={triggerSave}
           disabled={isSaving || matrix.invalidCellCount > 0 || pendingDiff.totalChanges === 0}
-          className={`shrink-0 px-5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed ${
-            pendingDiff.totalChanges > 0 && matrix.invalidCellCount === 0
+          className={`shrink-0 px-5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed ${pendingDiff.totalChanges > 0 && matrix.invalidCellCount === 0
               ? 'bg-[#065F46] hover:bg-emerald-700 text-white'
               : 'bg-slate-200 text-slate-500'
-          }`}
+            }`}
         >
           {isSaving ? (
             <Loader2 className="w-4 h-4 animate-spin" />
