@@ -128,6 +128,7 @@ const comptableNavItems: NavItem[] = [
   { label: 'Frais scolaires', href: '/admin/finance/frais', icon: FileText },
   { label: 'Rapports financiers', href: '/admin/finance/rapports', icon: Activity },
   { label: 'Élèves (Consultation)', href: '/admin/eleves', icon: Users },
+  { label: 'Abonnement', href: '/admin/abonnement', icon: CreditCard },
   { label: 'Mon profil', href: '/admin/parametres/profil', icon: UserCog },
 ]
 

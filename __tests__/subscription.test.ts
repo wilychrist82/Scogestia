@@ -5,6 +5,8 @@ import {
   inferPlanDetails,
   formatSubscriptionPlanLabel,
   getPlanTierKey,
+  getSubscriptionBannerState,
+  TRIAL_WARNING_DAYS_THRESHOLD,
   addMonthsSafe,
 } from '../lib/subscription';
 import { isOwnerEmail } from '../lib/owner';
@@ -244,5 +246,57 @@ describe('SaaS Subscription & Multi-Tenant Entitlements', () => {
     expect(status.planName).toBe('Plan Standard');
     expect(status.isPro).toBe(false);
     expect(status.maxStudents).toBe(200);
+  });
+
+  it('shows no banner during days 1-11, red warning banner from day 12, and blocks after day 14', async () => {
+    expect(TRIAL_WARNING_DAYS_THRESHOLD).toBe(3);
+
+    // Jour 11 (4 jours restants) : pas encore de bannière rouge
+    expect(
+      getSubscriptionBannerState({ isExpired: false, daysRemaining: 4, status: 'trial' })
+    ).toEqual({
+      showBanner: false,
+      variant: null,
+      message: '',
+      ctaLabel: '',
+    });
+
+    // À partir du 12e jour (3 jours restants, puis 2, puis 1) : bannière d'avertissement rouge
+    const day12 = getSubscriptionBannerState({ isExpired: false, daysRemaining: 3, status: 'trial' });
+    expect(day12.showBanner).toBe(true);
+    expect(day12.variant).toBe('warning');
+    expect(day12.ctaLabel).toBe("S'abonner");
+    expect(day12.message).toContain('3 jours');
+
+    const day14 = getSubscriptionBannerState({ isExpired: false, daysRemaining: 1, status: 'trial' });
+    expect(day14.showBanner).toBe(true);
+    expect(day14.variant).toBe('warning');
+    expect(day14.message).toContain('1 jour');
+
+    // Fin du 14e jour : essai expiré -> bannière expirée + blocage total hors /admin/abonnement
+    const endedMs = Date.now() - 60 * 1000;
+    const mockExpired = createTableMock({
+      schools: {
+        id: 'school-trial-end',
+        name: 'École Fin Essai',
+        subscription_status: 'active',
+        subscription_plan: 'starter',
+        max_students: 200,
+      },
+      saas_subscriptions: {
+        status: 'trial',
+        plan_name: 'Essai Gratuit',
+        current_period_end: new Date(endedMs).toISOString(),
+      },
+    });
+
+    const expiredStatus = await getSchoolSubscriptionStatus(mockExpired, 'school-trial-end');
+    expect(expiredStatus.isExpired).toBe(true);
+    expect(expiredStatus.daysRemaining).toBe(0);
+
+    const expiredBanner = getSubscriptionBannerState(expiredStatus);
+    expect(expiredBanner.showBanner).toBe(true);
+    expect(expiredBanner.variant).toBe('expired');
+    expect(expiredBanner.ctaLabel).toBe("S'abonner");
   });
 });

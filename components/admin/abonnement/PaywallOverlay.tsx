@@ -38,7 +38,7 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
 
           <p className="text-sm sm:text-base text-[var(--color-on-surface-variant)] leading-relaxed">
             {schoolName ? <strong className="text-[var(--color-on-surface)]">{schoolName}</strong> : "Votre établissement"} doit 
-            activer ou renouveler son abonnement pour débloquer l'accès à la plateforme (élèves, notes, bulletins, caisse et rapports).
+            souscrire à un abonnement afin de poursuivre correctement l&apos;utilisation de la plateforme (élèves, notes, bulletins, caisse et rapports).
           </p>
 
           <div className="mt-4 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 font-medium">

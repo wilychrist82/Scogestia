@@ -38,7 +38,8 @@ export function AdminLayoutWrapper({
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [avatarOverride, setAvatarOverride] = useState<{ base: string | null; value: string | null } | null>(null)
   const pathname = usePathname()
-  const isAbonnementPage = pathname === '/admin/abonnement'
+  const isAbonnementPage =
+    pathname === '/admin/abonnement' || pathname.startsWith('/admin/abonnement/')
 
   useEffect(() => {
     setIsSidebarOpen(false)
@@ -72,9 +73,10 @@ export function AdminLayoutWrapper({
       ? avatarOverride.value
       : (userAvatar || null)
 
-  // Si l'abonnement est expiré et qu'on n'est pas sur la page d'abonnement,
-  // on affiche le PaywallOverlay qui bloque strictement l'accès.
-  const shouldBlockAccess = isExpired && navVariant === 'admin' && !isAbonnementPage
+  // Si l'abonnement est expiré et qu'on n'est pas sur la page d'abonnement (ou retour Chariow),
+  // on affiche le PaywallOverlay qui bloque strictement l'accès à tous les rôles de l'établissement (admin & comptable).
+  const isSchoolSpace = navVariant === 'admin' || navVariant === 'comptable'
+  const shouldBlockAccess = isExpired && isSchoolSpace && !isAbonnementPage
 
   return (
     <>

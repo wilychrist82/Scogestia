@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { UnauthorizedAccess } from '@/components/shared/UnauthorizedAccess'
 import { getRequestAdminContext, getRequestSubscriptionStatus } from '@/lib/auth/request-context'
+import { getSubscriptionBannerState } from '@/lib/subscription'
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrateur',
@@ -42,9 +43,10 @@ export default async function AdminLayout({
     : ROLE_LABELS[roleData?.role] || 'Administrateur'
   const userAvatar = user?.user_metadata?.avatar_url || null
 
-  // Vérification de l'abonnement via l'utilitaire centralisé (mis en cache pour la requête)
+  // Vérification de l'abonnement : bande rouge à partir du 12e jour (<= 3 jours restants) et blocage à la fin du 14e jour
   let showBanner = false
   let bannerMessage = ''
+  let ctaLabel = "S'abonner"
   let isExpired = false
   let daysRemaining = 0
 
@@ -57,13 +59,10 @@ export default async function AdminLayout({
     isExpired = subStatus.isExpired
     daysRemaining = subStatus.daysRemaining
 
-    if (isExpired) {
-      showBanner = true
-      bannerMessage = "Votre période d'essai ou abonnement a expiré. Veuillez choisir un plan pour continuer."
-    } else if (daysRemaining <= 5) {
-      showBanner = true
-      bannerMessage = `Votre abonnement expire dans ${daysRemaining} jour${daysRemaining > 1 ? 's' : ''}.`
-    }
+    const bannerState = getSubscriptionBannerState(subStatus)
+    showBanner = bannerState.showBanner
+    bannerMessage = bannerState.message
+    ctaLabel = bannerState.ctaLabel || (isExpired ? "S'abonner" : 'Renouveler')
   }
 
   return (
@@ -80,20 +79,16 @@ export default async function AdminLayout({
         isSuperAdmin={isPrivileged}
         banner={
           showBanner ? (
-            <div
-              className={`px-4 py-3 flex items-center justify-between shadow-sm z-50 ${
-                isExpired ? 'bg-[#d93025] text-white' : 'bg-[#f57f17] text-white'
-              }`}
-            >
+            <div className="px-4 py-3 flex items-center justify-between shadow-sm z-50 bg-[#d93025] text-white">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
                 <span>{bannerMessage}</span>
               </div>
               <Link
                 href="/admin/abonnement"
-                className="text-xs font-bold bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded transition-colors whitespace-nowrap ml-4"
+                className="text-xs font-bold bg-white text-[#d93025] hover:bg-red-50 px-3 py-1.5 rounded transition-colors whitespace-nowrap ml-4 shadow-xs"
               >
-                {isExpired ? "S'abonner" : 'Renouveler'}
+                {ctaLabel}
               </Link>
             </div>
           ) : null

@@ -239,6 +239,57 @@ export async function getSchoolSubscriptionStatus(supabase: SupabaseClient | any
 }
 
 /**
+ * Seuil d'alerte avant expiration (en jours restants) :
+ * Pour un essai gratuit de 14 jours, `daysRemaining <= 3` correspond exactement aux jours 12, 13 et 14.
+ */
+export const TRIAL_WARNING_DAYS_THRESHOLD = 3
+
+export type SubscriptionBannerState = {
+  showBanner: boolean
+  variant: 'expired' | 'warning' | null
+  message: string
+  ctaLabel: string
+}
+
+/**
+ * Calcule l'état de la bannière rouge d'expiration / pré-expiration (à partir du 12e jour d'essai).
+ */
+export function getSubscriptionBannerState(
+  subStatus: Pick<SubscriptionStatus, 'isExpired' | 'daysRemaining' | 'status'>
+): SubscriptionBannerState {
+  if (subStatus.isExpired) {
+    return {
+      showBanner: true,
+      variant: 'expired',
+      message:
+        "Votre période d'essai ou abonnement a expiré. Veuillez souscrire à un abonnement afin de poursuivre correctement l'utilisation.",
+      ctaLabel: "S'abonner",
+    }
+  }
+
+  if (subStatus.daysRemaining <= TRIAL_WARNING_DAYS_THRESHOLD) {
+    const dayWord = `jour${subStatus.daysRemaining > 1 ? 's' : ''}`
+    const message =
+      subStatus.status === 'trial'
+        ? `Votre essai gratuit expire dans ${subStatus.daysRemaining} ${dayWord}. Veuillez souscrire à un abonnement afin de poursuivre correctement l'utilisation.`
+        : `Votre abonnement expire dans ${subStatus.daysRemaining} ${dayWord}. Pensez à le renouveler pour poursuivre sans interruption.`
+    return {
+      showBanner: true,
+      variant: 'warning',
+      message,
+      ctaLabel: subStatus.status === 'trial' ? "S'abonner" : 'Renouveler',
+    }
+  }
+
+  return {
+    showBanner: false,
+    variant: null,
+    message: '',
+    ctaLabel: '',
+  }
+}
+
+/**
  * Vérifie si l'établissement possède un abonnement valide, sinon déclenche une erreur
  */
 export async function assertActiveSubscription(supabase: SupabaseClient | any, schoolId: string): Promise<SubscriptionStatus> {
