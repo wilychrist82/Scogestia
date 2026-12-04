@@ -1,13 +1,10 @@
 import { AdminLayoutWrapper } from '@/components/layout/AdminLayoutWrapper'
 import { SupportWidget } from '@/components/layout/SupportWidget'
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { UnauthorizedAccess } from '@/components/shared/UnauthorizedAccess'
-import { getSchoolSubscriptionStatus } from '@/lib/subscription'
-import { isOwnerEmail } from '@/lib/owner'
-import { ADMIN_SPACE_ROLES } from '@/lib/roles'
+import { getRequestAdminContext, getRequestSubscriptionStatus } from '@/lib/auth/request-context'
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrateur',
@@ -24,42 +21,20 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const adminCtx = await getRequestAdminContext()
 
-  if (!user) {
+  if (!adminCtx?.user) {
     redirect('/connexion')
   }
 
-  // Récupérer le rôle de l'utilisateur et l'école associée
-  const { data: roleData } = await supabase
-    .from('user_school_roles')
-    .select(`
-      school_id, 
-      full_name, 
-      role,
-      schools (
-        name,
-        city
-      )
-    `)
-    .eq('user_id', user.id)
-    .in('role', [...ADMIN_SPACE_ROLES])
-    .limit(1)
-    .maybeSingle()
+  const { user, roleData, isPrivileged } = adminCtx
 
   if (!roleData) {
     return <UnauthorizedAccess role="admin" />
   }
 
-  const schoolJoin = roleData.schools as unknown as { name: string; city: string | null } | { name: string; city: string | null }[] | null
-  const school = Array.isArray(schoolJoin) ? schoolJoin[0] ?? null : schoolJoin
-  const schoolName = school?.name || 'École inconnue'
-  const schoolCity = school?.city || ''
-
-  // Vérifier si Super Admin ou propriétaire du SaaS
-  const { data: isSuperAdmin } = await supabase.rpc('is_super_admin')
-  const isPrivileged = Boolean(isSuperAdmin || isOwnerEmail(user.email))
+  const schoolName = roleData.school?.name || 'École inconnue'
+  const schoolCity = roleData.school?.city || ''
 
   const userFullName = roleData?.full_name || 'Admin User'
   const userRoleLabel = isPrivileged
@@ -67,7 +42,7 @@ export default async function AdminLayout({
     : ROLE_LABELS[roleData?.role] || 'Administrateur'
   const userAvatar = user?.user_metadata?.avatar_url || null
 
-  // Vérification de l'abonnement via l'utilitaire centralisé
+  // Vérification de l'abonnement via l'utilitaire centralisé (mis en cache pour la requête)
   let showBanner = false
   let bannerMessage = ''
   let isExpired = false
@@ -78,7 +53,7 @@ export default async function AdminLayout({
     isExpired = false
     showBanner = false
   } else if (roleData?.school_id) {
-    const subStatus = await getSchoolSubscriptionStatus(supabase, roleData.school_id)
+    const subStatus = await getRequestSubscriptionStatus(roleData.school_id)
     isExpired = subStatus.isExpired
     daysRemaining = subStatus.daysRemaining
 

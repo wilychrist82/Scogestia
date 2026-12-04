@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getRequestAdminContext } from '@/lib/auth/request-context'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { format } from 'date-fns'
@@ -23,52 +24,82 @@ export const dynamic = 'force-dynamic'
 const nf = new Intl.NumberFormat('fr-FR')
 
 export default async function AdminDashboard() {
-  const supabase = await createClient()
+  const adminCtx = await getRequestAdminContext()
+  if (!adminCtx?.user) redirect('/connexion')
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/connexion')
-
-  const { data: roleData } = await supabase
-    .from('user_school_roles')
-    .select('school_id, full_name')
-    .eq('user_id', user.id)
-    .limit(1).maybeSingle()
-
+  const roleData = adminCtx.roleData
   const schoolId = roleData?.school_id
   if (!schoolId) {
     return <div className="p-8 text-center text-red-500 font-medium">Accès refusé ou école introuvable.</div>
   }
 
-  const { data: schoolData } = await supabase
-    .from('schools')
-    .select('name, current_academic_year')
-    .eq('id', schoolId)
-    .maybeSingle()
-
+  const supabase = await createClient()
+  const schoolData = roleData.school
   const academicYear = schoolData?.current_academic_year || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
 
-  const { count: studentCount } = await supabase
-    .from('students').select('*', { count: 'exact', head: true }).eq('school_id', schoolId)
+  // Date locale (et non UTC) pour ne pas décaler la journée d'appel
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
-  const { count: classesCount } = await supabase
-    .from('classes').select('*', { count: 'exact', head: true }).eq('school_id', schoolId)
+  // Exécuter toutes les requêtes du tableau de bord en parallèle en une seule vague
+  const [
+    { count: studentCount },
+    { count: classesCount },
+    { count: staffCount },
+    { data: allPayments },
+    { data: schedulesData },
+    { data: attendance },
+    { data: studentsData },
+    { data: overdueRaw },
+    { data: secGradesAlert },
+    { data: primGradesAlert },
+    { data: recentGrades },
+  ] = await Promise.all([
+    supabase.from('students').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
+    supabase.from('classes').select('*', { count: 'exact', head: true }).eq('school_id', schoolId),
+    supabase
+      .from('user_school_roles')
+      .select('*', { count: 'exact', head: true })
+      .eq('school_id', schoolId)
+      .in('role', [...ALL_STAFF_ROLES]),
+    supabase
+      .from('payments')
+      .select('amount, paid_at, schedule_id, due_id, student:students(first_name, last_name)')
+      .eq('school_id', schoolId)
+      .order('paid_at', { ascending: true }),
+    supabase
+      .from('payment_schedules')
+      .select('amount_due, due_date')
+      .eq('school_id', schoolId),
+    supabase.from('attendance').select('status').eq('school_id', schoolId).eq('date', today),
+    supabase.from('students').select('classes(name)').eq('school_id', schoolId),
+    supabase
+      .from('payment_schedules')
+      .select('id, amount_due, due_date, student:students(last_name, first_name, classes(name))')
+      .eq('school_id', schoolId)
+      .neq('status', 'paye')
+      .lt('due_date', today)
+      .order('due_date', { ascending: true })
+      .limit(20),
+    supabase
+      .from('secondary_grades')
+      .select('student_id, class_score, comp_score, student:students(id, first_name, last_name, classes(name))')
+      .eq('school_id', schoolId)
+      .limit(300),
+    supabase
+      .from('primary_grades')
+      .select('student_id, score, max_score, student:students(id, first_name, last_name, classes(name))')
+      .eq('school_id', schoolId)
+      .not('score', 'is', null)
+      .limit(300),
+    supabase
+      .from('grades')
+      .select('student_id, score, subject_name, student:students(id, first_name, last_name, classes(name))')
+      .eq('school_id', schoolId)
+      .not('score', 'is', null)
+      .limit(300),
+  ])
 
-  const { count: staffCount } = await supabase
-    .from('user_school_roles').select('*', { count: 'exact', head: true })
-    .eq('school_id', schoolId).in('role', [...ALL_STAFF_ROLES])
-
-  // ── Paiements réels groupés par mois ──
-  const { data: allPayments } = await supabase
-    .from('payments')
-    .select('amount, paid_at, schedule_id, due_id, student:students(first_name, last_name)')
-    .eq('school_id', schoolId)
-    .order('paid_at', { ascending: true })
-
-  // ── Total attendu calculé depuis les échéances réelles ──
-  const { data: schedulesData } = await supabase
-    .from('payment_schedules')
-    .select('amount_due, due_date')
-    .eq('school_id', schoolId)
   const totalAttendu = schedulesData?.reduce((acc, d) => acc + Number(d.amount_due || 0), 0) || 0
 
   const totalEncaisse = allPayments?.reduce((acc, p) => acc + Number(p.amount || 0), 0) || 0
@@ -100,11 +131,6 @@ export default async function AdminDashboard() {
   }))
   const currentMonthLabel = monthLabels[new Date().getMonth()]
 
-  // Date locale (et non UTC) pour ne pas décaler la journée d'appel
-  const now = new Date()
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const { data: attendance } = await supabase.from('attendance').select('status').eq('school_id', schoolId).eq('date', today)
-
   let pCount = 0, aCount = 0, rCount = 0
   attendance?.forEach(a => {
     if (a.status === 'present') pCount++
@@ -125,7 +151,6 @@ export default async function AdminDashboard() {
   ]
   const totalAtt = pCount + aCount + rCount
 
-  const { data: studentsData } = await supabase.from('students').select('classes(name)').eq('school_id', schoolId)
   const classCounts: Record<string, number> = {}
   studentsData?.forEach(s => {
     const cName = (s.classes as any)?.name || 'Sans classe'
@@ -177,15 +202,6 @@ export default async function AdminDashboard() {
   }))
 
   // Impayés : échéances dépassées non soldées, nettes des paiements reçus
-  const { data: overdueRaw } = await supabase
-    .from('payment_schedules')
-    .select('id, amount_due, due_date, student:students(last_name, first_name, classes(name))')
-    .eq('school_id', schoolId)
-    .neq('status', 'paye')
-    .lt('due_date', today)
-    .order('due_date', { ascending: true })
-    .limit(20)
-
   const paidByScheduleMap = new Map<string, number>()
   allPayments?.forEach((p: any) => {
     const schedId = p.schedule_id || p.due_id
@@ -204,29 +220,6 @@ export default async function AdminDashboard() {
   const recentPayments = allPayments?.slice(-5).reverse() || []
 
   // ── Alertes Pédagogiques réelles : élèves avec moyenne < 10/20 ──
-  const [
-    { data: secGradesAlert },
-    { data: primGradesAlert },
-    { data: recentGrades }
-  ] = await Promise.all([
-    supabase
-      .from('secondary_grades')
-      .select('student_id, class_score, comp_score, student:students(id, first_name, last_name, classes(name))')
-      .eq('school_id', schoolId)
-      .limit(300),
-    supabase
-      .from('primary_grades')
-      .select('student_id, score, max_score, student:students(id, first_name, last_name, classes(name))')
-      .eq('school_id', schoolId)
-      .not('score', 'is', null)
-      .limit(300),
-    supabase
-      .from('grades')
-      .select('student_id, score, subject_name, student:students(id, first_name, last_name, classes(name))')
-      .eq('school_id', schoolId)
-      .not('score', 'is', null)
-      .limit(300)
-  ])
 
   const studentScoresMap: Record<string, { student: any, scores: number[] }> = {}
   

@@ -5,13 +5,14 @@ import { revalidatePath } from 'next/cache'
 import { sendNotification } from './notifications'
 import { assertActiveSubscription } from '@/lib/subscription'
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from '@/lib/academic-year'
+import { FINANCE_ROLES } from '@/lib/roles'
 
 export type ActionState = {
   error?: string;
   success?: boolean;
 } | null;
 
-const FINANCE_ROLES = ['admin', 'comptable']
+const ALLOWED_FINANCE_ROLES = [...FINANCE_ROLES];
 
 /**
  * Retourne l'école active de l'utilisateur. Si `roles` est fourni, l'utilisateur doit y avoir au moins un de ces rôles
@@ -52,7 +53,7 @@ export async function generateSchedule(prevState: ActionState, formData: FormDat
   }
 
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES);
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES);
     const supabase = await createClient();
     await assertActiveSubscription(supabase, school_id);
 
@@ -124,7 +125,7 @@ export async function recordPayment(prevState: ActionState, formData: FormData):
   const { schedule_id: scheduleId, amount, payment_method: paymentMethod, transaction_reference: transactionRef } = validatedFields.data;
 
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES);
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES);
     const supabase = await createClient();
     await assertActiveSubscription(supabase, school_id);
     
@@ -243,7 +244,7 @@ export async function sendPaymentReminder(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Non authentifié' }
 
-  const schoolId = await getActiveSchoolId(FINANCE_ROLES)
+  const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
 
   const formatCFA = (amount: number) => {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
@@ -285,7 +286,7 @@ export async function sendBulkPaymentReminders(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Non authentifié' }
 
-  const schoolId = await getActiveSchoolId(FINANCE_ROLES)
+  const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
 
   const formatCFA = (amount: number) => {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
@@ -331,7 +332,7 @@ export async function addFeeType(prevState: ActionState, formData: FormData): Pr
   const { label, amount, periodicity, target } = validatedFields.data;
 
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES);
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES);
     const supabase = await createClient();
     
     const { error } = await supabase.from('fee_types').insert({
@@ -353,7 +354,7 @@ export async function addFeeType(prevState: ActionState, formData: FormData): Pr
 
 export async function deleteFeeType(id: string): Promise<ActionState> {
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES);
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES);
     const supabase = await createClient();
     
     const { error } = await supabase
@@ -373,7 +374,7 @@ export async function deleteFeeType(id: string): Promise<ActionState> {
 
 export async function deleteSchedule(id: string): Promise<ActionState> {
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES);
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES);
     const supabase = await createClient();
     
     // Check if there are any payments attached to this schedule first
@@ -420,10 +421,11 @@ export async function addSchoolExpense(formData: FormData): Promise<ActionState>
       return { error: 'Le montant de la dépense doit être supérieur à 0 FCFA.' }
     }
 
-    const school_id = await getActiveSchoolId(FINANCE_ROLES)
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
     const { createAdminClient } = await import('@/lib/supabase/admin')
     const adminSupabase = createAdminClient()
     const supabase = await createClient()
+    await assertActiveSubscription(supabase, school_id)
     const { data: { user } } = await supabase.auth.getUser()
 
     const { error } = await adminSupabase.from('school_expenses').insert({
@@ -450,7 +452,9 @@ export async function addSchoolExpense(formData: FormData): Promise<ActionState>
 
 export async function deleteSchoolExpense(id: string): Promise<ActionState> {
   try {
-    const school_id = await getActiveSchoolId(FINANCE_ROLES)
+    const school_id = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
+    const supabase = await createClient()
+    await assertActiveSubscription(supabase, school_id)
     const { createAdminClient } = await import('@/lib/supabase/admin')
     const adminSupabase = createAdminClient()
 

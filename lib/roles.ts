@@ -63,4 +63,4 @@ export const BULLETIN_GENERATION_ROLES = [
   'comptable',
 ] as const
 
-export const FINANCE_ROLES = ['admin', 'comptable'] as const
+export const FINANCE_ROLES = ['admin', 'comptable', 'super_admin'] as const

@@ -75,15 +75,15 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Check if user is a super admin using the secure RPC function (bypasses RLS issues)
-  const { data: isSuperAdmin } = await supabase.rpc('is_super_admin')
-
-  // If user is authenticated, find their role
-  const { data: roles } = await supabase
-    .from('user_school_roles')
-    .select('role, school_id')
-    .eq('user_id', user.id)
-    .limit(1)
+  // Vérifier en parallèle le statut Super Admin et le rôle établissement
+  const [{ data: isSuperAdmin }, { data: roles }] = await Promise.all([
+    supabase.rpc('is_super_admin'),
+    supabase
+      .from('user_school_roles')
+      .select('role, school_id')
+      .eq('user_id', user.id)
+      .limit(1),
+  ])
 
   let userRole = roles && roles.length > 0 ? roles[0].role : null
   const schoolId = roles && roles.length > 0 ? roles[0].school_id : null
