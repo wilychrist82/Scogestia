@@ -577,13 +577,83 @@ export function getAnnualPassDecision(
 }
 
 /**
- * Formate un rang académique selon les normes francophones officielles (Togo / Afrique de l'Ouest).
- * Ex: 1 -> "1er", 2 -> "2e", 3 -> "3e", ex-æquo -> "1er ex", "2e ex", "3e ex".
+ * Convertit un index de départage (0, 1, 2...) en lettre alphabétique (A, B, C... AA, AB...).
  */
-export function formatRank(position: number, isExAequo: boolean = false): string {
+export function formatTieLetter(tieIndex: number): string {
+  if (!Number.isInteger(tieIndex) || tieIndex < 0) return '';
+  let n = tieIndex;
+  let result = '';
+  while (n >= 0) {
+    result = String.fromCharCode(65 + (n % 26)) + result;
+    n = Math.floor(n / 26) - 1;
+  }
+  return result;
+}
+
+/**
+ * Formate un rang académique selon les normes francophones officielles (Togo / Afrique de l'Ouest).
+ * En cas d'ex-æquo avec index de départage alphabétique : "1er A", "1er B", "4e A", "4e B"...
+ * Sans index de départage fourni : fallback "1er ex", "2e ex".
+ */
+export function formatRank(
+  position: number,
+  isExAequo: boolean = false,
+  tieIndex?: number
+): string {
   if (!position || position <= 0 || isNaN(position)) return '-';
   const suffix = position === 1 ? 'er' : 'e';
-  return isExAequo ? `${position}${suffix} ex` : `${position}${suffix}`;
+  if (!isExAequo) return `${position}${suffix}`;
+  if (tieIndex !== undefined && Number.isInteger(tieIndex) && tieIndex >= 0) {
+    return `${position}${suffix} ${formatTieLetter(tieIndex)}`;
+  }
+  return `${position}${suffix} ex`;
+}
+
+/**
+ * Compare deux noms complets selon l'ordre alphabétique français (insensible à la casse/accents).
+ */
+export function compareStudentNamesAlpha(a: string, b: string): number {
+  return (a || '').localeCompare(b || '', 'fr', { sensitivity: 'base' });
+}
+
+/**
+ * Attribue les rangs avec gestion des ex-æquo départagés par ordre alphabétique (A, B, C...)
+ * sur une liste déjà triée par mérite décroissant puis ordre alphabétique croissant.
+ */
+export function assignAlphabeticalTieRanks<T extends { fullName: string }>(
+  sortedItems: T[],
+  areTied: (a: T, b: T) => boolean
+): Array<{ item: T; rankNum: number; rankText: string; isExAequo: boolean; tieIndex: number }> {
+  const ranked: Array<{ item: T; rankNum: number; rankText: string; isExAequo: boolean; tieIndex: number }> = [];
+  let currentRank = 1;
+  let tieIndex = 0;
+
+  for (let i = 0; i < sortedItems.length; i++) {
+    const current = sortedItems[i];
+    const prev = i > 0 ? sortedItems[i - 1] : null;
+    const next = i < sortedItems.length - 1 ? sortedItems[i + 1] : null;
+
+    const sameAsPrev = prev !== null && areTied(prev, current);
+    const sameAsNext = next !== null && areTied(next, current);
+
+    if (sameAsPrev) {
+      tieIndex += 1;
+    } else {
+      currentRank = i + 1;
+      tieIndex = 0;
+    }
+
+    const isExAequo = sameAsPrev || sameAsNext;
+    ranked.push({
+      item: current,
+      rankNum: currentRank,
+      rankText: formatRank(currentRank, isExAequo, isExAequo ? tieIndex : undefined),
+      isExAequo,
+      tieIndex,
+    });
+  }
+
+  return ranked;
 }
 
 export interface StudentRankResult {
@@ -632,6 +702,7 @@ export function computePrimaryMonthClassRanks(params: {
     // Calculer les totaux de chaque élève pour ce mois
     const studentScoresList: Array<{
       studentId: string;
+      fullName: string;
       totalPoints: number;
       maxPossible: number;
       averageOutOf10: number;
@@ -667,6 +738,7 @@ export function computePrimaryMonthClassRanks(params: {
         const averageOutOf10 = Number(((totalPoints / maxPossible) * 10).toFixed(2));
         studentScoresList.push({
           studentId: stu.id,
+          fullName: `${(stu.last_name || '').toUpperCase()} ${stu.first_name || ''}`.trim(),
           totalPoints: Number(totalPoints.toFixed(2)),
           maxPossible,
           averageOutOf10,
@@ -678,48 +750,32 @@ export function computePrimaryMonthClassRanks(params: {
     // Si aucun élève n'a composé ce mois-ci
     if (studentScoresList.length === 0) continue;
 
-    // Trier les élèves par ordre décroissant de moyenne sur 10 (puis par total des points)
+    // Trier les élèves par ordre décroissant de moyenne sur 10, total des points, puis ordre alphabétique
     studentScoresList.sort((a, b) => {
       if (b.averageOutOf10 !== a.averageOutOf10) {
         return b.averageOutOf10 - a.averageOutOf10;
       }
-      return b.totalPoints - a.totalPoints;
+      if (b.totalPoints !== a.totalPoints) {
+        return b.totalPoints - a.totalPoints;
+      }
+      return compareStudentNamesAlpha(a.fullName, b.fullName);
     });
 
-    // Attribuer les rangs avec gestion stricte des ex-æquo (standard de compétition)
-    let currentRank = 1;
-    for (let i = 0; i < studentScoresList.length; i++) {
-      const current = studentScoresList[i];
-      let isExAequo = false;
+    // Attribuer les rangs avec départage alphabétique des ex-æquo (A, B, C...)
+    const rankedList = assignAlphabeticalTieRanks(
+      studentScoresList,
+      (a, b) => a.averageOutOf10 === b.averageOutOf10 && Math.abs(a.totalPoints - b.totalPoints) < 0.001
+    );
 
-      // Vérifier égalité avec le précédent ou le suivant
-      const sameAsPrev = i > 0 && 
-        studentScoresList[i - 1].averageOutOf10 === current.averageOutOf10 &&
-        Math.abs(studentScoresList[i - 1].totalPoints - current.totalPoints) < 0.001;
-
-      const sameAsNext = i < studentScoresList.length - 1 && 
-        studentScoresList[i + 1].averageOutOf10 === current.averageOutOf10 &&
-        Math.abs(studentScoresList[i + 1].totalPoints - current.totalPoints) < 0.001;
-
-      if (sameAsPrev) {
-        // Garde le même rang que le précédent
-        isExAequo = true;
-      } else {
-        // Nouveau rang = sa position absolue dans la liste (1-indexed)
-        currentRank = i + 1;
-        if (sameAsNext) {
-          isExAequo = true;
-        }
-      }
-
-      result[m][current.studentId] = {
-        studentId: current.studentId,
-        rankNum: currentRank,
-        rankText: formatRank(currentRank, isExAequo),
-        isExAequo,
-        score: current.averageOutOf10,
-        totalPoints: current.totalPoints,
-        maxPossible: current.maxPossible
+    for (const entry of rankedList) {
+      result[m][entry.item.studentId] = {
+        studentId: entry.item.studentId,
+        rankNum: entry.rankNum,
+        rankText: entry.rankText,
+        isExAequo: entry.isExAequo,
+        score: entry.item.averageOutOf10,
+        totalPoints: entry.item.totalPoints,
+        maxPossible: entry.item.maxPossible
       };
     }
   }
@@ -755,6 +811,7 @@ export function computeSecondaryClassRanks(params: {
 
   const studentAvgs: Array<{
     studentId: string;
+    fullName: string;
     termAvg: number;
     totalCoef: number;
     totalProduct: number;
@@ -799,6 +856,7 @@ export function computeSecondaryClassRanks(params: {
       const avg = Number((totalProduct / totalCoef).toFixed(2));
       studentAvgs.push({
         studentId: stu.id,
+        fullName: `${(stu.last_name || '').toUpperCase()} ${stu.first_name || ''}`.trim(),
         termAvg: avg,
         totalCoef,
         totalProduct
@@ -816,35 +874,27 @@ export function computeSecondaryClassRanks(params: {
     };
   }
 
-  // Trier par moyenne décroissante
-  studentAvgs.sort((a, b) => b.termAvg - a.termAvg);
+  // Trier par moyenne décroissante puis ordre alphabétique en cas d'égalité
+  studentAvgs.sort((a, b) => {
+    if (b.termAvg !== a.termAvg) return b.termAvg - a.termAvg;
+    return compareStudentNamesAlpha(a.fullName, b.fullName);
+  });
 
   const minAvg = studentAvgs[studentAvgs.length - 1].termAvg.toFixed(2);
   const maxAvg = studentAvgs[0].termAvg.toFixed(2);
 
-  let currentRank = 1;
-  for (let i = 0; i < studentAvgs.length; i++) {
-    const current = studentAvgs[i];
-    let isExAequo = false;
+  const rankedList = assignAlphabeticalTieRanks(
+    studentAvgs,
+    (a, b) => Math.abs(a.termAvg - b.termAvg) < 0.001
+  );
 
-    const sameAsPrev = i > 0 && Math.abs(studentAvgs[i - 1].termAvg - current.termAvg) < 0.001;
-    const sameAsNext = i < studentAvgs.length - 1 && Math.abs(studentAvgs[i + 1].termAvg - current.termAvg) < 0.001;
-
-    if (sameAsPrev) {
-      isExAequo = true;
-    } else {
-      currentRank = i + 1;
-      if (sameAsNext) {
-        isExAequo = true;
-      }
-    }
-
-    ranksMap[current.studentId] = {
-      studentId: current.studentId,
-      rankNum: currentRank,
-      rankText: formatRank(currentRank, isExAequo),
-      isExAequo,
-      score: current.termAvg
+  for (const entry of rankedList) {
+    ranksMap[entry.item.studentId] = {
+      studentId: entry.item.studentId,
+      rankNum: entry.rankNum,
+      rankText: entry.rankText,
+      isExAequo: entry.isExAequo,
+      score: entry.item.termAvg
     };
   }
 

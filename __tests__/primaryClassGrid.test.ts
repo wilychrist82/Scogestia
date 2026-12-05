@@ -60,7 +60,7 @@ describe('primary-class-grid helpers & live spreadsheet calculation', () => {
       { id: 'absent', last_name: 'ZOOTO', first_name: 'Eméfa', gender: 'F' },
     ]
 
-    // Rachelle & Frédéric both sum to 117 pts (16.71 / 20 => 1er ex, Bon travail)
+    // Rachelle (HUNLEDE) & Frédéric (TCHOKOU) both sum to 117 pts (16.71 / 20 => 1er A / 1er B, Bon travail)
     // Daniel sums to 63 pts (9.00 / 20 => 3e, Travail insuffisant, failing < 10)
     const scores: Record<string, string> = {
       rachelle_dictee: '10',
@@ -124,7 +124,7 @@ describe('primary-class-grid helpers & live spreadsheet calculation', () => {
     expect(rRachelle.totalPoints).toBe(117)
     expect(rRachelle.average).toBe(16.71)
     expect(rRachelle.rankNum).toBe(1)
-    expect(rRachelle.rankText).toBe('1er ex')
+    expect(rRachelle.rankText).toBe('1er A')
     expect(rRachelle.isExAequo).toBe(true)
     expect(rRachelle.isPassing).toBe(true)
     expect(rRachelle.appreciation).toBe('Bon travail')
@@ -132,7 +132,7 @@ describe('primary-class-grid helpers & live spreadsheet calculation', () => {
     expect(rFrederic.totalPoints).toBe(117)
     expect(rFrederic.average).toBe(16.71)
     expect(rFrederic.rankNum).toBe(1)
-    expect(rFrederic.rankText).toBe('1er ex')
+    expect(rFrederic.rankText).toBe('1er B')
 
     expect(rDaniel.totalPoints).toBe(63)
     expect(rDaniel.average).toBe(9)

@@ -80,36 +80,44 @@ export function AdminLayoutWrapper({
 
   return (
     <>
-      <Sidebar
-        userFullName={userFullName}
-        userRoleLabel={userRoleLabel}
-        userAvatar={liveAvatar}
-        navVariant={navVariant}
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        isExpired={isExpired}
-        isSuperAdmin={isSuperAdmin}
-      />
-      <div className="flex h-[100dvh] bg-[var(--color-dashboard-bg)] overflow-hidden w-full relative">
-        <div className="flex-1 ml-0 md:ml-64 flex flex-col h-[100dvh] overflow-hidden relative">
-          {banner}
-          <TopHeader
-            userFullName={userFullName}
-            userRoleLabel={userRoleLabel}
-            userAvatar={liveAvatar}
-            onMenuClick={() => setIsSidebarOpen(prev => !prev)}
-            schoolName={schoolName}
-            schoolCity={schoolCity}
-            navVariant={navVariant}
-          />
-          <main className={`flex-1 ${navVariant === 'enseignant' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 lg:p-8' : 'p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-6 lg:p-8'} overflow-y-auto scrollbar-light relative`}>
+      <div className="print:hidden">
+        <Sidebar
+          userFullName={userFullName}
+          userRoleLabel={userRoleLabel}
+          userAvatar={liveAvatar}
+          navVariant={navVariant}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+          isExpired={isExpired}
+          isSuperAdmin={isSuperAdmin}
+        />
+      </div>
+      <div className="flex h-[100dvh] bg-[var(--color-dashboard-bg)] overflow-hidden w-full relative print:block print:h-auto print:overflow-visible print:bg-white">
+        <div className="flex-1 ml-0 md:ml-64 flex flex-col h-[100dvh] overflow-hidden relative print:ml-0 print:block print:h-auto print:overflow-visible">
+          <div className="print:hidden">
+            {banner}
+            <TopHeader
+              userFullName={userFullName}
+              userRoleLabel={userRoleLabel}
+              userAvatar={liveAvatar}
+              onMenuClick={() => setIsSidebarOpen(prev => !prev)}
+              schoolName={schoolName}
+              schoolCity={schoolCity}
+              navVariant={navVariant}
+            />
+          </div>
+          <main className={`flex-1 ${navVariant === 'enseignant' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 lg:p-8' : 'p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-6 lg:p-8'} overflow-y-auto scrollbar-light relative print:p-0 print:overflow-visible`}>
             {shouldBlockAccess ? (
               <PaywallOverlay schoolName={schoolName} daysRemaining={daysRemaining} />
             ) : (
               children
             )}
           </main>
-          {navVariant === 'enseignant' && <EnseignantBottomNav />}
+          {navVariant === 'enseignant' && (
+            <div className="print:hidden">
+              <EnseignantBottomNav />
+            </div>
+          )}
         </div>
       </div>
     </>

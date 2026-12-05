@@ -82,12 +82,12 @@ describe('grades-export calculations & merit ranking', () => {
 
     expect(byId['st2'].average).toBe(16.71)
     expect(byId['st2'].rankNum).toBe(1)
-    expect(byId['st2'].rankText).toBe('1er ex')
+    expect(byId['st2'].rankText).toBe('1er A')
     expect(byId['st2'].appreciation).toBe('Bon travail')
 
     expect(byId['st3'].average).toBe(16.71)
     expect(byId['st3'].rankNum).toBe(1)
-    expect(byId['st3'].rankText).toBe('1er ex')
+    expect(byId['st3'].rankText).toBe('1er B')
 
     expect(byId['st5'].totalPoints).toBe(70)
     expect(byId['st5'].average).toBe(10)

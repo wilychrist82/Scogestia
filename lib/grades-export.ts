@@ -2,7 +2,8 @@ import {
   getPrimarySubjectMaxScore,
   getPrimarySubjectOrder,
   getCoefficientForSubject,
-  formatRank,
+  assignAlphabeticalTieRanks,
+  compareStudentNamesAlpha,
 } from '@/lib/academic-curriculum'
 
 export type ExportCycle = 'primaire' | 'maternelle' | 'college' | 'lycee' | 'secondaire'
@@ -553,41 +554,30 @@ export function buildClassResultsReport(params: {
     }
   })
 
-  // 4. Calcul officiel des rangs (sur les présents uniquement, triés par moyenne puis total décroissant)
+  // 4. Calcul officiel des rangs (sur les présents uniquement, triés par moyenne, total décroissant, puis ordre alphabétique)
   const presentRows = rawRows
     .filter(r => !r.isAbsent && r.average !== null)
     .sort((a, b) => {
       if ((b.average ?? 0) !== (a.average ?? 0)) {
         return (b.average ?? 0) - (a.average ?? 0)
       }
-      return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      if ((b.totalPoints ?? 0) !== (a.totalPoints ?? 0)) {
+        return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      }
+      return compareStudentNamesAlpha(a.fullName, b.fullName)
     })
 
+  const ranked = assignAlphabeticalTieRanks(
+    presentRows,
+    (a, b) => a.average === b.average && Math.abs((a.totalPoints ?? 0) - (b.totalPoints ?? 0)) < 0.001
+  )
+
   const rankById = new Map<string, { rankNum: number; rankText: string; isExAequo: boolean }>()
-  let currentRank = 1
-  for (let i = 0; i < presentRows.length; i++) {
-    const cur = presentRows[i]
-    const prev = i > 0 ? presentRows[i - 1] : null
-    const next = i < presentRows.length - 1 ? presentRows[i + 1] : null
-
-    const sameAsPrev =
-      prev !== null &&
-      prev.average === cur.average &&
-      Math.abs((prev.totalPoints ?? 0) - (cur.totalPoints ?? 0)) < 0.001
-
-    const sameAsNext =
-      next !== null &&
-      next.average === cur.average &&
-      Math.abs((next.totalPoints ?? 0) - (cur.totalPoints ?? 0)) < 0.001
-
-    if (!sameAsPrev) {
-      currentRank = i + 1
-    }
-    const isExAequo = sameAsPrev || sameAsNext
-    rankById.set(cur.studentId, {
-      rankNum: currentRank,
-      rankText: formatRank(currentRank, isExAequo),
-      isExAequo,
+  for (const entry of ranked) {
+    rankById.set(entry.item.studentId, {
+      rankNum: entry.rankNum,
+      rankText: entry.rankText,
+      isExAequo: entry.isExAequo,
     })
   }
 
@@ -602,14 +592,17 @@ export function buildClassResultsReport(params: {
     }
   })
 
-  // 5. Ordre de mérite des élèves ayant la moyenne
+  // 5. Ordre de mérite des élèves ayant la moyenne (départage alphabétique A, B, C...)
   const meritPassingRows = allRows
     .filter(r => !r.isAbsent && r.isPassing)
     .sort((a, b) => {
       if ((b.average ?? 0) !== (a.average ?? 0)) {
         return (b.average ?? 0) - (a.average ?? 0)
       }
-      return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      if ((b.totalPoints ?? 0) !== (a.totalPoints ?? 0)) {
+        return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      }
+      return compareStudentNamesAlpha(a.fullName, b.fullName)
     })
 
   // 6. Appliquer filtre + tri pour l'affichage / export feuille principale

@@ -211,32 +211,25 @@ body {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 1cm;
+    margin: 8mm;
   }
   
   body {
+    background: #ffffff !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
   .bulletin-page {
-    page-break-after: always;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    height: auto !important;
+    overflow: visible !important;
     page-break-inside: avoid;
-    height: 100%;
-    /* On force le contenu à s'ajuster */
-    max-height: 27.7cm; /* ~A4 height minus margins */
-    overflow: hidden;
+    break-inside: avoid;
   }
 
-  /* Si le tableau est trop grand, on peut forcer la taille de la police */
-  .bulletin-page table {
-    font-size: 0.85rem !important;
-  }
-
-  .bulletin-page td, .bulletin-page th {
-    padding: 0.25rem !important;
-  }
-  
   .print-input {
     border-bottom: none !important;
   }

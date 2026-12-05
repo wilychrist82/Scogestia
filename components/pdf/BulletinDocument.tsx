@@ -2,46 +2,47 @@ import React from 'react'
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
 
 const styles = StyleSheet.create({
-  page: { padding: 30, fontFamily: 'Helvetica', fontSize: 10, color: '#000' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#000', paddingBottom: 10 },
-  headerCol: { flexDirection: 'column', alignItems: 'center', width: '33%' },
-  headerLeft: { flexDirection: 'column', alignItems: 'flex-start', width: '33%' },
-  headerRight: { flexDirection: 'column', alignItems: 'flex-end', width: '33%' },
-  titleText: { fontSize: 12, fontFamily: 'Helvetica-Bold' },
-  subtitleText: { fontSize: 9, fontFamily: 'Helvetica-Oblique' },
-  schoolName: { fontSize: 16, fontFamily: 'Helvetica-Bold', textTransform: 'uppercase' },
-  bulletinTitle: { fontSize: 10, fontFamily: 'Helvetica-Bold', marginTop: 4 },
+  page: { padding: 24, fontFamily: 'Helvetica', fontSize: 9.5, color: '#000' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottomWidth: 1.5, borderBottomColor: '#000', paddingBottom: 8 },
+  headerCol: { flexDirection: 'column', alignItems: 'center', width: '32%' },
+  headerLeft: { flexDirection: 'column', alignItems: 'flex-start', width: '34%' },
+  headerRight: { flexDirection: 'column', alignItems: 'flex-end', width: '34%' },
+  titleText: { fontSize: 10.5, fontFamily: 'Helvetica-Bold' },
+  yearText: { fontSize: 9.5, fontFamily: 'Helvetica-Bold' },
+  subtitleText: { fontSize: 8.5, fontFamily: 'Helvetica-Oblique' },
+  schoolName: { fontSize: 14, fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', textAlign: 'center' },
+  bulletinTitle: { fontSize: 9.5, fontFamily: 'Helvetica-Bold', marginTop: 3, textAlign: 'center' },
   
-  studentInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15, padding: 10, backgroundColor: '#f9fafb', borderRadius: 4, borderWidth: 1, borderColor: '#e5e7eb' },
-  infoCol: { flexDirection: 'column' },
-  infoColCenter: { flexDirection: 'column', alignItems: 'center' },
-  infoColRight: { flexDirection: 'column', alignItems: 'flex-end' },
-  infoLabel: { fontSize: 8, color: '#4b5563' },
-  infoValue: { fontSize: 12, fontFamily: 'Helvetica-Bold' },
+  studentInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, paddingVertical: 7, paddingHorizontal: 10, backgroundColor: '#f9fafb', borderRadius: 4, borderWidth: 1, borderColor: '#d1d5db' },
+  infoCol: { flexDirection: 'column', width: '48%' },
+  infoColCenter: { flexDirection: 'column', alignItems: 'center', width: '26%' },
+  infoColRight: { flexDirection: 'column', alignItems: 'flex-end', width: '26%' },
+  infoLabel: { fontSize: 7.5, color: '#4b5563' },
+  infoValue: { fontSize: 11, fontFamily: 'Helvetica-Bold' },
 
-  table: { width: '100%', borderWidth: 1, borderColor: '#000', marginBottom: 15 },
-  rowHeader: { flexDirection: 'row', backgroundColor: '#e5e7eb', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 9 },
-  row: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#000', fontSize: 9 },
-  rowCategory: { backgroundColor: '#f9fafb', borderBottomWidth: 1, borderBottomColor: '#000', padding: 4 },
-  catText: { fontFamily: 'Helvetica-BoldOblique', fontSize: 9 },
+  table: { width: '100%', borderWidth: 1, borderColor: '#000', marginBottom: 10 },
+  rowHeader: { flexDirection: 'row', backgroundColor: '#e5e7eb', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
+  row: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: '#000', fontSize: 8.2 },
+  rowCategory: { backgroundColor: '#f3f4f6', borderBottomWidth: 0.75, borderBottomColor: '#000', paddingVertical: 2.5, paddingHorizontal: 4 },
+  catText: { fontFamily: 'Helvetica-BoldOblique', fontSize: 8.5 },
   
-  // Secondary cols
-  colSubj: { width: '22%', padding: 4, borderRightWidth: 1, borderRightColor: '#000' },
-  colScore: { width: '8%', padding: 4, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
-  colMoy: { width: '10%', padding: 4, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
-  colCoef: { width: '6%', padding: 4, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
-  colProd: { width: '10%', padding: 4, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
-  colProf: { width: '18%', padding: 4, borderRightWidth: 1, borderRightColor: '#000', fontSize: 8 },
-  colAppr: { width: '26%', padding: 4, fontSize: 8, fontFamily: 'Helvetica-Oblique' },
+  // Secondary cols (total = 100%)
+  colSubj: { width: '22%', padding: 3, borderRightWidth: 1, borderRightColor: '#000' },
+  colScore: { width: '8%', padding: 3, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
+  colMoy: { width: '10%', padding: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
+  colCoef: { width: '6%', padding: 3, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
+  colProd: { width: '10%', padding: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
+  colProf: { width: '18%', padding: 3, borderRightWidth: 1, borderRightColor: '#000', fontSize: 7.5 },
+  colAppr: { width: '26%', padding: 3, fontSize: 7.5, fontFamily: 'Helvetica-Oblique' },
 
-  // Primary cols
-  colPrimSubj: { width: '25%', padding: 4, borderRightWidth: 1, borderRightColor: '#000' },
-  colPrimMonth: { width: '8%', padding: 4, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
-  colPrimMoy: { width: '11%', padding: 4, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold' },
+  // Primary cols (35% + 9*6% (54%) + 11% = 100%)
+  colPrimSubj: { width: '35%', paddingVertical: 2.5, paddingHorizontal: 4, borderRightWidth: 1, borderRightColor: '#000' },
+  colPrimMonth: { width: '6%', paddingVertical: 2.5, paddingHorizontal: 2, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
+  colPrimMoy: { width: '11%', paddingVertical: 2.5, paddingHorizontal: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold' },
 
-  rowTotal: { flexDirection: 'row', backgroundColor: '#f3f4f6', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 9 },
-  colTotalLabelSec: { width: '38%', padding: 4, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
-  colTotalLabelPrim: { width: '25%', padding: 4, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
+  rowTotal: { flexDirection: 'row', backgroundColor: '#f3f4f6', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
+  colTotalLabelSec: { width: '38%', padding: 3, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
+  colTotalLabelPrim: { width: '35%', paddingVertical: 2.5, paddingHorizontal: 4, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
   
   statsBox: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginBottom: 15 },
   statItem: { padding: 10, backgroundColor: '#f9fafb', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, alignItems: 'center', width: '45%' },
@@ -279,7 +280,7 @@ export function BulletinPage({ data }: { data: BulletinData }) {
             </Text>
           </View>
           <View style={styles.headerRight}>
-            <Text style={styles.titleText}>Année : {data.academicYear}</Text>
+            <Text style={styles.yearText}>Année Scolaire : {data.academicYear}</Text>
             {(data.level === 'secondaire' || data.level === 'college' || data.level === 'lycee') && (
               <Text style={styles.subtitleText}>{data.termOrMonth.replace(/_/g, ' ').toUpperCase()}</Text>
             )}

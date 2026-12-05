@@ -13,6 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react'
 import { AverageScale } from '@/lib/grades-export'
+import { compareStudentNamesAlpha } from '@/lib/academic-curriculum'
 import {
   computePrimaryMatrixCalculations,
   GridStudentInput,
@@ -132,17 +133,19 @@ export function PrimaryClassMatrixGrid({
         .filter(r => !r.isAbsent && r.isPassing)
         .sort((a, b) => {
           if ((b.average ?? 0) !== (a.average ?? 0)) return (b.average ?? 0) - (a.average ?? 0)
-          return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+          if ((b.totalPoints ?? 0) !== (a.totalPoints ?? 0)) return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+          return compareStudentNamesAlpha(a.fullName, b.fullName)
         })
     }
 
     if (viewMode === 'merit_all') {
       return [...rows].sort((a, b) => {
-        if (a.isAbsent && b.isAbsent) return 0
+        if (a.isAbsent && b.isAbsent) return compareStudentNamesAlpha(a.fullName, b.fullName)
         if (a.isAbsent) return 1
         if (b.isAbsent) return -1
         if ((b.average ?? 0) !== (a.average ?? 0)) return (b.average ?? 0) - (a.average ?? 0)
-        return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+        if ((b.totalPoints ?? 0) !== (a.totalPoints ?? 0)) return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+        return compareStudentNamesAlpha(a.fullName, b.fullName)
       })
     }
 

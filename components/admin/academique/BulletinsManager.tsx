@@ -484,66 +484,66 @@ export function BulletinsManager({
       : (primaryInfo?.find(p => p.student_id === curStu.id) || { appreciation: '', decision: '' })
 
     return (
-      <div className="bg-white p-8 print:p-4 rounded-xl shadow-sm border border-[var(--color-outline-variant)] print:border-none text-black relative bulletin-page" ref={printRef}>
+      <div className="bg-white p-6 sm:p-8 print:p-0 rounded-xl shadow-sm border border-[var(--color-outline-variant)] print:border-none print:shadow-none print:rounded-none text-black relative bulletin-page" ref={printRef}>
 
         {/* Header */}
-        <div className="flex justify-between items-center border-b-2 border-black pb-4 print:pb-2 mb-6 print:mb-4">
-          <div className="w-1/3 text-left">
-            <h2 className="font-bold text-sm uppercase">RÉPUBLIQUE TOGOLAISE</h2>
-            <p className="text-xs italic text-gray-600">Travail - Liberté - Patrie</p>
-            {schoolCity && <p className="text-xs text-gray-600 font-medium mt-1">Ville : {schoolCity}</p>}
-            {schoolPhone && <p className="text-xs text-gray-600 font-medium">Tél : {schoolPhone}</p>}
+        <div className="flex justify-between items-center gap-2 border-b-2 border-black pb-3 print:pb-2 mb-4 print:mb-2.5">
+          <div className="w-[34%] text-left">
+            <h2 className="font-bold text-xs sm:text-sm print:text-[10.5px] uppercase whitespace-nowrap">RÉPUBLIQUE TOGOLAISE</h2>
+            <p className="text-xs print:text-[9px] italic text-gray-600">Travail - Liberté - Patrie</p>
+            {schoolCity && <p className="text-xs print:text-[9px] text-gray-600 font-medium mt-0.5">Ville : {schoolCity}</p>}
+            {schoolPhone && <p className="text-xs print:text-[9px] text-gray-600 font-medium">Tél : {schoolPhone}</p>}
           </div>
-          <div className="w-1/3 text-center flex flex-col items-center">
+          <div className="w-[32%] text-center flex flex-col items-center">
             {schoolLogo ? (
               <img
                 src={schoolLogo}
                 alt="Logo Établissement"
-                className="h-16 w-16 object-contain mb-1 rounded-full border border-gray-200"
+                className="h-14 w-14 print:h-11 print:w-11 object-contain mb-1 rounded-full border border-gray-200"
                 crossOrigin="anonymous"
               />
             ) : null}
-            <h1 className="font-black text-xl uppercase tracking-wide">{schoolName}</h1>
-            <p className="text-xs font-bold text-gray-800 tracking-wider">LIVRET SCOLAIRE</p>
+            <h1 className="font-black text-lg sm:text-xl print:text-[14px] uppercase tracking-wide leading-tight">{schoolName}</h1>
+            <p className="text-xs print:text-[9.5px] font-bold text-gray-800 tracking-wider uppercase">LIVRET SCOLAIRE</p>
           </div>
-          <div className="w-1/3 text-right">
-            <p className="font-bold text-sm">Année Scolaire : {academicYearDisplay}</p>
+          <div className="w-[34%] text-right">
+            <p className="font-bold text-xs sm:text-sm print:text-[10.5px] whitespace-nowrap">Année Scolaire : {academicYearDisplay}</p>
           </div>
         </div>
 
         {/* Student Info */}
-        <div className="flex justify-between items-center mb-8 print:mb-4 bg-gray-50 p-4 print:p-2 rounded-lg border border-gray-200">
-          <div>
-            <p className="text-sm text-gray-600">Nom et Prénom(s)</p>
-            <p className="text-lg font-bold">{curStu.last_name} {curStu.first_name}</p>
+        <div className="flex justify-between items-center gap-2 mb-5 print:mb-2.5 bg-gray-50 px-4 py-3 print:px-3 print:py-1.5 rounded-lg border border-gray-300">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs print:text-[9px] text-gray-600">Nom et Prénom(s)</p>
+            <p className="text-base sm:text-lg print:text-[12px] font-bold truncate">{curStu.last_name} {curStu.first_name}</p>
           </div>
-          <div className="text-center">
-            <p className="text-sm text-gray-600">Classe</p>
-            <p className="text-lg font-bold">{cls.name}</p>
+          <div className="text-center px-3">
+            <p className="text-xs print:text-[9px] text-gray-600">Classe</p>
+            <p className="text-base sm:text-lg print:text-[12px] font-bold whitespace-nowrap">{cls.name}</p>
           </div>
           <div className="text-right">
-            <p className="text-sm text-gray-600">Matricule</p>
-            <p className="text-lg font-bold">{curStu.matricule}</p>
+            <p className="text-xs print:text-[9px] text-gray-600">Matricule</p>
+            <p className="text-base sm:text-lg print:text-[12px] font-bold whitespace-nowrap">{curStu.matricule}</p>
           </div>
         </div>
 
         {/* Grades Table */}
-        <div className="overflow-x-auto mb-8 print:mb-4">
-          <table className="w-full text-sm border-collapse border border-black bulletin-table">
+        <div className="overflow-x-auto print:overflow-visible mb-5 print:mb-2.5">
+          <table className="w-full table-fixed text-xs sm:text-sm print:text-[9.5px] border-collapse border border-black bulletin-table">
             <thead>
               <tr className="bg-gray-100">
-                <th className="border border-black p-2 text-left w-1/4">DISCIPLINES</th>
+                <th className="border border-black py-1.5 px-2 print:py-1 print:px-1.5 text-left w-[36%]">DISCIPLINES</th>
                 {months.map(m => (
-                  <th key={m} className="border border-black p-2 text-center w-12">{m}e</th>
+                  <th key={m} className="border border-black py-1.5 px-1 print:py-1 print:px-0.5 text-center w-[5.8%]">{m}e</th>
                 ))}
-                <th className="border border-black p-2 text-center w-16 bg-gray-200">MOY.</th>
+                <th className="border border-black py-1.5 px-1 print:py-1 print:px-1 text-center w-[11.8%] bg-gray-200">MOY.</th>
               </tr>
             </thead>
             <tbody>
               {Object.entries(groupedSubjects).map(([category, subjs]) => (
                 <React.Fragment key={category}>
-                  <tr className="bg-gray-50">
-                    <td colSpan={11} className="border border-black p-2 font-bold italic">{category}</td>
+                  <tr className="bg-gray-100/70">
+                    <td colSpan={11} className="border border-black py-1 px-2 print:py-[2px] print:px-1.5 font-bold italic text-xs print:text-[9.5px]">{category}</td>
                   </tr>
                   {subjs.map(subj => {
                     const maxS = getPrimarySubjectMaxScore(subj.name, cls?.name, cls?.level)
@@ -557,12 +557,12 @@ export function BulletinsManager({
 
                     return (
                       <tr key={subj.id}>
-                        <td className="border border-black p-2 pl-6 font-medium">
+                        <td className="border border-black py-1 px-2 pl-3 print:py-[2px] print:px-1.5 font-medium leading-tight">
                           <div className="flex items-center justify-between gap-1">
-                            <span>{subj.name}</span>
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${maxS === 20 ? 'bg-blue-100 text-blue-900 border border-blue-200' : 'bg-gray-100 text-gray-700'
+                            <span className="truncate print:whitespace-normal">{subj.name}</span>
+                            <span className={`text-[9.5px] print:text-[8px] font-bold px-1 py-0 rounded shrink-0 whitespace-nowrap ${maxS === 20 ? 'bg-blue-100 text-blue-900 border border-blue-200' : 'bg-gray-100 text-gray-700'
                               }`}>
-                              sur {maxS}
+                              /{maxS}
                             </span>
                           </div>
                         </td>
@@ -573,20 +573,20 @@ export function BulletinsManager({
                               {isCurrent ? (
                                 <input
                                   type="text"
-                                  className="w-full h-full p-2 text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-medium print-input"
+                                  className="w-full h-full py-1 px-0.5 print:py-[2px] text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-medium print-input"
                                   value={valStr}
                                   onChange={e => setLocalPrimGrades({ ...localPrimGrades, [`${subj.id}_${m}`]: e.target.value })}
                                 />
                               ) : (
-                                <span className="w-full h-full p-2 text-center inline-block font-medium">
+                                <span className="w-full h-full py-1 px-0.5 print:py-[2px] text-center inline-block font-medium">
                                   {valStr}
                                 </span>
                               )}
                             </td>
                           )
                         })}
-                        <td className="border border-black p-2 text-center font-bold bg-gray-100">
-                          {avg ? `${avg} / ${maxS}` : ''}
+                        <td className="border border-black py-1 px-1 print:py-[2px] print:px-1 text-center font-bold bg-gray-100 whitespace-nowrap">
+                          {avg ? `${avg}/${maxS}` : ''}
                         </td>
                       </tr>
                     )
@@ -596,7 +596,7 @@ export function BulletinsManager({
 
               {/* Totals & Averages for Primary */}
               <tr className="bg-gray-100 font-bold border-t-2 border-black">
-                <td className="border border-black p-2 text-right uppercase">Total des points</td>
+                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Total des points</td>
                 {months.map(m => {
                   let monthTotal = 0;
                   let maxPossible = 0;
@@ -609,45 +609,43 @@ export function BulletinsManager({
                     }
                   });
                   return (
-                    <td key={`total-${m}`} className="border border-black p-2 text-center">
+                    <td key={`total-${m}`} className="border border-black py-1 px-0.5 print:py-[2px] text-center leading-tight">
                       {monthTotal > 0 ? (
                         <div className="flex flex-col items-center">
-                          <span className="font-bold">{monthTotal.toFixed(2)}</span>
-                          <span className="text-[10px] text-gray-600 font-normal">/{maxPossible}</span>
+                          <span className="font-bold">{monthTotal.toFixed(1).replace(/\.0$/, '')}</span>
+                          <span className="text-[9px] print:text-[7.5px] text-gray-600 font-normal">/{maxPossible}</span>
                         </div>
                       ) : ''}
                     </td>
                   );
                 })}
-                <td className="border border-black p-2 bg-gray-200"></td>
+                <td className="border border-black py-1 px-1 bg-gray-200"></td>
               </tr>
               <tr className="bg-gray-100 font-bold">
-                <td className="border border-black p-2 text-right uppercase">Moyenne / 10</td>
+                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Moyenne / 10</td>
                 {months.map(m => {
                   let monthTotal = 0;
                   let maxPossible = 0;
-                  let count = 0;
                   primarySubjects.forEach(subj => {
                     const val = parseFloat(getScoreVal(subj.id, m));
                     if (!isNaN(val)) {
                       const maxS = getPrimarySubjectMaxScore(subj.name, cls?.name, cls?.level);
                       monthTotal += val;
                       maxPossible += maxS;
-                      count++;
                     }
                   });
                   // Formule officielle : (Total des points / Total des barèmes possibles) * 10
                   const avg = maxPossible > 0 ? ((monthTotal / maxPossible) * 10).toFixed(2) : '';
                   return (
-                    <td key={`avg-${m}`} className="border border-black p-2 text-center text-blue-800 font-extrabold">
+                    <td key={`avg-${m}`} className="border border-black py-1 px-0.5 print:py-[2px] text-center text-blue-800 font-extrabold">
                       {avg}
                     </td>
                   );
                 })}
-                <td className="border border-black p-2 bg-gray-200"></td>
+                <td className="border border-black py-1 px-1 bg-gray-200"></td>
               </tr>
               <tr className="bg-gray-100 font-bold">
-                <td className="border border-black p-2 text-right uppercase">Rang</td>
+                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Rang</td>
                 {months.map(m => {
                   const autoRank = computedPrimaryRanks[m]?.[curStu.id]?.rankText || ''
                   const currentRank = isCurrent
@@ -658,46 +656,46 @@ export function BulletinsManager({
                       {isCurrent ? (
                         <input
                           type="text"
-                          className="w-full h-full p-2 text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-bold print-input text-gray-900"
+                          className="w-full h-full py-1 px-0.5 print:py-[2px] text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-bold print-input text-gray-900"
                           placeholder={autoRank || '-'}
                           value={currentRank}
                           onChange={e => setLocalPrimRanks({ ...localPrimRanks, [m]: e.target.value })}
                         />
                       ) : (
-                        <span className="w-full h-full p-2 text-center inline-block font-bold text-gray-900">
+                        <span className="w-full h-full py-1 px-0.5 print:py-[2px] text-center inline-block font-bold text-gray-900">
                           {currentRank || '-'}
                         </span>
                       )}
                     </td>
                   )
                 })}
-                <td className="border border-black p-2 bg-gray-200"></td>
+                <td className="border border-black py-1 px-1 bg-gray-200"></td>
               </tr>
             </tbody>
           </table>
         </div>
 
         {/* Footer */}
-        <div className="flex justify-between items-start mt-12 print:mt-4 px-8 print:px-2">
+        <div className="flex justify-between items-start mt-6 print:mt-2 px-4 print:px-1 gap-2">
           <div className="text-center flex flex-col items-center w-1/3">
-            <p className="font-bold underline mb-10">Le Titulaire</p>
+            <p className="font-bold underline mb-6 print:mb-4 text-xs sm:text-sm print:text-[10px]">Le Titulaire</p>
             <input
               type="text"
               placeholder="Saisir le nom..."
-              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-2 w-56 border-b border-transparent focus:border-gray-300"
+              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full max-w-[190px] text-xs print:text-[9.5px] border-b border-transparent focus:border-gray-300"
             />
-            <div className="mt-4 flex flex-col items-center w-full">
-              <span className="text-sm font-semibold mb-1">Appréciation :</span>
+            <div className="mt-2 print:mt-1 flex flex-col items-center w-full">
+              <span className="text-xs print:text-[9.5px] font-semibold mb-0.5">Appréciation :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   placeholder="Ex: Passable, Bien..."
-                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
+                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 text-xs print:text-[9.5px] w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
                   value={localPrimInfo.appreciation}
                   onChange={e => setLocalPrimInfo({ ...localPrimInfo, appreciation: e.target.value })}
                 />
               ) : (
-                <span className="text-sm font-semibold text-gray-800">{curInfo.appreciation || '—'}</span>
+                <span className="text-xs print:text-[9.5px] font-semibold text-gray-800">{curInfo.appreciation || '—'}</span>
               )}
             </div>
           </div>
@@ -705,12 +703,12 @@ export function BulletinsManager({
             {renderStamp()}
           </div>
           <div className="text-center flex flex-col items-center w-1/3">
-            <p className="font-bold underline mb-2">Le Directeur / La Directrice</p>
+            <p className="font-bold underline mb-1 text-xs sm:text-sm print:text-[10px]">Le Directeur / La Directrice</p>
             {schoolSignature && (
               <img
                 src={schoolSignature}
                 alt="Signature Direction"
-                className="h-12 object-contain mix-blend-multiply my-1"
+                className="h-11 print:h-9 object-contain mix-blend-multiply my-0.5"
                 crossOrigin="anonymous"
               />
             )}
@@ -718,20 +716,20 @@ export function BulletinsManager({
               type="text"
               placeholder="Saisir le nom..."
               defaultValue={schoolDirector || ''}
-              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-56 border-b border-transparent focus:border-gray-300"
+              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full max-w-[190px] text-xs print:text-[9.5px] border-b border-transparent focus:border-gray-300"
             />
-            <div className="mt-4 flex flex-col items-center w-full">
-              <span className="text-sm font-semibold mb-1">Décision du directeur :</span>
+            <div className="mt-2 print:mt-1 flex flex-col items-center w-full">
+              <span className="text-xs print:text-[9.5px] font-semibold mb-0.5">Décision du directeur :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   placeholder="Décision finale..."
-                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
+                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 text-xs print:text-[9.5px] w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
                   value={localPrimInfo.decision}
                   onChange={e => setLocalPrimInfo({ ...localPrimInfo, decision: e.target.value })}
                 />
               ) : (
-                <span className="text-sm font-semibold text-gray-800">{curInfo.decision || '—'}</span>
+                <span className="text-xs print:text-[9.5px] font-semibold text-gray-800">{curInfo.decision || '—'}</span>
               )}
             </div>
           </div>
@@ -861,29 +859,29 @@ export function BulletinsManager({
       : (isCollegeEnd ? computedAnnualCollege : isLyceeEnd ? computedAnnualLycee : '')
 
     return (
-      <div className="bg-white p-8 print:p-4 rounded-xl shadow-sm border border-[var(--color-outline-variant)] print:border-none text-black relative bulletin-page" ref={printRef}>
+      <div className="bg-white p-6 sm:p-8 print:p-0 rounded-xl shadow-sm border border-[var(--color-outline-variant)] print:border-none print:shadow-none print:rounded-none text-black relative bulletin-page" ref={printRef}>
 
         {/* Header */}
-        <div className="flex justify-between items-center border-b-2 border-black pb-4 mb-6">
-          <div className="w-1/3 text-left">
-            <h2 className="font-bold text-sm uppercase tracking-wide">RÉPUBLIQUE TOGOLAISE</h2>
-            <p className="text-xs italic text-gray-600">Travail - Liberté - Patrie</p>
-            <p className="text-[11px] text-gray-600 font-medium mt-1">Ministère des Enseignements Primaire, Secondaire et Technique</p>
-            {schoolCity && <p className="text-xs text-gray-600 font-medium">Ville : {schoolCity}</p>}
-            {schoolPhone && <p className="text-xs text-gray-600 font-medium">Tél : {schoolPhone}</p>}
+        <div className="flex justify-between items-center gap-2 border-b-2 border-black pb-3 print:pb-2 mb-5 print:mb-3">
+          <div className="w-[34%] text-left">
+            <h2 className="font-bold text-xs sm:text-sm print:text-[10.5px] uppercase tracking-wide whitespace-nowrap">RÉPUBLIQUE TOGOLAISE</h2>
+            <p className="text-xs print:text-[9px] italic text-gray-600">Travail - Liberté - Patrie</p>
+            <p className="text-[11px] print:text-[8.5px] text-gray-600 font-medium mt-0.5">Ministère des Enseignements Primaire, Secondaire et Technique</p>
+            {schoolCity && <p className="text-xs print:text-[9px] text-gray-600 font-medium">Ville : {schoolCity}</p>}
+            {schoolPhone && <p className="text-xs print:text-[9px] text-gray-600 font-medium">Tél : {schoolPhone}</p>}
           </div>
 
-          <div className="w-1/3 text-center flex flex-col items-center">
+          <div className="w-[32%] text-center flex flex-col items-center">
             {schoolLogo ? (
               <img
                 src={schoolLogo}
                 alt="Logo Établissement"
-                className="h-16 w-16 object-contain mb-1 rounded-full border border-gray-200"
+                className="h-14 w-14 print:h-11 print:w-11 object-contain mb-1 rounded-full border border-gray-200"
                 crossOrigin="anonymous"
               />
             ) : null}
-            <h1 className="font-black text-xl uppercase tracking-wide leading-tight">{getDisplaySchoolTitle()}</h1>
-            <div className="mt-1 px-3 py-0.5 border border-black inline-block rounded text-xs font-bold uppercase tracking-wider bg-gray-50">
+            <h1 className="font-black text-lg sm:text-xl print:text-[14px] uppercase tracking-wide leading-tight">{getDisplaySchoolTitle()}</h1>
+            <div className="mt-1 px-2.5 py-0.5 border border-black inline-block rounded text-[11px] print:text-[9px] font-bold uppercase tracking-wider bg-gray-50">
               {selectedLevel === 'lycee'
                 ? `BULLETIN DU ${selectedTerm === '2e_semestre' ? '2E SEMESTRE' : '1ER SEMESTRE'} - LYCÉE`
                 : selectedLevel === 'college'
@@ -892,8 +890,8 @@ export function BulletinsManager({
             </div>
           </div>
 
-          <div className="w-1/3 text-right">
-            <p className="font-bold text-sm">Année Scolaire : {academicYearDisplay}</p>
+          <div className="w-[34%] text-right">
+            <p className="font-bold text-xs sm:text-sm print:text-[10.5px] whitespace-nowrap">Année Scolaire : {academicYearDisplay}</p>
             <p className="font-semibold text-gray-700 text-xs mt-1 uppercase">
               {selectedTerm === '1er_semestre' ? '1er Semestre' :
                 selectedTerm === '2e_semestre' ? '2e Semestre' :
@@ -1237,11 +1235,11 @@ export function BulletinsManager({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-[var(--color-surface)] custom-scrollbar">
-      <div className="max-w-[1280px] mx-auto space-y-6">
+    <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 print:p-0 print:overflow-visible bg-[var(--color-surface)] print:bg-white custom-scrollbar">
+      <div className="max-w-[1280px] print:max-w-none mx-auto space-y-6 print:space-y-0">
 
         {/* En-tête Exécutif — Stripe Royal Indigo & Sapphire */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1E293B] via-[#312E81] to-[#4338CA] px-6 py-5 text-white shadow-[0_14px_34px_-12px_rgba(67,56,202,0.45)] ring-1 ring-indigo-400/25 sm:px-7 sm:py-6">
+        <div className="print:hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1E293B] via-[#312E81] to-[#4338CA] px-6 py-5 text-white shadow-[0_14px_34px_-12px_rgba(67,56,202,0.45)] ring-1 ring-indigo-400/25 sm:px-7 sm:py-6">
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <div className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-indigo-400/25 blur-3xl" />
             <div className="absolute -bottom-20 left-1/3 h-48 w-72 rounded-full bg-sky-400/15 blur-3xl" />
@@ -1257,7 +1255,7 @@ export function BulletinsManager({
         </div>
 
         {/* Filtres de sélection */}
-        <div className="flex flex-col gap-4 bg-[var(--color-surface-container-lowest)] p-6 rounded-2xl border border-[var(--color-outline-variant)] shadow-xs">
+        <div className="print:hidden flex flex-col gap-4 bg-[var(--color-surface-container-lowest)] p-6 rounded-2xl border border-[var(--color-outline-variant)] shadow-xs">
           <div className="flex flex-wrap gap-4 items-end">
             <div className="flex-1 min-w-[150px] flex flex-col gap-1.5">
               <label className="text-sm font-semibold text-[var(--color-on-surface)]">Niveau</label>
@@ -1406,8 +1404,8 @@ export function BulletinsManager({
             ))}
           </div>
         ) : selectedStudent ? (
-          <div className="bg-[var(--color-surface-container-lowest)] p-6 rounded-xl border border-[var(--color-outline-variant)] shadow-sm">
-            <div className="flex justify-between items-center mb-6">
+          <div className="bg-[var(--color-surface-container-lowest)] p-6 print:p-0 print:bg-white rounded-xl border border-[var(--color-outline-variant)] print:border-none shadow-sm print:shadow-none">
+            <div className="print:hidden flex justify-between items-center mb-6">
               <p className="text-sm text-[var(--color-on-surface-variant)]">
                 💡 Vous pouvez cliquer sur les cases du tableau ci-dessous pour saisir les notes directement.
               </p>
@@ -1438,8 +1436,8 @@ export function BulletinsManager({
             </div>
 
             {/* Render appropriate bulletin */}
-            <div className="print-container overflow-x-auto custom-scrollbar pb-4">
-              <div className="min-w-[800px]">
+            <div className="print-container overflow-x-auto print:overflow-visible custom-scrollbar pb-4 print:pb-0">
+              <div className="min-w-[780px] print:min-w-0 print:w-full print:mx-auto">
                 {selectedLevel === 'primaire' || selectedLevel === 'maternelle' ? renderPrimaryLivret() : renderSecondaryBulletin()}
               </div>
             </div>
@@ -1456,17 +1454,13 @@ export function BulletinsManager({
       <style dangerouslySetInnerHTML={{
         __html: `
         @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print-container, .print-container * {
-            visibility: visible;
-          }
           .print-container {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
+            position: static !important;
+            width: 100% !important;
+            max-width: 194mm !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+            overflow: visible !important;
           }
           .page-break-after-always {
             break-after: page;

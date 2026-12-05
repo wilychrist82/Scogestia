@@ -1,4 +1,8 @@
-import { getPrimarySubjectMaxScore, formatRank } from '@/lib/academic-curriculum'
+import {
+  getPrimarySubjectMaxScore,
+  assignAlphabeticalTieRanks,
+  compareStudentNamesAlpha,
+} from '@/lib/academic-curriculum'
 import { AverageScale, getAppreciation, normalizeGender } from '@/lib/grades-export'
 
 export type TrimesterNumber = 1 | 2 | 3
@@ -217,39 +221,26 @@ export function computePrimaryMatrixCalculations(params: {
     }
   })
 
-  // 4. Classement officiel ex-æquo sur les élèves notés
+  // 4. Classement officiel ex-æquo départagé par ordre alphabétique (A, B, C...) sur les élèves notés
   const presentSorted = baseRows
     .filter(r => !r.isAbsent && r.average !== null)
     .sort((a, b) => {
       if ((b.average ?? 0) !== (a.average ?? 0)) return (b.average ?? 0) - (a.average ?? 0)
-      return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      if ((b.totalPoints ?? 0) !== (a.totalPoints ?? 0)) return (b.totalPoints ?? 0) - (a.totalPoints ?? 0)
+      return compareStudentNamesAlpha(a.fullName, b.fullName)
     })
 
+  const ranked = assignAlphabeticalTieRanks(
+    presentSorted,
+    (a, b) => a.average === b.average && Math.abs((a.totalPoints ?? 0) - (b.totalPoints ?? 0)) < 0.001
+  )
+
   const rankById = new Map<string, { rankNum: number; rankText: string; isExAequo: boolean }>()
-  let currentRank = 1
-  for (let i = 0; i < presentSorted.length; i++) {
-    const cur = presentSorted[i]
-    const prev = i > 0 ? presentSorted[i - 1] : null
-    const next = i < presentSorted.length - 1 ? presentSorted[i + 1] : null
-
-    const sameAsPrev =
-      prev !== null &&
-      prev.average === cur.average &&
-      Math.abs((prev.totalPoints ?? 0) - (cur.totalPoints ?? 0)) < 0.001
-
-    const sameAsNext =
-      next !== null &&
-      next.average === cur.average &&
-      Math.abs((next.totalPoints ?? 0) - (cur.totalPoints ?? 0)) < 0.001
-
-    if (!sameAsPrev) {
-      currentRank = i + 1
-    }
-    const isExAequo = sameAsPrev || sameAsNext
-    rankById.set(cur.student.id, {
-      rankNum: currentRank,
-      rankText: formatRank(currentRank, isExAequo),
-      isExAequo,
+  for (const entry of ranked) {
+    rankById.set(entry.item.student.id, {
+      rankNum: entry.rankNum,
+      rankText: entry.rankText,
+      isExAequo: entry.isExAequo,
     })
   }
 

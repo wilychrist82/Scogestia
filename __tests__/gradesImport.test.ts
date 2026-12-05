@@ -125,9 +125,9 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
     expect(byName['ALOMASSO Akossiwa'].appreciation).toBe('Passable')
 
     expect(byName['HUNLEDE Rachelle'].average).toBe(16.71)
-    expect(byName['HUNLEDE Rachelle'].rankText).toBe('1er ex')
+    expect(byName['HUNLEDE Rachelle'].rankText).toBe('1er A')
     expect(byName['TCHOKOU Frederic'].average).toBe(16.71)
-    expect(byName['TCHOKOU Frederic'].rankText).toBe('1er ex')
+    expect(byName['TCHOKOU Frederic'].rankText).toBe('1er B')
 
     // Ordre de mérite — UNIQUEMENT LES ADMIS (du 1er au dernier)
     expect(report.meritPassingRows.map(r => r.fullName)).toEqual([

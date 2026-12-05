@@ -6,6 +6,8 @@ import {
   getCoefficientForSubject,
   detectPrimaryLevel,
   formatRank,
+  computePrimaryMonthClassRanks,
+  computeSecondaryClassRanks,
 } from '../lib/academic-curriculum';
 
 describe('Academic Curriculum Rules (Official Togo & West African Standards)', () => {
@@ -96,17 +98,65 @@ describe('Academic Curriculum Rules (Official Togo & West African Standards)', (
     });
   });
 
-  describe('Rank formatting and ex-aequo', () => {
-    it('formats 1st rank with French ordinals', () => {
+  describe('Rank formatting and alphabetical ex-aequo tie-breaker', () => {
+    it('formats 1st rank with French ordinals and alphabetical tie suffixes', () => {
       expect(formatRank(1)).toBe('1er');
       expect(formatRank(1, true)).toBe('1er ex');
+      expect(formatRank(1, true, 0)).toBe('1er A');
+      expect(formatRank(1, true, 1)).toBe('1er B');
     });
 
-    it('formats other ranks with e', () => {
+    it('formats other ranks with e and alphabetical tie suffixes A, B, C', () => {
       expect(formatRank(2)).toBe('2e');
       expect(formatRank(2, true)).toBe('2e ex');
+      expect(formatRank(4, true, 0)).toBe('4e A');
+      expect(formatRank(4, true, 1)).toBe('4e B');
+      expect(formatRank(4, true, 2)).toBe('4e C');
       expect(formatRank(15)).toBe('15e');
       expect(formatRank(15, true)).toBe('15e ex');
+    });
+
+    it('breaks ties alphabetically (A, B, C...) in primary monthly and secondary class ranks regardless of input order', () => {
+      const subjects = [{ id: 's1', name: 'Lecture', cycle: 'primaire' }];
+      const primaryRanks = computePrimaryMonthClassRanks({
+        className: 'CE1',
+        subjects,
+        students: [
+          { id: 'akakpo', first_name: 'Olivier', last_name: 'AKAKPO' },
+          { id: 'agbozome', first_name: 'Kpatagnon', last_name: 'AGBOZOME' },
+          { id: 'aglo', first_name: 'Jeanne', last_name: 'AGLO' },
+          { id: 'amewou', first_name: 'Koffi', last_name: 'AMEWOU' },
+        ],
+        primaryGrades: [
+          { student_id: 'akakpo', subject_id: 's1', month_number: 1, score: 7 },
+          { student_id: 'agbozome', subject_id: 's1', month_number: 1, score: 7 },
+          { student_id: 'aglo', subject_id: 's1', month_number: 1, score: 9 },
+          { student_id: 'amewou', subject_id: 's1', month_number: 1, score: 7 },
+        ],
+      });
+
+      expect(primaryRanks[1].aglo.rankText).toBe('1er');
+      expect(primaryRanks[1].agbozome.rankText).toBe('2e A');
+      expect(primaryRanks[1].akakpo.rankText).toBe('2e B');
+      expect(primaryRanks[1].amewou.rankText).toBe('2e C');
+
+      const secSubjects = [{ id: 'm1', name: 'Mathématiques', cycle: 'secondaire', coefficient: 2 }];
+      const secRanks = computeSecondaryClassRanks({
+        className: '6ème',
+        term: 'Trimestre 1',
+        subjects: secSubjects,
+        students: [
+          { id: 's_b', first_name: 'Paul', last_name: 'BOKOR' },
+          { id: 's_a', first_name: 'Alice', last_name: 'ADOU' },
+        ],
+        secondaryGrades: [
+          { student_id: 's_b', subject_id: 'm1', term: 'Trimestre 1', class_score: 14, comp_score: 16 },
+          { student_id: 's_a', subject_id: 'm1', term: 'Trimestre 1', class_score: 14, comp_score: 16 },
+        ],
+      });
+
+      expect(secRanks.ranks.s_a.rankText).toBe('1er A');
+      expect(secRanks.ranks.s_b.rankText).toBe('1er B');
     });
   });
 });
