@@ -202,6 +202,7 @@ AS $$
 DECLARE
   v_school record;
   v_sub record;
+  v_has_sub boolean := false;
   v_plan_text text;
   v_resolved_plan text;
   v_max_students integer;
@@ -232,9 +233,10 @@ BEGIN
   WHERE ss.school_id = target_school_id
   ORDER BY ss.updated_at DESC NULLS LAST, ss.created_at DESC NULLS LAST
   LIMIT 1;
+  v_has_sub := FOUND;
 
   -- Rétrogradation planifiée arrivée à échéance
-  IF v_sub IS NOT NULL
+  IF v_has_sub
      AND v_sub.scheduled_plan IS NOT NULL
      AND v_sub.scheduled_starts_at IS NOT NULL
      AND now() >= v_sub.scheduled_starts_at THEN
@@ -242,7 +244,7 @@ BEGIN
     IF v_sub.scheduled_period_end IS NOT NULL AND now() > (v_sub.scheduled_period_end + interval '7 days') THEN
       v_is_read_only := true;
     END IF;
-  ELSE
+  ELSIF v_has_sub THEN
     v_plan_text := lower(coalesce(nullif(trim(v_sub.plan_name), ''), v_school.subscription_plan, 'starter'));
 
     IF v_school.subscription_status = 'suspended' OR v_sub.status = 'expired' THEN
@@ -257,6 +259,11 @@ BEGIN
       ELSIF now() > (v_sub.current_period_end + interval '7 days') THEN
         v_is_read_only := true;
       END IF;
+    END IF;
+  ELSE
+    v_plan_text := lower(coalesce(v_school.subscription_plan, 'starter'));
+    IF v_school.subscription_status = 'suspended' THEN
+      v_is_read_only := true;
     END IF;
   END IF;
 
