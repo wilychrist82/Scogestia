@@ -119,4 +119,16 @@ describe('Middleware Route Protection', () => {
     expect(res).toBeDefined()
     expect(mockRedirect).not.toHaveBeenCalled()
   })
+
+  it('devrait laisser passer /api/plans sans redirection (visiteurs et utilisateurs connectés)', async () => {
+    const anonReq = new NextRequest('http://localhost:3000/api/plans') as any
+    await proxy(anonReq)
+    expect(mockRedirect).not.toHaveBeenCalled()
+
+    supabaseMockState.mockUser = { id: 'user-123' }
+    supabaseMockState.mockRole = 'admin'
+    const authReq = new NextRequest('http://localhost:3000/api/plans') as any
+    await proxy(authReq)
+    expect(mockRedirect).not.toHaveBeenCalled()
+  })
 })

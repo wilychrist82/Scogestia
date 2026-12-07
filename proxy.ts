@@ -51,15 +51,17 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/api/auth') ||
     pathname === '/api/health' ||
     pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/plans') ||
     // Endpoints machine-à-machine : authentifiés par leur propre mécanisme (signature / secret)
     pathname.startsWith('/api/webhooks') ||
     pathname.startsWith('/api/cron')
 
-  // Les webhooks, le cron et le health check ne doivent JAMAIS être redirigés, même si une session existe
+  // Les webhooks, le cron, le catalogue public /api/plans et le health check ne doivent JAMAIS être redirigés
   if (
     pathname.startsWith('/api/webhooks') ||
     pathname.startsWith('/api/cron') ||
-    pathname.startsWith('/api/health')
+    pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/plans')
   ) {
     return supabaseResponse
   }
