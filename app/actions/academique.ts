@@ -6,10 +6,10 @@ import { revalidatePath } from "next/cache";
 import { ActionState } from "./finance";
 import { getPrimarySubjectMaxScore } from "@/lib/academic-curriculum";
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
-import { getSchoolSubscriptionStatus } from "@/lib/subscription";
+import { assertSchoolFeatureAccess, assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
 import { ACADEMIC_MANAGEMENT_ROLES, BULLETIN_GENERATION_ROLES } from "@/lib/roles";
 
-async function getActiveSchoolId() {
+async function getActiveSchoolId(options: { writable?: boolean } = { writable: true }) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -25,6 +25,9 @@ async function getActiveSchoolId() {
     .maybeSingle();
 
   if (error || !roleData) throw new Error("Action non autorisée ou établissement introuvable");
+  if (options.writable !== false) {
+    await assertSchoolWritable(supabase, roleData.school_id);
+  }
   return roleData.school_id;
 }
 
@@ -823,6 +826,7 @@ export async function publishHomework(
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolFeatureAccess(supabase, school_id, "homework", { requireWritable: true });
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -894,6 +898,7 @@ export async function deleteHomework(homeworkId: string): Promise<ActionState> {
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolFeatureAccess(supabase, school_id, "homework", { requireWritable: true });
 
     // Vérifier si le devoir appartient bien à l'école
     const { data: hw, error: fetchError } = await supabase
@@ -982,7 +987,7 @@ export async function publishBulletinPDF(studentId: string, termOrMonth: string,
 
 export async function fetchMonthlyAttendance(classId: string, year: number, month: number) {
   try {
-    const school_id = await getActiveSchoolId();
+    const school_id = await getActiveSchoolId({ writable: false });
     const supabase = await createClient();
 
     // month est 1-indexé (1 = Janvier, 12 = Décembre)

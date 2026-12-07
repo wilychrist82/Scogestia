@@ -52,6 +52,50 @@ export function partitionChariowProducts(
 }
 
 /**
+ * Associe une ligne de la table `plans_prices` (ex: `pro_yearly`) au produit Chariow correspondant.
+ */
+export function matchChariowProductForPriceRow(
+  products: ChariowProduct[],
+  priceRow: {
+    id: string
+    plan: 'standard' | 'pro'
+    periode: 'monthly' | 'yearly'
+    prix: number
+    chariow_product_id?: string | null
+  },
+): ChariowProduct | null {
+  const candidates = (Array.isArray(products) ? products : []).filter(
+    (p) => !isTestChariowProduct(p, null),
+  )
+
+  if (priceRow.chariow_product_id) {
+    const byId = candidates.find((p) => p.id === priceRow.chariow_product_id)
+    if (byId) return byId
+  }
+
+  const isYearly = priceRow.periode === 'yearly'
+  const matches = candidates.filter((p) => {
+    const name = (p.name || '').toLowerCase()
+    const hasPlan =
+      priceRow.plan === 'pro' ? /\bpro\b/.test(name) : name.includes('standard')
+    if (!hasPlan) return false
+
+    const looksYearly =
+      name.includes('annuel') ||
+      name.includes('annual') ||
+      name.includes('yearly') ||
+      name.includes('12 mois') ||
+      name.includes('1 an')
+    return isYearly ? looksYearly : !looksYearly
+  })
+
+  if (matches.length === 0) return null
+
+  const exactPriceMatch = matches.find((p) => Number(p.price) === Number(priceRow.prix))
+  return exactPriceMatch ?? matches[0]
+}
+
+/**
  * Extrait l'identifiant réel d'une vente depuis les paramètres de redirection Chariow
  * (en ignorant les placeholders non remplacés comme `{sale_id}` et en lisant `purchase`).
  */

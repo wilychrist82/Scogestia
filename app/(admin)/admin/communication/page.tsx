@@ -4,6 +4,7 @@ import { CommunicationManager } from '@/components/admin/communication/Communica
 import { Suspense } from 'react'
 import { sortClasses } from '@/lib/classes'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,9 @@ export default async function CommunicationPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('communication')
+  if (featureGate) return featureGate
 
   const { data: classes } = await supabase
     .from('classes')

@@ -276,7 +276,7 @@ export function StudentList({ students, classes, totalCount, currentPage, itemsP
                 className="inline-flex items-center gap-1.5 self-start whitespace-nowrap rounded-xl bg-gradient-to-r from-[#006039] to-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-all hover:from-[#004d2e] hover:to-emerald-700 sm:self-auto"
               >
                 <Sparkles size={13} />
-                <span>Passer au Plan Pro (400 élèves)</span>
+                <span>Passer au plan Pro</span>
                 <ArrowRight size={12} />
               </Link>
             ) : (
@@ -305,10 +305,19 @@ export function StudentList({ students, classes, totalCount, currentPage, itemsP
           )}
 
           {studentQuota.max < 999999 && studentQuota.current >= studentQuota.max && (
-            <p className="mt-2 flex items-center gap-1 text-xs font-bold text-rose-700">
-              <AlertCircle size={13} />
-              Capacité maximale atteinte. Passez au Plan Pro ou Annuel pour continuer à inscrire des élèves.
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+              <span className="flex items-center gap-1.5">
+                <AlertCircle size={13} />
+                Vous avez atteint la limite de votre plan ({studentQuota.max} élèves). Passez au plan {!studentQuota.isPro ? 'Pro' : 'Premium'} pour continuer.
+              </span>
+              <Link
+                href="/admin/abonnement"
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 transition-colors"
+              >
+                <span>Passer au plan {!studentQuota.isPro ? 'Pro' : 'Premium'}</span>
+                <ArrowRight size={11} />
+              </Link>
+            </div>
           )}
         </div>
       )}

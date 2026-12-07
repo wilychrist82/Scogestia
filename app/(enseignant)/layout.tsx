@@ -41,10 +41,14 @@ export default async function EnseignantLayout({
   const schoolName = school?.name || 'École inconnue'
   const schoolCity = school?.city || ''
 
-  // Vérifier si l'établissement est actif
+  // Vérifier si l'établissement est actif (ou en période de grâce / lecture seule)
+  let isPro = true
+  let isReadOnly = false
   if (roleData.school_id) {
     const subStatus = await getSchoolSubscriptionStatus(supabase, roleData.school_id)
-    if (subStatus.isExpired) {
+    isPro = subStatus.isPro
+    isReadOnly = subStatus.isReadOnly
+    if (subStatus.isExpired && !subStatus.isInGracePeriod && !subStatus.isReadOnly) {
       return <SchoolSuspendedScreen schoolName={schoolName} userRole="enseignant" />
     }
   }
@@ -58,6 +62,8 @@ export default async function EnseignantLayout({
       userAvatar={userAvatar}
       navVariant="enseignant"
       schoolName={schoolName}
+      isPro={isPro}
+      isReadOnly={isReadOnly}
       schoolCity={schoolCity}
     >
       {children}

@@ -4,6 +4,12 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { isOwnerEmail } from '@/lib/owner'
+import {
+  DEFAULT_WHATSAPP_QUOTE_NUMBER,
+  fetchActivePlansPrices,
+  fetchPlatformWhatsAppNumber,
+  resolveEffectivePrice,
+} from '@/lib/plans'
 import { formatSubscriptionPlanLabel, inferPlanDetails } from '@/lib/subscription'
 
 export type ActionState = {
@@ -11,9 +17,10 @@ export type ActionState = {
   success?: boolean
 } | null
 
-// Vérifie si l'utilisateur courant est un Super Admin SaaS
 async function verifySuperAdmin(supabase: any) {
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) throw new Error('Non authentifié')
 
   const { data: isSuperAdmin } = await supabase.rpc('is_super_admin')
@@ -31,9 +38,14 @@ export async function getSaaSDashboardMetrics() {
     const supabase = await createClient()
     await verifySuperAdmin(supabase)
 
-    const { data: schools, error } = await supabase
-      .from('schools')
-      .select('id, subscription_status, subscription_plan')
+    const [{ data: schools, error }, plansPrices] = await Promise.all([
+      supabase
+        .from('schools')
+        .select(
+          'id, subscription_status, subscription_plan, billing_cycle, is_test_school, founder_discount_percent, founder_discount_expires_at',
+        ),
+      fetchActivePlansPrices(supabase),
+    ])
 
     if (error) {
       console.error('Erreur métriques:', error)
@@ -41,15 +53,27 @@ export async function getSaaSDashboardMetrics() {
     }
 
     const totalSchools = schools?.length || 0
-    const activeSchools = schools?.filter(s => s.subscription_status === 'active').length || 0
-    const suspendedSchools = schools?.filter(s => s.subscription_status === 'suspended').length || 0
+    const activeSchools = schools?.filter((s) => s.subscription_status === 'active').length || 0
+    const suspendedSchools = schools?.filter((s) => s.subscription_status === 'suspended').length || 0
+
+    const priceMap = new Map(plansPrices.map((p) => [p.id, p]))
 
     let mrr = 0
-    schools?.forEach(s => {
-      if (s.subscription_status === 'active') {
-        if (s.subscription_plan === 'starter') mrr += 7000
-        else if (s.subscription_plan === 'pro') mrr += 9900
-        else if (s.subscription_plan === 'premium') mrr += Math.round(80900 / 12)
+    schools?.forEach((s) => {
+      if (s.subscription_status === 'active' && !s.is_test_school) {
+        const planKey = s.subscription_plan === 'pro' ? 'pro' : s.subscription_plan === 'starter' ? 'standard' : null
+        if (!planKey) return
+
+        const cycle = s.billing_cycle === 'yearly' ? 'yearly' : 'monthly'
+        const priceRow = priceMap.get(`${planKey}_${cycle}`) || priceMap.get(`${planKey}_monthly`)
+        if (!priceRow) return
+
+        const effective = resolveEffectivePrice(
+          priceRow.prix,
+          s.founder_discount_percent,
+          s.founder_discount_expires_at,
+        )
+        mrr += cycle === 'yearly' ? Math.round(effective.finalPrice / 12) : effective.finalPrice
       }
     })
 
@@ -79,22 +103,30 @@ export async function getAllSchools() {
       return []
     }
 
-    // Récupérer les abonnements séparément pour éviter tout problème de jointure
     try {
-      const schoolIds = schools.map(s => s.id)
-      const { data: subscriptions } = await supabase
-        .from('saas_subscriptions')
-        .select('school_id, status, current_period_end, plan_name')
-        .in('school_id', schoolIds)
+      const schoolIds = schools.map((s) => s.id)
+      const [{ data: subscriptions }, { data: studentRows }] = await Promise.all([
+        supabase
+          .from('saas_subscriptions')
+          .select('school_id, status, current_period_end, plan_name, plan_price_id')
+          .in('school_id', schoolIds),
+        supabase.from('students').select('school_id').in('school_id', schoolIds),
+      ])
 
       const subMap = new Map()
-      subscriptions?.forEach(sub => {
+      subscriptions?.forEach((sub) => {
         subMap.set(sub.school_id, sub)
       })
 
-      return schools.map(school => ({
+      const countMap = new Map<string, number>()
+      studentRows?.forEach((row: any) => {
+        countMap.set(row.school_id, (countMap.get(row.school_id) || 0) + 1)
+      })
+
+      return schools.map((school) => ({
         ...school,
         saas_subscriptions: subMap.get(school.id) || null,
+        students_count: countMap.get(school.id) || 0,
       }))
     } catch (subErr) {
       console.warn('Impossible de charger saas_subscriptions:', subErr)
@@ -103,6 +135,99 @@ export async function getAllSchools() {
   } catch (err: any) {
     console.error('Erreur getAllSchools:', err)
     return []
+  }
+}
+
+export async function getPlatformSettingsForSuperAdmin() {
+  const supabase = await createClient()
+  await verifySuperAdmin(supabase)
+  const whatsappNumber = await fetchPlatformWhatsAppNumber(supabase)
+  return { whatsappNumber }
+}
+
+export async function updatePlatformWhatsAppNumber(whatsappNumber: string): Promise<ActionState> {
+  try {
+    const supabase = await createClient()
+    await verifySuperAdmin(supabase)
+
+    const digits = (whatsappNumber || '').replace(/[^0-9]/g, '')
+    if (!digits || digits.length < 8) {
+      return { error: 'Numéro WhatsApp invalide (indiquez l’indicatif pays, ex: 22892102868).' }
+    }
+
+    const admin = createAdminClient()
+    const { error } = await admin.from('saas_settings').upsert(
+      {
+        key: 'premium_whatsapp_number',
+        value: digits || DEFAULT_WHATSAPP_QUOTE_NUMBER,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' },
+    )
+
+    if (error) throw new Error(error.message)
+
+    revalidatePath('/super_admin/ecoles')
+    revalidatePath('/admin/abonnement')
+    revalidatePath('/')
+    return { success: true }
+  } catch (err: any) {
+    return { error: err.message }
+  }
+}
+
+export async function updateSchoolOverrides(
+  schoolId: string,
+  payload: {
+    isTestSchool: boolean
+    studentLimitOverride: number | null
+    founderDiscountPercent: number | null
+    founderDiscountDays: number | null
+    overrideNotes?: string | null
+  },
+): Promise<ActionState> {
+  try {
+    const supabase = await createClient()
+    await verifySuperAdmin(supabase)
+
+    const limitVal =
+      payload.studentLimitOverride && payload.studentLimitOverride > 0
+        ? Math.round(payload.studentLimitOverride)
+        : null
+
+    const discountVal =
+      payload.founderDiscountPercent && payload.founderDiscountPercent > 0
+        ? Math.min(100, Math.round(payload.founderDiscountPercent))
+        : null
+
+    const discountExpiresAt =
+      discountVal && payload.founderDiscountDays && payload.founderDiscountDays > 0
+        ? new Date(Date.now() + payload.founderDiscountDays * 24 * 60 * 60 * 1000).toISOString()
+        : null
+
+    const admin = createAdminClient()
+    const { error } = await admin
+      .from('schools')
+      .update({
+        is_test_school: Boolean(payload.isTestSchool),
+        student_limit_override: limitVal,
+        founder_discount_percent: discountVal,
+        founder_discount_expires_at: discountExpiresAt,
+        override_notes: payload.overrideNotes?.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', schoolId)
+
+    if (error) throw new Error(`Erreur lors de la mise à jour de la dérogation: ${error.message}`)
+
+    revalidatePath('/super_admin/ecoles')
+    revalidatePath('/super_admin')
+    revalidatePath('/admin', 'layout')
+    revalidatePath('/admin/abonnement')
+    revalidatePath('/admin/eleves')
+    return { success: true }
+  } catch (err: any) {
+    return { error: err.message }
   }
 }
 
@@ -147,7 +272,6 @@ export async function reactivateOrExtendSchool(schoolId: string, days: number = 
 
     if (error) throw new Error(`Erreur lors de la mise à jour: ${error.message}`)
 
-    // Prolonger également l'échéance dans saas_subscriptions si la table est présente
     try {
       const { data: existingSub } = await admin
         .from('saas_subscriptions')
@@ -172,7 +296,7 @@ export async function reactivateOrExtendSchool(schoolId: string, days: number = 
           .eq('id', existingSub.id)
       }
     } catch {
-      // Non bloquant si saas_subscriptions n'a pas d'entrée pour cette école
+      // Non bloquant
     }
 
     revalidatePath('/super_admin/ecoles')
@@ -196,25 +320,36 @@ export async function updateSchoolPlan(schoolId: string, newPlan: string): Promi
     const admin = createAdminClient()
     const now = new Date()
     const isResetToTrial = newPlan === 'trial'
-    const planDetails = inferPlanDetails(isResetToTrial ? 'starter' : newPlan)
+    const planDetails = inferPlanDetails(isResetToTrial ? 'standard_monthly' : newPlan)
     const nextPlanName = isResetToTrial
       ? 'Essai Gratuit'
       : formatSubscriptionPlanLabel(newPlan, 'active')
     const nextSubStatus = isResetToTrial ? 'trial' : 'active'
+
+    const { data: schoolRow } = await admin
+      .from('schools')
+      .select('student_limit_override')
+      .eq('id', schoolId)
+      .maybeSingle()
+
+    const effectiveMaxStudents =
+      typeof schoolRow?.student_limit_override === 'number' && schoolRow.student_limit_override > 0
+        ? schoolRow.student_limit_override
+        : planDetails.maxStudents
 
     const { error } = await admin
       .from('schools')
       .update({
         subscription_status: 'active',
         subscription_plan: planDetails.subscriptionPlan,
-        max_students: planDetails.maxStudents,
+        max_students: effectiveMaxStudents,
+        billing_cycle: planDetails.periode,
         updated_at: now.toISOString(),
       })
       .eq('id', schoolId)
 
     if (error) throw new Error(`Erreur lors de la mise à jour: ${error.message}`)
 
-    // Synchroniser saas_subscriptions pour que quotas, durée et libellé soient alignés des deux côtés
     try {
       const { data: existingSub } = await admin
         .from('saas_subscriptions')
@@ -235,6 +370,11 @@ export async function updateSchoolPlan(schoolId: string, newPlan: string): Promi
           .update({
             status: nextSubStatus,
             plan_name: nextPlanName,
+            plan_price_id: isResetToTrial ? null : newPlan,
+            scheduled_plan: null,
+            scheduled_plan_price_id: null,
+            scheduled_starts_at: null,
+            scheduled_period_end: null,
             current_period_end: targetEndDate.toISOString(),
             updated_at: now.toISOString(),
           })
@@ -244,6 +384,7 @@ export async function updateSchoolPlan(schoolId: string, newPlan: string): Promi
           school_id: schoolId,
           status: nextSubStatus,
           plan_name: nextPlanName,
+          plan_price_id: isResetToTrial ? null : newPlan,
           current_period_end: targetEndDate.toISOString(),
         })
       }

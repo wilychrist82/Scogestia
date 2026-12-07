@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { sortClasses } from '@/lib/classes'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
 import { SchoolIdCardsManager } from '@/components/admin/academique/SchoolIdCardsManager'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,6 +37,9 @@ export default async function CartesScolairesPage() {
   if (roleData.role === 'enseignant') {
     redirect('/enseignant')
   }
+
+  const featureGate = await checkAdminFeatureGate('school_cards')
+  if (featureGate) return featureGate
 
   const schoolId = roleData.school_id
   const schoolDetails = (roleData.school as any) || null

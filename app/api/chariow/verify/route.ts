@@ -97,6 +97,7 @@ export async function POST(req: Request) {
       schoolId: pendingToken.schoolId,
       planName: pendingToken.planName,
       expectedAmount: pendingToken.expectedAmount,
+      planPriceId: pendingToken.planName,
     })
 
     const res = NextResponse.json({ status: isSuccess ? 'succeeded' : 'pending' })

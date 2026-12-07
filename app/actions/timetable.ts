@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export type TimetableSlot = {
   id: string
@@ -63,6 +64,11 @@ export async function createTimetableSlot(
   if (!roleData?.school_id) {
     return { success: false, error: 'Accès refusé. Seuls les administrateurs peuvent modifier l\'emploi du temps.' }
   }
+  try {
+    await assertSchoolWritable(supabase, roleData.school_id)
+  } catch (err: any) {
+    return { success: false, error: err.message }
+  }
 
   // Validation des heures
   if (input.start_time >= input.end_time) {
@@ -117,6 +123,11 @@ export async function updateTimetableSlot(
   if (!roleData?.school_id) {
     return { success: false, error: 'Accès refusé. Privilèges administratifs requis.' }
   }
+  try {
+    await assertSchoolWritable(supabase, roleData.school_id)
+  } catch (err: any) {
+    return { success: false, error: err.message }
+  }
 
   if (updates.start_time && updates.end_time && updates.start_time >= updates.end_time) {
     return { success: false, error: 'L\'heure de fin doit être après l\'heure de début.' }
@@ -164,6 +175,11 @@ export async function deleteTimetableSlot(slotId: string): Promise<ActionResult>
 
   if (!roleData?.school_id) {
     return { success: false, error: 'Accès refusé. Privilèges administratifs requis.' }
+  }
+  try {
+    await assertSchoolWritable(supabase, roleData.school_id)
+  } catch (err: any) {
+    return { success: false, error: err.message }
   }
 
   const { error } = await supabase

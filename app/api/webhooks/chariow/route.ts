@@ -7,12 +7,17 @@ import { webhookRateLimit, checkRateLimit } from '@/lib/ratelimit'
 
 export const dynamic = 'force-dynamic'
 
-const SUCCESS_EVENTS = [
+const HANDLED_EVENTS = [
   'successful.sale',
   'settled.sale',
   'completed.sale',
   'sale.completed',
   'purchase.completed',
+  'failed.sale',
+  'sale.failed',
+  'cancelled.sale',
+  'sale.cancelled',
+  'refunded.sale',
 ]
 
 export async function POST(req: Request) {
@@ -60,7 +65,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, ignored: true }, { status: 200 })
     }
 
-    if (SUCCESS_EVENTS.includes(event)) {
+    if (HANDLED_EVENTS.includes(event)) {
       const saleId = payloadData.sale?.id || payloadData.purchase?.id || payloadData.id
 
       if (!saleId || String(saleId).startsWith('test_')) {

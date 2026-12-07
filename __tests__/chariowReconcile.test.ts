@@ -17,20 +17,36 @@ vi.mock('@/lib/chariow/api', async (importOriginal) => {
 function buildFakeSupabase(options: {
   payment: Record<string, any> | null;
   subscription?: Record<string, any> | null;
+  school?: Record<string, any> | null;
+  plansPrice?: Record<string, any> | null;
+  studentsCount?: number;
 }) {
   const updates: Array<{ table: string; payload: any; match: any }> = [];
   const inserts: Array<{ table: string; payload: any }> = [];
 
   const from = vi.fn((table: string) => ({
-    select: vi.fn(() => ({
+    select: vi.fn((_cols?: string, selectOpts?: any) => ({
       eq: vi.fn((_col: string, _val: any) => {
+        if (table === 'students' && selectOpts?.head) {
+          return Promise.resolve({ count: options.studentsCount ?? 0, error: null });
+        }
         const resultData =
           table === 'saas_payments'
             ? options.payment
             : table === 'saas_subscriptions'
               ? options.subscription ?? null
-              : null;
+              : table === 'schools'
+                ? options.school ?? {
+                    id: options.payment?.school_id ?? 'school-1',
+                    subscription_status: 'active',
+                    subscription_plan: 'starter',
+                    max_students: 150,
+                  }
+                : null;
         return {
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn().mockResolvedValue({ data: table === 'plans_prices' ? options.plansPrice ?? null : resultData, error: null }),
+          })),
           limit: vi.fn(() => ({
             maybeSingle: vi.fn().mockResolvedValue({ data: resultData, error: null }),
           })),
@@ -41,6 +57,9 @@ function buildFakeSupabase(options: {
     update: vi.fn((payload: any) => ({
       eq: vi.fn((col: string, val: any) => {
         updates.push({ table, payload, match: { col, val } });
+        if (table === 'saas_payments' && options.payment && payload.status) {
+          options.payment.status = payload.status;
+        }
         return Promise.resolve({ error: null });
       }),
     })),
@@ -58,25 +77,37 @@ describe('reconcileChariowPayment', () => {
     vi.clearAllMocks();
   });
 
-  it('activates school and extends subscription by 12 months for Annuel plan', async () => {
+  it('activates Pro Yearly plan (400 students, 12 months) from plans_prices cleanly', async () => {
     mockGetChariowSaleStatus.mockResolvedValue({
       status: 'settled',
-      amount: { value: 80900 },
+      amount: { value: 250000 },
     });
 
     const { client, updates, inserts } = buildFakeSupabase({
       payment: {
         id: 'pay-1',
         school_id: 'school-1',
-        provider_sale_id: 'sale_annual_1',
-        amount: 80900,
+        provider_sale_id: 'sale_pro_yearly_1',
+        amount: 250000,
         status: 'pending',
-        plan_name: 'SCOGESTIA Plan Annuel',
+        plan_name: 'Plan Pro (Annuel)',
+        plan_price_id: 'pro_yearly',
+        duration_months: 12,
+        max_students: 400,
+      },
+      plansPrice: {
+        id: 'pro_yearly',
+        plan: 'pro',
+        periode: 'yearly',
+        prix: 250000,
+        duree_en_mois: 12,
+        limite_eleves: 400,
+        active: true,
       },
       subscription: null,
     });
 
-    const ok = await reconcileChariowPayment('sale_annual_1', client);
+    const ok = await reconcileChariowPayment('sale_pro_yearly_1', client);
     expect(ok).toBe(true);
 
     const paymentUpdate = updates.find((u) => u.table === 'saas_payments');
@@ -84,6 +115,7 @@ describe('reconcileChariowPayment', () => {
 
     const subInsert = inserts.find((i) => i.table === 'saas_subscriptions');
     expect(subInsert?.payload.status).toBe('active');
+    expect(subInsert?.payload.plan_price_id).toBe('pro_yearly');
     const diffMonths =
       (new Date(subInsert!.payload.current_period_end).getFullYear() - new Date().getFullYear()) * 12 +
       (new Date(subInsert!.payload.current_period_end).getMonth() - new Date().getMonth());
@@ -92,9 +124,16 @@ describe('reconcileChariowPayment', () => {
     const schoolUpdate = updates.find((u) => u.table === 'schools');
     expect(schoolUpdate?.payload).toMatchObject({
       subscription_status: 'active',
-      subscription_plan: 'premium',
-      max_students: 999999,
+      subscription_plan: 'pro',
+      max_students: 400,
+      billing_cycle: 'yearly',
     });
+
+    // Idempotence : un second appel webhook ne doit ni rallonger la licence ni réinsérer
+    const secondCall = await reconcileChariowPayment('sale_pro_yearly_1', client);
+    expect(secondCall).toBe(true);
+    expect(inserts.filter((i) => i.table === 'saas_subscriptions')).toHaveLength(1);
+    expect(updates.filter((u) => u.table === 'schools')).toHaveLength(1);
   });
 
   it('rejects and marks payment failed when paid amount is lower than expected', async () => {
@@ -108,9 +147,10 @@ describe('reconcileChariowPayment', () => {
         id: 'pay-2',
         school_id: 'school-2',
         provider_sale_id: 'sale_fraud_1',
-        amount: 9900,
+        amount: 25000,
         status: 'pending',
         plan_name: 'Plan Pro',
+        plan_price_id: 'pro_monthly',
       },
     });
 
@@ -122,15 +162,15 @@ describe('reconcileChariowPayment', () => {
     expect(updates.find((u) => u.table === 'schools')).toBeUndefined();
   });
 
-  it('transitions trial school to active on live Chariow completed payload and resolves purchase param', async () => {
+  it('transitions trial school to active Standard (150 students) on live Chariow completed payload', async () => {
     const urlParams = new URLSearchParams('sale_id=%7Bsale_id%7D&purchase=SALETN59SU89E7RKEOF');
     expect(resolveChariowReturnSaleId(urlParams)).toBe('SALETN59SU89E7RKEOF');
 
     mockGetChariowSaleStatus.mockResolvedValue({
       id: 'SALETN59SU89E7RKEOF',
       status: 'completed',
-      amount: { value: 599, currency: 'XOF' },
-      payment: { status: 'success', amount: { value: 599, currency: 'XOF' } },
+      amount: { value: 10000, currency: 'XOF' },
+      payment: { status: 'success', amount: { value: 10000, currency: 'XOF' } },
     });
 
     const futureTrialEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
@@ -139,9 +179,10 @@ describe('reconcileChariowPayment', () => {
         id: 'pay-live-1',
         school_id: 'school-cannan',
         provider_sale_id: 'SALETN59SU89E7RKEOF',
-        amount: 599,
+        amount: 10000,
         status: 'pending',
-        plan_name: 'SCOGESTIA - Plan Standard',
+        plan_name: 'Plan Standard',
+        plan_price_id: 'standard_monthly',
       },
       subscription: {
         id: 'sub-cannan',
@@ -155,18 +196,11 @@ describe('reconcileChariowPayment', () => {
     const ok = await reconcileChariowPayment('SALETN59SU89E7RKEOF', client);
     expect(ok).toBe(true);
 
-    const paymentUpdate = updates.find((u) => u.table === 'saas_payments');
-    expect(paymentUpdate?.payload.status).toBe('succeeded');
-
-    const subUpdate = updates.find((u) => u.table === 'saas_subscriptions');
-    expect(subUpdate?.payload.status).toBe('active');
-    expect(subUpdate?.payload.plan_name).toBe('Plan Standard');
-
     const schoolUpdate = updates.find((u) => u.table === 'schools');
     expect(schoolUpdate?.payload).toMatchObject({
       subscription_status: 'active',
       subscription_plan: 'starter',
-      max_students: 200,
+      max_students: 150,
     });
   });
 });

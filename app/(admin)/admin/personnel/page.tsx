@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { PersonnelManager } from '@/components/admin/PersonnelManager'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,6 +49,9 @@ export default async function PersonnelPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('hr_payroll')
+  if (featureGate) return featureGate
 
   // Fetch all staff members for this school (excluding parents)
   const { data: staffList, error } = await supabase

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { ImpayesManager } from '@/components/admin/finance/ImpayesManager'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,9 @@ export default async function ImpayesPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('unpaid_alerts')
+  if (featureGate) return featureGate
   const today = new Date().toISOString().split('T')[0]
 
   // Impayés: échéances dépassées et non payées (assemblage à plat sans jointures ambiguës)

@@ -49,16 +49,24 @@ async function generateUniqueMatricule(supabase: any, school_id: string): Promis
   return (maxMatricule + 1).toString();
 }
 
-import { formatSubscriptionPlanLabel, getSchoolSubscriptionStatus } from '@/lib/subscription';
+import {
+  formatSubscriptionPlanLabel,
+  getSchoolSubscriptionStatus,
+  assertSchoolWritable,
+} from '@/lib/subscription';
 
 async function checkStudentLimit(supabase: any, school_id: string, incomingCount: number = 1): Promise<void> {
   const subStatus = await getSchoolSubscriptionStatus(supabase, school_id);
 
-  if (subStatus.isExpired) {
-    throw new Error("Abonnement requis : Votre période d'essai ou votre abonnement a expiré. Veuillez renouveler votre accès depuis l'espace Abonnement.");
+  if (subStatus.isReadOnly || (subStatus.isExpired && !subStatus.isInGracePeriod)) {
+    throw new Error("Mode lecture seule : votre période d'essai ou votre licence a expiré. Veuillez renouveler votre abonnement depuis l'espace Abonnement.");
   }
 
   const limit = subStatus.maxStudents;
+  if (subStatus.isTestSchool || limit >= 999999) {
+    return;
+  }
+
   const planLabel = formatSubscriptionPlanLabel(subStatus.planName, subStatus.status);
 
   const { count, error } = await supabase
@@ -70,10 +78,15 @@ async function checkStudentLimit(supabase: any, school_id: string, incomingCount
 
   const currentCount = count || 0;
   if (currentCount + incomingCount > limit) {
-    if (incomingCount === 1) {
-       throw new Error(`Limite atteinte : Votre ${planLabel} vous limite à ${limit} élèves. ${!subStatus.isPro ? 'Passez au Plan Pro (400 élèves) ou Annuel (illimité).' : 'Passez au Plan Annuel pour un effectif illimité.'}`);
+    if (incomingCount === 1 || currentCount >= limit) {
+      const nextPlanName = !subStatus.isPro ? 'Pro' : 'Premium';
+      throw new Error(
+        `Vous avez atteint la limite de votre plan (${limit} élèves). Passez au plan ${nextPlanName} pour continuer.`,
+      );
     } else {
-       throw new Error(`Limite atteinte : Vous essayez d'ajouter ${incomingCount} élèves, mais il ne vous reste que ${Math.max(0, limit - currentCount)} place(s) disponible(s) sur votre ${planLabel} (${limit} max).`);
+      throw new Error(
+        `Limite atteinte : Vous essayez d'ajouter ${incomingCount} élèves, mais il ne vous reste que ${Math.max(0, limit - currentCount)} place(s) disponible(s) sur votre ${planLabel} (${limit} max). Passez au plan ${!subStatus.isPro ? 'Pro' : 'Premium'} pour continuer.`,
+      );
     }
   }
 }
@@ -147,6 +160,7 @@ export async function deleteStudent(studentId: string): Promise<ActionState> {
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolWritable(supabase, school_id);
 
     const { error } = await supabase
       .from('students')
@@ -172,6 +186,7 @@ export async function removeStudentFromClass(studentId: string): Promise<ActionS
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolWritable(supabase, school_id);
 
     const { error } = await supabase
       .from('students')
@@ -212,6 +227,7 @@ export async function promoteStudents(
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolWritable(supabase, school_id);
 
     // Vérifier que la classe de destination appartient à l'école
     const { data: targetClass, error: classError } = await supabase
@@ -266,6 +282,7 @@ export async function updateStudent(prevState: ActionState, formData: FormData):
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
+    await assertSchoolWritable(supabase, school_id);
     
     const { error } = await supabase
       .from('students')

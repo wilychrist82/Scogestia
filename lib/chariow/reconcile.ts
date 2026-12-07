@@ -1,36 +1,114 @@
 import { createClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getChariowSaleStatus, mapChariowStatus } from './api'
-import { addMonthsSafe, formatSubscriptionPlanLabel, inferPlanDetails } from '@/lib/subscription'
+import {
+  addMonthsSafe,
+  evaluatePlanTransition,
+  fetchPlanPriceById,
+  normalizePlanKey,
+  resolveDbSubscriptionPlan,
+} from '@/lib/plans'
+import {
+  formatSubscriptionPlanLabel,
+  getSchoolSubscriptionStatus,
+  inferPlanDetails,
+} from '@/lib/subscription'
 
 async function applySchoolAndSubscriptionActivation(
   supabase: SupabaseClient,
-  params: { schoolId: string; planName: string; now: Date },
+  params: {
+    schoolId: string
+    planName: string
+    planPriceId?: string | null
+    durationMonths?: number | null
+    maxStudents?: number | null
+    now: Date
+  },
 ): Promise<boolean> {
-  const { schoolId, planName, now } = params
+  const { schoolId, planName, planPriceId, durationMonths, maxStudents, now } = params
   const nowIso = now.toISOString()
-  const planMeta = inferPlanDetails(planName)
-  const canonicalPlanName = formatSubscriptionPlanLabel(planName, 'active')
 
-  // 1. Mise à jour de l'abonnement (ajouter 1 mois ou 12 mois sans débordement de fin de mois)
-  const { data: sub, error: subSelectErr } = await supabase
-    .from('saas_subscriptions')
-    .select('*')
-    .eq('school_id', schoolId)
-    .limit(1)
-    .maybeSingle()
+  // Lire la configuration autoritaire depuis `plans_prices` si planPriceId est fourni
+  const dbPriceRow = planPriceId ? await fetchPlanPriceById(supabase, planPriceId) : null
+  const inferred = inferPlanDetails(planPriceId || planName)
 
-  if (subSelectErr) {
-    console.warn('Lecture saas_subscriptions ignorée:', subSelectErr.message)
-  } else {
-    let baseDate = new Date(now)
-    if (sub && sub.current_period_end) {
-      const currentEnd = new Date(sub.current_period_end)
-      if (currentEnd > baseDate) {
-        baseDate = currentEnd
-      }
+  const targetPlanKey = dbPriceRow ? dbPriceRow.plan : normalizePlanKey(inferred.planKey)
+  const targetDbPlan = resolveDbSubscriptionPlan(targetPlanKey)
+  const targetMaxStudents = dbPriceRow?.limite_eleves ?? (maxStudents && maxStudents > 0 ? maxStudents : inferred.maxStudents)
+  const targetMonths = dbPriceRow?.duree_en_mois ?? (durationMonths && durationMonths > 0 ? durationMonths : inferred.monthsToAdd)
+  const canonicalPlanName = formatSubscriptionPlanLabel(
+    dbPriceRow ? `${dbPriceRow.plan}_${dbPriceRow.periode}` : planName,
+    'active',
+  )
+
+  // Lire l'abonnement existant, le statut courant et le décompte d'élèves (tolérant si une table est restreinte 42501)
+  const [subRes, currentStatus, studentsRes] = await Promise.all([
+    Promise.resolve()
+      .then(() =>
+        supabase
+          .from('saas_subscriptions')
+          .select('*')
+          .eq('school_id', schoolId)
+          .limit(1)
+          .maybeSingle(),
+      )
+      .catch(() => ({ data: null, error: { message: 'unavailable' } })),
+    getSchoolSubscriptionStatus(supabase, schoolId, now.getTime()).catch(() => null),
+    Promise.resolve()
+      .then(() =>
+        supabase
+          .from('students')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', schoolId),
+      )
+      .catch(() => ({ count: 0 })),
+  ])
+
+  const sub = subRes?.data ?? null
+  const subSelectErr = subRes?.error ?? null
+  const studentsCount = studentsRes?.count ?? 0
+
+  const transition = evaluatePlanTransition({
+    targetPrice: {
+      id: planPriceId || `${targetPlanKey}_${targetMonths >= 12 ? 'yearly' : 'monthly'}`,
+      plan: targetPlanKey === 'pro' ? 'pro' : 'standard',
+      periode: targetMonths >= 12 ? 'yearly' : 'monthly',
+      duree_en_mois: targetMonths,
+      limite_eleves: targetMaxStudents,
+    },
+    currentPlanKey: currentStatus?.planKey ?? 'standard',
+    currentStatus: currentStatus?.status ?? 'active',
+    currentPeriodEnd: sub?.current_period_end || currentStatus?.currentPeriodEnd || null,
+    currentStudentsCount: studentsCount,
+    now,
+  })
+
+  if (!subSelectErr) {
+    if (transition.effectiveMode === 'next_period_end' && sub) {
+      // Rétrogradation Pro -> Standard : planifiée à la prochaine échéance
+      const { error: subUpdateErr } = await supabase
+        .from('saas_subscriptions')
+        .update({
+          scheduled_plan: 'standard',
+          scheduled_plan_price_id: planPriceId || 'standard_monthly',
+          scheduled_starts_at: transition.effectiveStartsAt.toISOString(),
+          scheduled_period_end: transition.nextPeriodEnd.toISOString(),
+          updated_at: nowIso,
+        })
+        .eq('id', sub.id)
+      if (subUpdateErr) console.error('Erreur planification rétrogradation saas_subscriptions:', subUpdateErr)
+
+      // Conserve le plan actuel jusqu'à l'échéance Pro
+      return true
     }
-    const nextDate = addMonthsSafe(baseDate, planMeta.monthsToAdd)
+
+    const baseDate =
+      sub?.current_period_end &&
+      new Date(sub.current_period_end) > now &&
+      transition.transitionType !== 'upgrade'
+        ? new Date(sub.current_period_end)
+        : now
+    const nextDate = addMonthsSafe(baseDate, targetMonths)
 
     if (sub) {
       const { error: subUpdateErr } = await supabase
@@ -39,6 +117,11 @@ async function applySchoolAndSubscriptionActivation(
           status: 'active',
           current_period_end: nextDate.toISOString(),
           plan_name: canonicalPlanName,
+          plan_price_id: planPriceId || sub.plan_price_id || null,
+          scheduled_plan: null,
+          scheduled_plan_price_id: null,
+          scheduled_starts_at: null,
+          scheduled_period_end: null,
           updated_at: nowIso,
         })
         .eq('id', sub.id)
@@ -51,18 +134,39 @@ async function applySchoolAndSubscriptionActivation(
           status: 'active',
           current_period_end: nextDate.toISOString(),
           plan_name: canonicalPlanName,
+          plan_price_id: planPriceId || null,
         })
       if (subInsertErr) console.error('Erreur insertion saas_subscriptions:', subInsertErr)
     }
+  } else {
+    console.warn('Lecture saas_subscriptions ignorée:', subSelectErr.message)
   }
 
-  // 2. Réconcilier immédiatement la table schools (débloque l'accès + applique le quota du plan)
+  // Respecter une éventuelle dérogation Super Admin sur limite élèves
+  let limitOverride: number | null = null
+  try {
+    const { data: schoolRow } = await supabase
+      .from('schools')
+      .select('student_limit_override')
+      .eq('id', schoolId)
+      .maybeSingle()
+    if (typeof schoolRow?.student_limit_override === 'number' && schoolRow.student_limit_override > 0) {
+      limitOverride = schoolRow.student_limit_override
+    }
+  } catch {
+    // Tolérant si l'appelant restreint .select() (ex: fallback 42501)
+  }
+
+  const finalMaxStudents = limitOverride ?? targetMaxStudents
+
+  // Synchroniser immédiatement la table schools
   const { error: schoolUpdateErr } = await supabase
     .from('schools')
     .update({
       subscription_status: 'active',
-      subscription_plan: planMeta.subscriptionPlan,
-      max_students: planMeta.maxStudents,
+      subscription_plan: targetDbPlan,
+      max_students: finalMaxStudents,
+      billing_cycle: targetMonths >= 12 ? 'yearly' : 'monthly',
       updated_at: nowIso,
     })
     .eq('id', schoolId)
@@ -76,7 +180,7 @@ async function applySchoolAndSubscriptionActivation(
 }
 
 export async function reconcileChariowPayment(providerSaleId: string, client?: SupabaseClient) {
-  const supabase = client ?? await createClient()
+  const supabase = client ?? (await createClient())
 
   // 1. Lire le paiement dans la base de données
   const { data: payment, error: paymentError } = await supabase
@@ -91,18 +195,8 @@ export async function reconcileChariowPayment(providerSaleId: string, client?: S
     return false
   }
 
-  // 2. Si déjà marqué comme réussi, s'assurer que l'école est active sans rallonger la période
+  // 2. Idempotence stricte : un paiement déjà validé ne prolonge jamais la licence deux fois
   if (payment.status === 'succeeded') {
-    const planMeta = inferPlanDetails(payment.plan_name)
-    await supabase
-      .from('schools')
-      .update({
-        subscription_status: 'active',
-        subscription_plan: planMeta.subscriptionPlan,
-        max_students: planMeta.maxStudents,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', payment.school_id)
     return true
   }
 
@@ -122,7 +216,7 @@ export async function reconcileChariowPayment(providerSaleId: string, client?: S
 
   const normalizedStatus = mapChariowStatus(sale.status || sale.payment?.status || '')
 
-  // 4. Si c'est réussi, on procède à la validation
+  // 4. Si le paiement est réussi, vérifier le montant attendu (issu de `plans_prices`) puis activer
   if (normalizedStatus === 'succeeded') {
     const rawSaleAmount = typeof sale.amount === 'object' ? sale.amount?.value : sale.amount
     const paidAmount = Number(rawSaleAmount ?? sale.payment?.amount?.value ?? 0)
@@ -149,6 +243,9 @@ export async function reconcileChariowPayment(providerSaleId: string, client?: S
     await applySchoolAndSubscriptionActivation(supabase, {
       schoolId: payment.school_id,
       planName: payment.plan_name || 'Standard',
+      planPriceId: payment.plan_price_id || null,
+      durationMonths: payment.duration_months || null,
+      maxStudents: payment.max_students || null,
       now,
     })
 
@@ -160,7 +257,6 @@ export async function reconcileChariowPayment(providerSaleId: string, client?: S
       .eq('id', payment.id)
     return false
   } else if (normalizedStatus === 'pending' && payment.created_at) {
-    // Clôturer proprement les sessions Chariow abandonnées depuis plus de 2 heures
     const ageMs = Date.now() - new Date(payment.created_at).getTime()
     if (Number.isFinite(ageMs) && ageMs > 2 * 60 * 60 * 1000) {
       await supabase
@@ -184,9 +280,10 @@ export async function reconcilePendingCheckoutToken(
     schoolId: string
     planName: string
     expectedAmount: number
+    planPriceId?: string | null
   },
 ): Promise<boolean> {
-  const { saleId, schoolId, planName, expectedAmount } = params
+  const { saleId, schoolId, planName, expectedAmount, planPriceId } = params
 
   let sale: {
     status?: string
@@ -218,7 +315,6 @@ export async function reconcilePendingCheckoutToken(
     sale.payment?.amount?.currency ||
     'XOF'
 
-  // Enregistrement best-effort dans saas_payments si les droits ont entre-temps été accordés
   const { error: upsertErr } = await supabase.from('saas_payments').upsert(
     {
       school_id: schoolId,
@@ -227,6 +323,7 @@ export async function reconcilePendingCheckoutToken(
       currency: saleCurrency,
       status: 'succeeded',
       plan_name: planName,
+      plan_price_id: planPriceId || null,
       updated_at: now.toISOString(),
     },
     { onConflict: 'provider_sale_id' },
@@ -238,6 +335,7 @@ export async function reconcilePendingCheckoutToken(
   return applySchoolAndSubscriptionActivation(supabase, {
     schoolId,
     planName,
+    planPriceId: planPriceId || null,
     now,
   })
 }

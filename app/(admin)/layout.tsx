@@ -47,20 +47,29 @@ export default async function AdminLayout({
   let showBanner = false
   let bannerMessage = ''
   let ctaLabel = "S'abonner"
+  let bannerVariant: 'warning' | 'grace' | 'readonly' | 'expired' | null = null
   let isExpired = false
+  let isInGracePeriod = false
+  let isReadOnly = false
+  let isPro = true
   let daysRemaining = 0
 
   if (isPrivileged) {
     // Le Super Admin / Propriétaire du SaaS a accès illimité et n'est jamais bloqué
     isExpired = false
     showBanner = false
+    isPro = true
   } else if (roleData?.school_id) {
     const subStatus = await getRequestSubscriptionStatus(roleData.school_id)
     isExpired = subStatus.isExpired
+    isInGracePeriod = subStatus.isInGracePeriod
+    isReadOnly = subStatus.isReadOnly
+    isPro = subStatus.isPro
     daysRemaining = subStatus.daysRemaining
 
     const bannerState = getSubscriptionBannerState(subStatus)
     showBanner = bannerState.showBanner
+    bannerVariant = bannerState.variant
     bannerMessage = bannerState.message
     ctaLabel = bannerState.ctaLabel || (isExpired ? "S'abonner" : 'Renouveler')
   }
@@ -75,18 +84,29 @@ export default async function AdminLayout({
         schoolName={schoolName}
         schoolCity={schoolCity}
         isExpired={isExpired}
+        isInGracePeriod={isInGracePeriod}
+        isReadOnly={isReadOnly}
+        isPro={isPro}
         daysRemaining={daysRemaining}
         isSuperAdmin={isPrivileged}
         banner={
           showBanner ? (
-            <div className="px-4 py-3 flex items-center justify-between shadow-sm z-50 bg-[#d93025] text-white">
+            <div
+              className={`px-4 py-3 flex items-center justify-between shadow-sm z-50 text-white ${
+                bannerVariant === 'grace' ? 'bg-amber-600' : 'bg-[#d93025]'
+              }`}
+            >
               <div className="flex items-center gap-2 text-sm font-medium">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0" />
                 <span>{bannerMessage}</span>
               </div>
               <Link
                 href="/admin/abonnement"
-                className="text-xs font-bold bg-white text-[#d93025] hover:bg-red-50 px-3 py-1.5 rounded transition-colors whitespace-nowrap ml-4 shadow-xs"
+                className={`text-xs font-bold bg-white px-3 py-1.5 rounded transition-colors whitespace-nowrap ml-4 shadow-xs ${
+                  bannerVariant === 'grace'
+                    ? 'text-amber-700 hover:bg-amber-50'
+                    : 'text-[#d93025] hover:bg-red-50'
+                }`}
               >
                 {ctaLabel}
               </Link>

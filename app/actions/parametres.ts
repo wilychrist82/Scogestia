@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { ADMIN_SPACE_ROLES } from '@/lib/roles'
 import { isOwnerEmail } from '@/lib/owner'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export type ActionState = {
   success?: boolean
@@ -67,6 +68,10 @@ export async function updateSchoolSettings(prevState: ActionState, formData: For
 
     if (roleError || !roleData?.school_id || (!isPrivileged && !['admin', 'super_admin'].includes(roleData.role))) {
       throw new Error('Permission refusée');
+    }
+
+    if (!isPrivileged) {
+      await assertSchoolWritable(supabase, roleData.school_id);
     }
 
     const directorName = formData.get('directorName') as string

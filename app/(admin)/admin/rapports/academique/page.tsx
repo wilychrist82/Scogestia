@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { AcademiqueRapportsManager } from '@/components/admin/rapports/AcademiqueRapportsManager'
 import { sortClasses } from '@/lib/classes'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +24,9 @@ export default async function AcademiqueRapportsPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('advanced_analytics')
+  if (featureGate) return featureGate
 
   // Récupérer les classes
   const { data: classesRaw } = await supabase

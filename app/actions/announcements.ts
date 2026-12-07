@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { assertSchoolFeatureAccess } from '@/lib/subscription'
 
 export type AnnouncementState = {
   success?: boolean
@@ -30,6 +31,8 @@ export async function createAnnouncement(
     if (!roleData || !roleData.school_id) {
       return { error: 'Seul un administrateur ou super admin peut publier des annonces.' }
     }
+
+    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
 
     const title = (formData.get('title') as string)?.trim()
     const content = (formData.get('content') as string)?.trim()
@@ -131,6 +134,8 @@ export async function updateAnnouncement(
       return { error: 'Permission refusée.' }
     }
 
+    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
+
     const updatePayload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (data.title !== undefined) updatePayload.title = data.title.trim()
     if (data.content !== undefined) updatePayload.content = data.content.trim()
@@ -211,6 +216,8 @@ export async function deleteAnnouncement(id: string): Promise<AnnouncementState>
     if (!roleData || !roleData.school_id) {
       return { error: 'Permission refusée.' }
     }
+
+    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
 
     const adminClient = createAdminClient()
     const { error } = await adminClient

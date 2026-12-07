@@ -1,19 +1,27 @@
-import { getAllSchools } from '@/app/actions/super_admin'
+import { getAllSchools, getPlatformSettingsForSuperAdmin } from '@/app/actions/super_admin'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { SchoolRowActions } from '@/components/super_admin/SchoolRowActions'
+import { WhatsAppQuoteSettingCard } from '@/components/super_admin/WhatsAppQuoteSettingCard'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SuperAdminSchools() {
-  const schools = await getAllSchools()
+  const [schools, platformSettings] = await Promise.all([
+    getAllSchools(),
+    getPlatformSettingsForSuperAdmin(),
+  ])
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Écoles (Clients)</h1>
-        <p className="text-gray-500">Gestion des abonnements et accès des écoles</p>
+        <p className="text-gray-500">
+          Gestion des abonnements, dérogations effectif, tarifs fondateurs et accès des écoles
+        </p>
       </div>
+
+      <WhatsAppQuoteSettingCard initialNumber={platformSettings.whatsappNumber} />
 
       <Card>
         <CardHeader>
@@ -25,8 +33,8 @@ export default async function SuperAdminSchools() {
               <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
                 <tr>
                   <th className="px-4 py-3">École</th>
-                  <th className="px-4 py-3">Localisation</th>
-                  <th className="px-4 py-3">Plan</th>
+                  <th className="px-4 py-3">Élèves / Limite</th>
+                  <th className="px-4 py-3">Plan &amp; Dérogations</th>
                   <th className="px-4 py-3">Échéance</th>
                   <th className="px-4 py-3">Statut</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -37,24 +45,51 @@ export default async function SuperAdminSchools() {
                   const subRaw = school.saas_subscriptions
                   const sub = Array.isArray(subRaw) ? subRaw[0] : subRaw
                   const endDate = sub?.current_period_end ? new Date(sub.current_period_end) : null
-                  const isExpired = endDate ? endDate < new Date() : school.subscription_status !== 'active'
+                  const isExpired =
+                    !school.is_test_school &&
+                    (endDate ? endDate < new Date() : school.subscription_status !== 'active')
+                  const effectiveMax = school.is_test_school
+                    ? school.student_limit_override ?? 999999
+                    : school.student_limit_override ?? school.max_students ?? 150
 
                   return (
                     <tr key={school.id} className="border-b hover:bg-gray-50">
                       <td className="px-4 py-3 font-medium text-gray-900">
                         {school.name}
-                        <div className="text-xs text-gray-500 font-normal">{school.slug}</div>
+                        <div className="text-xs text-gray-500 font-normal">
+                          {school.slug} · {school.city || 'N/A'}
+                        </div>
                       </td>
-                      <td className="px-4 py-3">
-                        {school.city || 'N/A'}, {school.country}
+                      <td className="px-4 py-3 text-xs tabular-nums">
+                        <span className="font-bold text-slate-900">{school.students_count ?? 0}</span> /{' '}
+                        {effectiveMax >= 999999 ? 'Illimité' : effectiveMax}
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline" className="uppercase text-[10px]">
-                          {school.subscription_plan}
-                        </Badge>
+                      <td className="px-4 py-3 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge variant="outline" className="uppercase text-[10px]">
+                            {school.subscription_plan === 'starter' ? 'standard' : school.subscription_plan}
+                          </Badge>
+                          {school.is_test_school && (
+                            <Badge className="bg-indigo-100 text-indigo-800 border-none text-[10px]">
+                              École Test
+                            </Badge>
+                          )}
+                          {school.student_limit_override && (
+                            <Badge className="bg-amber-100 text-amber-800 border-none text-[10px]">
+                              Dérog: {school.student_limit_override}
+                            </Badge>
+                          )}
+                          {school.founder_discount_percent > 0 && (
+                            <Badge className="bg-emerald-100 text-emerald-800 border-none text-[10px]">
+                              Fondateur -{school.founder_discount_percent}%
+                            </Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        {endDate ? (
+                        {school.is_test_school ? (
+                          <span className="text-indigo-700 font-semibold">Préservé (Test)</span>
+                        ) : endDate ? (
                           <span className={isExpired ? 'text-red-600 font-semibold' : 'text-gray-600'}>
                             {endDate.toLocaleDateString('fr-FR')} {isExpired && '(Expiré)'}
                           </span>
@@ -63,17 +98,28 @@ export default async function SuperAdminSchools() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {!isExpired && school.subscription_status === 'active' ? (
-                          <Badge className="bg-green-100 text-green-700 hover:bg-green-200 border-none">Actif</Badge>
+                        {school.is_test_school || (!isExpired && school.subscription_status === 'active') ? (
+                          <Badge className="bg-green-100 text-green-700 hover:bg-green-200 border-none">
+                            Actif
+                          </Badge>
                         ) : (
-                          <Badge className="bg-red-100 text-red-700 hover:bg-red-200 border-none">Suspendu</Badge>
+                          <Badge className="bg-red-100 text-red-700 hover:bg-red-200 border-none">
+                            Suspendu
+                          </Badge>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <SchoolRowActions 
+                        <SchoolRowActions
                           schoolId={school.id}
+                          schoolName={school.name}
                           currentPlan={school.subscription_plan}
+                          currentBillingCycle={school.billing_cycle}
                           currentStatus={school.subscription_status}
+                          isTestSchool={Boolean(school.is_test_school)}
+                          studentLimitOverride={school.student_limit_override ?? null}
+                          founderDiscountPercent={school.founder_discount_percent ?? null}
+                          founderDiscountExpiresAt={school.founder_discount_expires_at ?? null}
+                          overrideNotes={school.override_notes ?? null}
                         />
                       </td>
                     </tr>

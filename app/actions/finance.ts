@@ -32,6 +32,7 @@ async function getActiveSchoolId(roles?: string[]) {
   const { data: roleData, error } = await query.limit(1).maybeSingle();
 
   if (error || !roleData) throw new Error(roles ? 'Action non autorisée pour votre rôle.' : 'École introuvable');
+  await assertActiveSubscription(supabase, roleData.school_id);
   return roleData.school_id;
 }
 

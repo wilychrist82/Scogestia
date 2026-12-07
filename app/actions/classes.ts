@@ -23,6 +23,7 @@ async function getActiveSchoolId() {
     .maybeSingle()
 
   if (error || !roleData) throw new Error('Action réservée aux administrateurs')
+  await assertActiveSubscription(supabase, roleData.school_id)
   return roleData.school_id
 }
 

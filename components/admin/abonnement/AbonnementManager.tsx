@@ -1,273 +1,382 @@
 'use client'
 
 import { useState } from 'react'
-import { ChariowProduct } from '@/lib/chariow/api'
 import { ChariowCheckout } from './ChariowCheckout'
-import { CheckCircle2, PackageX } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { AlertCircle, CheckCircle2, MessageCircle, PackageX, Sparkles } from 'lucide-react'
+import {
+  type BillingPeriod,
+  buildPremiumWhatsAppUrl,
+  type CanonicalPlanKey,
+  evaluatePlanTransition,
+  PLAN_DEFINITIONS,
+  type PlanPriceRow,
+  type PlanTransitionPreview,
+  resolveEffectivePrice,
+} from '@/lib/plans'
 import type { PlanTierKey } from '@/lib/subscription'
 
 type Props = {
-  plans: ChariowProduct[]
+  plansPrices: PlanPriceRow[]
+  whatsappNumber: string
+  schoolName?: string | null
   currentPlanTier?: PlanTierKey
-  currentStatus?: 'active' | 'trial' | 'expired'
+  currentStatus?: 'active' | 'trial' | 'grace' | 'expired'
+  currentBillingPeriod?: BillingPeriod
+  currentPeriodEnd?: string | null
+  currentStudentsCount?: number
+  founderDiscountPercent?: number | null
+  founderDiscountExpiresAt?: string | null
 }
 
 export function AbonnementManager({
-  plans,
+  plansPrices,
+  whatsappNumber,
+  schoolName,
   currentPlanTier = 'trial',
   currentStatus = 'trial',
+  currentBillingPeriod = 'monthly',
+  currentPeriodEnd = null,
+  currentStudentsCount = 0,
+  founderDiscountPercent = null,
+  founderDiscountExpiresAt = null,
 }: Props) {
-  const [selectedPlan, setSelectedPlan] = useState<ChariowProduct | null>(null)
+  const [period, setPeriod] = useState<BillingPeriod>('monthly')
+  const [checkoutTarget, setCheckoutTarget] = useState<{
+    priceRow: PlanPriceRow
+    transition: PlanTransitionPreview
+  } | null>(null)
 
-  if (!plans || plans.length === 0) {
+  const stdMonthly = plansPrices.find((p) => p.id === 'standard_monthly' || (p.plan === 'standard' && p.periode === 'monthly'))
+  const stdYearly = plansPrices.find((p) => p.id === 'standard_yearly' || (p.plan === 'standard' && p.periode === 'yearly'))
+  const proMonthly = plansPrices.find((p) => p.id === 'pro_monthly' || (p.plan === 'pro' && p.periode === 'monthly'))
+  const proYearly = plansPrices.find((p) => p.id === 'pro_yearly' || (p.plan === 'pro' && p.periode === 'yearly'))
+
+  const selectedStd = period === 'yearly' ? stdYearly : stdMonthly
+  const selectedPro = period === 'yearly' ? proYearly : proMonthly
+
+  if (!stdMonthly && !proMonthly) {
     return (
-      <div className="bg-[var(--color-surface-container-lowest)] p-8 rounded-xl border border-[var(--color-outline-variant)] text-center shadow-sm">
+      <div className="bg-[var(--color-surface-container-lowest)] p-8 rounded-2xl border border-[var(--color-outline-variant)] text-center shadow-sm">
         <PackageX className="w-10 h-10 text-[var(--color-on-surface-variant)] mb-2 mx-auto" />
-        <p className="text-[var(--color-on-surface-variant)]">
-          Aucun plan d&apos;abonnement disponible pour le moment.
+        <p className="text-sm font-semibold text-[var(--color-on-surface)]">
+          Grille tarifaire indisponible dans la base de données.
+        </p>
+        <p className="text-xs text-[var(--color-on-surface-variant)] mt-1">
+          Assurez-vous que la table <code>plans_prices</code> est bien initialisée dans Supabase (migration 0053).
         </p>
       </div>
     )
   }
 
-  const standardPlan = plans.find((p) => p.name?.toLowerCase().includes('standard'))
-  const proPlan = plans.find((p) => p.name?.toLowerCase().includes('pro'))
-  const annuelPlan = plans.find(
-    (p) => p.name?.toLowerCase().includes('annuel') || p.name?.toLowerCase().includes('annual'),
-  )
+  const normalizedCurrentPlan: CanonicalPlanKey =
+    currentPlanTier === 'premium' ? 'premium' : currentPlanTier === 'pro' ? 'pro' : 'standard'
 
-  const standardPrice =
-    standardPlan && standardPlan.price != null && standardPlan.price > 0
-      ? Number(standardPlan.price).toLocaleString('fr-FR')
-      : '7 000'
-  const proPrice =
-    proPlan && proPlan.price != null && proPlan.price > 0
-      ? Number(proPlan.price).toLocaleString('fr-FR')
-      : '9 900'
-  const annuelPrice =
-    annuelPlan && annuelPlan.price != null && annuelPlan.price > 0
-      ? Number(annuelPlan.price).toLocaleString('fr-FR')
-      : '80 900'
+  const isActivePaid = currentStatus === 'active'
+  const isStandardCurrent = isActivePaid && currentPlanTier === 'standard'
+  const isProCurrent = isActivePaid && currentPlanTier === 'pro'
+  const isPremiumCurrent = isActivePaid && currentPlanTier === 'premium'
 
-  const isActive = currentStatus === 'active'
-  const isStandardCurrent = isActive && currentPlanTier === 'standard'
-  const isProCurrent = isActive && currentPlanTier === 'pro'
-  const isAnnuelCurrent = isActive && currentPlanTier === 'annuel'
+  const stdPricing = selectedStd
+    ? resolveEffectivePrice(selectedStd.prix, founderDiscountPercent, founderDiscountExpiresAt)
+    : null
+  const proPricing = selectedPro
+    ? resolveEffectivePrice(selectedPro.prix, founderDiscountPercent, founderDiscountExpiresAt)
+    : null
+
+  const stdAnnualReference = stdMonthly ? stdMonthly.prix * 12 : 0
+  const stdAnnualSavings = stdMonthly && stdYearly ? Math.max(0, stdAnnualReference - stdYearly.prix) : 0
+  const proAnnualReference = proMonthly ? proMonthly.prix * 12 : 0
+  const proAnnualSavings = proMonthly && proYearly ? Math.max(0, proAnnualReference - proYearly.prix) : 0
+
+  const stdTransition = selectedStd
+    ? evaluatePlanTransition({
+        targetPrice: selectedStd,
+        currentPlanKey: normalizedCurrentPlan,
+        currentStatus,
+        currentPeriodEnd,
+        currentStudentsCount,
+      })
+    : null
+
+  const proTransition = selectedPro
+    ? evaluatePlanTransition({
+        targetPrice: selectedPro,
+        currentPlanKey: normalizedCurrentPlan,
+        currentStatus,
+        currentPeriodEnd,
+        currentStudentsCount,
+      })
+    : null
+
+  const getCtaLabel = (targetPlan: 'standard' | 'pro', isCurrent: boolean) => {
+    if (isCurrent) {
+      return period === 'yearly' || currentBillingPeriod === 'yearly'
+        ? 'Renouveler 12 mois'
+        : 'Prolonger'
+    }
+    if (isActivePaid && targetPlan === 'pro' && normalizedCurrentPlan === 'standard') {
+      return 'Passer au Plan Pro'
+    }
+    if (isActivePaid && targetPlan === 'standard' && normalizedCurrentPlan === 'pro') {
+      return "Passer au Standard (à l'échéance)"
+    }
+    return targetPlan === 'pro' ? "S'abonner au Plan Pro" : "S'abonner au Plan Standard"
+  }
+
+  const premiumWhatsAppUrl = buildPremiumWhatsAppUrl(whatsappNumber, schoolName)
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto pt-4 items-stretch">
-        {/* ── Carte 1 : Plan Standard ── */}
-        {standardPlan && (
-          <div
-            className={`bg-slate-900 rounded-3xl shadow-2xl border p-8 flex flex-col relative overflow-hidden ${
-              isStandardCurrent ? 'border-emerald-400 ring-2 ring-emerald-400/50' : 'border-slate-700'
-            }`}
-          >
-            <div
-              className={`absolute top-0 right-0 text-xs font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider ${
-                isStandardCurrent
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-amber-400 text-amber-950'
-              }`}
-            >
-              {isStandardCurrent ? 'Plan actuel' : 'Populaire'}
-            </div>
-            <div className="mb-8 relative z-10">
-              <h3 className="text-2xl font-bold text-white mb-2">Plan Standard</h3>
-              <p className="text-slate-400">Pour les petites écoles</p>
-            </div>
-            <div className="mb-8 relative z-10">
-              <span className="text-4xl font-extrabold text-white">{standardPrice} FCFA</span>
-              <span className="text-slate-500 font-medium"> / mois</span>
-            </div>
-            <ul className="space-y-4 mb-10 flex-1 relative z-10 text-sm md:text-base">
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Jusqu&apos;à 200 élèves</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Gestion des inscriptions et classes</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Suivi de la comptabilité et paiements</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Génération des reçus automatisée</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Saisie des notes et bulletins scolaires</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Portail Parents (Notes &amp; Absences)</span>
-              </li>
-              <li className="flex items-start gap-3 text-slate-300">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-                <span>Support client par chat / email</span>
-              </li>
-            </ul>
-            <button
-              type="button"
-              onClick={() => setSelectedPlan(standardPlan)}
-              className="w-full py-4 rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500 transition-colors text-center relative z-10 shadow-md block mt-auto cursor-pointer"
-            >
-              {isStandardCurrent
-                ? 'Prolonger cet abonnement (+1 mois)'
-                : isActive
-                  ? 'Passer au Plan Standard'
-                  : "S'abonner au Plan Standard"}
-            </button>
-            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-emerald-900 rounded-full blur-3xl opacity-30 pointer-events-none" />
-          </div>
-        )}
-
-        {/* ── Carte 2 : Plan Pro ── */}
-        {proPlan && (
-          <div
-            className={`bg-[#006039] rounded-3xl shadow-2xl p-8 flex flex-col relative overflow-hidden ${
-              isProCurrent ? 'ring-2 ring-amber-300' : ''
-            }`}
-          >
-            <div
-              className={`absolute top-0 right-0 text-xs font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider ${
-                isProCurrent
-                  ? 'bg-amber-400 text-amber-950'
-                  : 'bg-emerald-100 text-[#006039]'
-              }`}
-            >
-              {isProCurrent ? 'Plan actuel' : 'Recommandé'}
-            </div>
-            <div className="mb-8 relative z-10">
-              <h3 className="text-2xl font-bold text-white mb-2">Plan Pro</h3>
-              <p className="text-emerald-100/80">Pour les grands établissements</p>
-            </div>
-            <div className="mb-8 relative z-10">
-              <span className="text-4xl font-extrabold text-white">{proPrice} FCFA</span>
-              <span className="text-emerald-200 font-medium"> / mois</span>
-            </div>
-            <ul className="space-y-4 mb-10 flex-1 relative z-10 text-sm md:text-base">
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Jusqu&apos;à 400 élèves</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Toutes les fonctionnalités Standard</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Gestion multi-campus / multi-sites</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Gestion des Ressources Humaines (Paie)</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Envoi de SMS et Emails aux parents</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Tableaux de bord et analytics poussés</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Accompagnement et formation de l&apos;équipe</span>
-              </li>
-              <li className="flex items-start gap-3 text-emerald-50">
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                <span>Support prioritaire 24/7 (WhatsApp/Appel)</span>
-              </li>
-            </ul>
-            <button
-              type="button"
-              onClick={() => setSelectedPlan(proPlan)}
-              className="w-full py-4 rounded-xl bg-white font-bold text-[#006039] hover:bg-slate-50 transition-colors text-center relative z-10 shadow-lg block mt-auto cursor-pointer"
-            >
-              {isProCurrent
-                ? 'Prolonger cet abonnement (+1 mois)'
-                : isActive
-                  ? 'Passer au Plan Pro'
-                  : "S'abonner au Plan Pro"}
-            </button>
-            <div className="absolute -bottom-20 -right-20 w-64 h-64 bg-emerald-600 rounded-full blur-3xl opacity-50 pointer-events-none" />
-            <div className="absolute -top-20 -left-20 w-40 h-40 bg-emerald-500 rounded-full blur-3xl opacity-40 pointer-events-none" />
-          </div>
-        )}
-
-        {/* ── Carte 3 : Plan Annuel ── */}
+      {/* ── Sélecteur segmenté Mensuel / Annuel ── */}
+      <div className="flex flex-col items-center justify-center mb-8">
         <div
-          className={`bg-slate-800 rounded-3xl shadow-2xl border p-8 flex flex-col relative overflow-hidden ${
-            isAnnuelCurrent ? 'border-blue-400 ring-2 ring-blue-400/50' : 'border-slate-700'
-          }`}
+          role="tablist"
+          aria-label="Fréquence de facturation"
+          className="inline-flex items-center rounded-2xl bg-slate-900 p-1.5 border border-slate-700 shadow-md"
         >
-          <div
-            className={`absolute top-0 right-0 text-xs font-bold px-4 py-1.5 rounded-bl-xl z-20 uppercase tracking-wider ${
-              isAnnuelCurrent ? 'bg-blue-500 text-white' : 'bg-slate-600 text-white'
-            }`}
-          >
-            {isAnnuelCurrent ? 'Plan actuel' : 'Annuel'}
-          </div>
-          <div className="mb-8 relative z-10">
-            <h3 className="text-2xl font-bold text-white mb-2">Plan Annuel</h3>
-            <p className="text-slate-400">Pour une tranquillité totale</p>
-          </div>
-          <div className="mb-8 relative z-10">
-            <span className="text-4xl font-extrabold text-white">{annuelPrice} FCFA</span>
-            <span className="text-slate-500 font-medium"> / an</span>
-          </div>
-          <ul className="space-y-4 mb-10 flex-1 relative z-10 text-sm md:text-base">
-            <li className="flex items-start gap-3 text-slate-300">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
-              <span className="font-medium">Nombre d&apos;élèves illimité</span>
-            </li>
-            <li className="flex items-start gap-3 text-slate-300">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
-              <span>Toutes les fonctionnalités Pro incluses</span>
-            </li>
-            <li className="flex items-start gap-3 text-slate-300">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
-              <span>Déploiement sécurisé sur serveur dédié</span>
-            </li>
-            <li className="flex items-start gap-3 text-slate-300">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
-              <span>Personnalisation avancée de l&apos;interface</span>
-            </li>
-            <li className="flex items-start gap-3 text-slate-300">
-              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" />
-              <span>Support technique prioritaire 24/7</span>
-            </li>
-          </ul>
           <button
             type="button"
-            onClick={() => {
-              if (annuelPlan) {
-                setSelectedPlan(annuelPlan)
-              } else {
-                toast.error(
-                  "Le Plan Annuel (80 900 FCFA) n'est pas disponible dans le catalogue Chariow pour le moment.",
-                )
-              }
-            }}
-            className="w-full py-4 rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-500 transition-colors text-center relative z-10 shadow-md block mt-auto cursor-pointer"
+            role="tab"
+            aria-selected={period === 'monthly'}
+            onClick={() => setPeriod('monthly')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+              period === 'monthly'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-slate-300 hover:text-white'
+            }`}
           >
-            {isAnnuelCurrent
-              ? 'Prolonger cet abonnement (+1 an)'
-              : isActive
-                ? 'Passer au Plan Annuel'
-                : "S'abonner au Plan Annuel"}
+            Mensuel
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={period === 'yearly'}
+            onClick={() => setPeriod('yearly')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              period === 'yearly'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <span>Annuel</span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-amber-400 text-amber-950">
+              2 mois offerts
+            </span>
           </button>
         </div>
       </div>
 
-      {selectedPlan && (
-        <ChariowCheckout plan={selectedPlan} onClose={() => setSelectedPlan(null)} />
+      {/* ── Cartes Sombres des 3 Plans ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-6xl mx-auto items-stretch">
+        {/* ── Carte 1 : Plan Standard ── */}
+        {selectedStd && stdPricing && (
+          <div
+            className={`bg-slate-900 rounded-3xl shadow-2xl border p-7 flex flex-col relative overflow-hidden ${
+              isStandardCurrent ? 'border-emerald-400 ring-2 ring-emerald-400/50' : 'border-slate-700'
+            }`}
+          >
+            {isStandardCurrent && (
+              <div className="absolute top-0 right-0 text-xs font-bold px-3.5 py-1 rounded-bl-xl uppercase tracking-wider bg-emerald-500 text-white">
+                Plan actuel
+              </div>
+            )}
+
+            <div className="mb-6 relative z-10">
+              <h3 className="text-2xl font-bold text-white mb-1.5">Plan Standard</h3>
+              <p className="text-slate-400 text-sm">{PLAN_DEFINITIONS.standard.tagline}</p>
+            </div>
+
+            <div className="mb-6 relative z-10 min-h-[84px]">
+              {period === 'yearly' && stdAnnualReference > 0 && (
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm text-slate-400 line-through tabular-nums">
+                    {stdAnnualReference.toLocaleString('fr-FR')} FCFA
+                  </span>
+                  {stdAnnualSavings > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                      Économisez {stdAnnualSavings.toLocaleString('fr-FR')} FCFA
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                {stdPricing.hasDiscount && (
+                  <span className="text-lg text-slate-400 line-through tabular-nums">
+                    {selectedStd.prix.toLocaleString('fr-FR')}
+                  </span>
+                )}
+                <span className="text-3xl sm:text-4xl font-extrabold text-white tabular-nums">
+                  {stdPricing.finalPrice.toLocaleString('fr-FR')} FCFA
+                </span>
+                <span className="text-slate-400 font-medium text-sm">
+                  / {period === 'yearly' ? 'an' : 'mois'}
+                </span>
+              </div>
+            </div>
+
+            <ul className="space-y-3 mb-8 flex-1 relative z-10 text-sm">
+              {PLAN_DEFINITIONS.standard.highlights.map((feat) => (
+                <li key={feat} className="flex items-start gap-2.5 text-slate-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+
+            {stdTransition && !stdTransition.allowed && (
+              <div className="mb-3 rounded-xl bg-rose-500/15 border border-rose-400/30 p-2.5 text-[11px] text-rose-200 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                <span>{stdTransition.blockedReason}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!stdTransition?.allowed}
+              onClick={() => {
+                if (selectedStd && stdTransition?.allowed) {
+                  setCheckoutTarget({ priceRow: selectedStd, transition: stdTransition })
+                }
+              }}
+              className="w-full py-3.5 rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500 transition-colors text-center relative z-10 shadow-md block mt-auto cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {getCtaLabel('standard', isStandardCurrent)}
+            </button>
+          </div>
+        )}
+
+        {/* ── Carte 2 : Plan Pro (Recommandé) ── */}
+        {selectedPro && proPricing && (
+          <div
+            className={`bg-[#004d2e] rounded-3xl shadow-2xl border-2 p-7 flex flex-col relative overflow-hidden ${
+              isProCurrent ? 'border-emerald-300 ring-2 ring-emerald-300/60' : 'border-emerald-500'
+            }`}
+          >
+            <div
+              className={`absolute top-0 right-0 text-xs font-bold px-3.5 py-1 rounded-bl-xl uppercase tracking-wider z-20 ${
+                isProCurrent ? 'bg-emerald-300 text-slate-950' : 'bg-amber-400 text-amber-950'
+              }`}
+            >
+              {isProCurrent ? 'Plan actuel' : 'Recommandé'}
+            </div>
+
+            <div className="mb-6 relative z-10">
+              <div className="flex items-center gap-1.5 text-emerald-200 text-xs font-bold uppercase tracking-wider mb-1">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span>Tout le Standard, plus</span>
+              </div>
+              <h3 className="text-2xl font-bold text-white mb-1">Plan Pro</h3>
+              <p className="text-emerald-100/80 text-sm">Gestion complète, cartes &amp; analytics</p>
+            </div>
+
+            <div className="mb-6 relative z-10 min-h-[84px]">
+              {period === 'yearly' && proAnnualReference > 0 && (
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm text-emerald-100/70 line-through tabular-nums">
+                    {proAnnualReference.toLocaleString('fr-FR')} FCFA
+                  </span>
+                  {proAnnualSavings > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-amber-200 border border-amber-300/30">
+                      Économisez {proAnnualSavings.toLocaleString('fr-FR')} FCFA
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                {proPricing.hasDiscount && (
+                  <span className="text-lg text-emerald-100/70 line-through tabular-nums">
+                    {selectedPro.prix.toLocaleString('fr-FR')}
+                  </span>
+                )}
+                <span className="text-3xl sm:text-4xl font-extrabold text-white tabular-nums">
+                  {proPricing.finalPrice.toLocaleString('fr-FR')} FCFA
+                </span>
+                <span className="text-emerald-100/80 font-medium text-sm">
+                  / {period === 'yearly' ? 'an' : 'mois'}
+                </span>
+              </div>
+            </div>
+
+            <ul className="space-y-2.5 mb-8 flex-1 relative z-10 text-xs sm:text-sm">
+              {PLAN_DEFINITIONS.pro.highlights.map((feat) => (
+                <li key={feat} className="flex items-start gap-2.5 text-emerald-50">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedPro && proTransition?.allowed) {
+                  setCheckoutTarget({ priceRow: selectedPro, transition: proTransition })
+                }
+              }}
+              className="w-full py-3.5 rounded-xl bg-white font-bold text-[#004d2e] hover:bg-emerald-50 transition-colors text-center relative z-10 shadow-lg block mt-auto cursor-pointer"
+            >
+              {getCtaLabel('pro', isProCurrent)}
+            </button>
+          </div>
+        )}
+
+        {/* ── Carte 3 : Plan Premium (Sur devis) ── */}
+        <div
+          className={`bg-slate-800 rounded-3xl shadow-2xl border p-7 flex flex-col relative overflow-hidden ${
+            isPremiumCurrent ? 'border-blue-400 ring-2 ring-blue-400/50' : 'border-slate-700'
+          }`}
+        >
+          <div
+            className={`absolute top-0 right-0 text-xs font-bold px-3.5 py-1 rounded-bl-xl z-20 uppercase tracking-wider ${
+              isPremiumCurrent ? 'bg-blue-500 text-white' : 'bg-slate-600 text-white'
+            }`}
+          >
+            {isPremiumCurrent ? 'Plan actuel' : 'Premium'}
+          </div>
+
+          <div className="mb-6 relative z-10">
+            <h3 className="text-2xl font-bold text-white mb-1.5">Plan Premium</h3>
+            <p className="text-slate-400 text-sm">{PLAN_DEFINITIONS.premium.tagline}</p>
+          </div>
+
+          <div className="mb-6 relative z-10 min-h-[84px] flex flex-col justify-center">
+            <span className="text-xs font-bold uppercase tracking-wider text-blue-300 mb-1">
+              Tout le Pro, plus
+            </span>
+            <span className="text-3xl sm:text-4xl font-extrabold text-white">Sur devis</span>
+          </div>
+
+          <ul className="space-y-3 mb-8 flex-1 relative z-10 text-sm">
+            {PLAN_DEFINITIONS.premium.highlights.map((feat) => (
+              <li key={feat} className="flex items-start gap-2.5 text-slate-300">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-blue-400" />
+                <span>{feat}</span>
+              </li>
+            ))}
+          </ul>
+
+          <a
+            href={premiumWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3.5 rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-500 transition-colors text-center relative z-10 shadow-md flex items-center justify-center gap-2 mt-auto cursor-pointer"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Demander un devis</span>
+          </a>
+        </div>
+      </div>
+
+      {checkoutTarget && (
+        <ChariowCheckout
+          priceRow={checkoutTarget.priceRow}
+          transition={checkoutTarget.transition}
+          founderDiscountPercent={founderDiscountPercent}
+          founderDiscountExpiresAt={founderDiscountExpiresAt}
+          onClose={() => setCheckoutTarget(null)}
+        />
       )}
     </>
   )

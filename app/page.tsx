@@ -9,6 +9,7 @@ import {
   Lock, X, Play, Wallet, TrendingUp, Building2, Settings, MessageSquare, GraduationCap,
   School, UserCheck, HeartHandshake, Sparkles, ChevronRight, FileCheck, FileSpreadsheet
 } from 'lucide-react'
+import { PricingSection } from '@/components/landing/PricingSection'
 
 // Animation Variants
 const fadeIn: Variants = {
@@ -254,7 +255,7 @@ export default function Home() {
               </motion.h1>
 
               <motion.p variants={fadeIn} className="mb-12 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-                Le logiciel de gestion scolaire tout-en-un conçu pour le <span className="font-semibold text-white">préscolaire, l'école primaire, le collège et le lycée</span> : inscriptions, suivi des notes, bulletins automatiques, caisse certifiée et communication directe à travers la plateforme Scogestia (messages vocaux & audios, SMS et WhatsApp) entre l'établissement, les enseignants et les parents d'élèves.
+                Le logiciel de gestion scolaire tout-en-un conçu pour le <span className="font-semibold text-white">préscolaire, l'école primaire, le collège et le lycée</span> : inscriptions, suivi des notes, bulletins automatiques, caisse certifiée et communication directe à travers la plateforme Scogestia (messages vocaux & audios et notifications push dans l'application) entre l'établissement, les enseignants et les parents d'élèves.
               </motion.p>
 
               <motion.div variants={fadeIn} className="flex w-full flex-col items-center justify-center gap-4 sm:w-auto sm:flex-row">
@@ -393,7 +394,7 @@ export default function Home() {
                       Finances & <span className="font-serif text-[1.12em] font-normal italic text-amber-200">Recouvrement</span> FCFA
                     </h3>
                     <p className="max-w-lg text-base leading-relaxed text-slate-300 lg:text-lg">
-                      Visualisez instantanément les impayés, relancez les parents par SMS, et automatisez toute votre comptabilité sans tableaux croisés.
+                      Visualisez instantanément les impayés, relancez les parents par notifications push, et automatisez toute votre comptabilité sans tableaux croisés.
                     </p>
                   </div>
                   <div className="mt-8 rounded-2xl bg-white/[0.04] p-5 ring-1 ring-white/[0.08] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md">
@@ -410,7 +411,7 @@ export default function Home() {
                       <div className="h-full w-[87%] rounded-full bg-gradient-to-r from-amber-300 via-emerald-400 to-emerald-300" />
                     </div>
                     <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold text-slate-300">
-                      {['Caisse certifiée', 'Reçus QR', 'Relances SMS', 'Mobile Money'].map((t) => (
+                      {['Caisse certifiée', 'Reçus QR', 'Notifications push', 'Mobile Money'].map((t) => (
                         <span key={t} className="rounded-full bg-white/[0.05] px-2.5 py-1 ring-1 ring-inset ring-white/[0.08]">{t}</span>
                       ))}
                     </div>
@@ -459,7 +460,7 @@ export default function Home() {
                       <Smartphone className="h-6 w-6" />
                     </div>
                     <h3 className="mb-3 text-2xl font-extrabold tracking-[-0.03em] text-white lg:text-3xl">
-                      <span className="font-serif text-[1.12em] font-normal italic text-cyan-300">Portail</span> Parents & alertes WhatsApp/SMS
+                      <span className="font-serif text-[1.12em] font-normal italic text-cyan-300">Portail</span> Parents &amp; Notifications push
                     </h3>
                     <p className="text-base leading-relaxed text-slate-300">
                       Transparence totale sur le téléphone des parents : notes, absences, et paiements, avec des alertes directes.
@@ -472,7 +473,7 @@ export default function Home() {
                     </div>
                     <div className="ml-6 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/[0.08] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)] backdrop-blur-md">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-cyan-300 ring-1 ring-inset ring-cyan-400/30"><Smartphone className="h-4 w-4" /></span>
-                      <p className="text-xs font-medium text-slate-200">SMS : absence signalée ce matin</p>
+                      <p className="text-xs font-medium text-slate-200">Notification push : absence signalée ce matin</p>
                     </div>
                   </div>
                 </div>
@@ -760,11 +761,11 @@ export default function Home() {
                 </div>
                 <h3 className="text-2xl font-bold text-slate-900 mb-3">Espace Parent</h3>
                 <p className="text-slate-600 text-sm mb-6 leading-relaxed flex-1">
-                  Suivez la scolarité de vos enfants 24h/24 : consultation des notes, bulletins en direct, retards et alertes par messages audios et SMS directement intégrés à la plateforme Scogestia.
+                  Suivez la scolarité de vos enfants 24h/24 : consultation des notes, bulletins en direct, retards et notifications push avec alerte sonore directement intégrées à l&apos;application Scogestia.
                 </p>
                 <div className="space-y-2 mb-8 text-xs font-semibold text-slate-700">
                   <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-teal-600" /> Bulletins téléchargeables en direct</div>
-                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-teal-600" /> Alertes messages audios & SMS via Scogestia</div>
+                  <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-teal-600" /> Notifications push &amp; messages audios dans Scogestia</div>
                   <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-teal-600" /> Notifications WhatsApp directes</div>
                   <div className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-teal-600" /> Historique clair des paiements et solde</div>
                 </div>
@@ -876,112 +877,7 @@ export default function Home() {
         </section>
 
         {/* Section Tarifs (#tarifs) */}
-        <section id="tarifs" className="py-24 bg-slate-50 relative overflow-hidden">
-          {/* Subtle background blur */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-emerald-100/40 rounded-full blur-[120px] -z-10 pointer-events-none"></div>
-
-          <div className="container mx-auto px-4 max-w-6xl relative z-10">
-            <motion.div 
-              className="text-center mb-20"
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-              variants={fadeIn}
-            >
-              <div className="inline-flex items-center justify-center px-4 py-1.5 mb-6 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-700 font-semibold text-sm tracking-wide uppercase shadow-sm">
-                Tarification
-              </div>
-              <h2 className="text-4xl md:text-5xl font-bold text-slate-900 mb-6 tracking-tight">Des tarifs simples, <span className="font-serif italic font-normal text-[1.12em] text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-emerald-400">sans surprise</span></h2>
-              <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">Commencez gratuitement, puis choisissez le plan qui correspond parfaitement à la taille de votre établissement.</p>
-            </motion.div>
-
-            <motion.div 
-              className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto items-stretch"
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: "-100px" }}
-              variants={staggerContainer}
-            >
-               {/* Plan Standard (Left) */}
-               <motion.div variants={fadeIn} className="bg-slate-900 rounded-3xl shadow-[0_20px_40px_rgba(0,0,0,0.2)] border border-slate-700 p-10 flex flex-col relative overflow-hidden z-10">
-                  <div className="absolute top-0 right-0 bg-amber-400 text-amber-950 text-xs font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider z-20">Populaire</div>
-                  <div className="mb-8 relative z-10 mt-2">
-                     <h3 className="text-2xl font-bold text-white mb-2">Plan Standard</h3>
-                     <p className="text-slate-400">Pour les petites écoles</p>
-                  </div>
-                  <div className="mb-8 flex items-baseline gap-2 relative z-10">
-                     <span className="text-5xl font-extrabold text-white tracking-tight">7 000</span>
-                     <span className="text-xl font-bold text-white">FCFA</span>
-                     <span className="text-slate-400 font-medium">/ mois</span>
-                  </div>
-                  <ul className="space-y-5 mb-10 flex-1 relative z-10">
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Jusqu'à 200 élèves</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Gestion des inscriptions et classes</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Suivi de la comptabilité et paiements</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Génération des reçus automatisée</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Saisie des notes et bulletins scolaires</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" /> <span>Portail Parents (Notes & Absences)</span></li>
-                  </ul>
-                  <Link href="/inscription-ecole" className="w-full py-4 rounded-2xl bg-emerald-600 font-bold text-white hover:bg-emerald-500 transition-colors text-center relative z-10 shadow-md block mt-auto">
-                     S'abonner au Plan Standard
-                  </Link>
-                  <div className="absolute -bottom-24 -left-24 w-40 h-40 bg-emerald-900 rounded-full blur-3xl opacity-30 pointer-events-none"></div>
-               </motion.div>
-
-               {/* Plan Pro (Center - Highlighted) */}
-               <motion.div variants={fadeIn} className="bg-[#006039] rounded-3xl shadow-[0_20px_40px_rgba(0,0,0,0.25)] p-10 flex flex-col relative overflow-hidden z-20">
-                  <div className="absolute top-0 right-0 bg-emerald-100 text-[#006039] text-xs font-bold px-3 py-1 rounded-bl-lg uppercase tracking-wider z-20">Recommandé</div>
-                  
-                  <div className="mb-8 relative z-10 mt-2">
-                     <h3 className="text-2xl font-bold text-white mb-2">Plan Pro</h3>
-                     <p className="text-emerald-100/80">Pour les grands établissements</p>
-                  </div>
-                  <div className="mb-8 relative z-10 flex items-baseline gap-2">
-                     <span className="text-5xl font-extrabold text-white tracking-tight">9 900</span>
-                     <span className="text-xl font-bold text-white">FCFA</span>
-                     <span className="text-emerald-200/80 font-medium">/ mois</span>
-                  </div>
-                  <ul className="space-y-5 mb-10 flex-1 relative z-10">
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Jusqu'à 400 élèves</span></li>
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Toutes les fonctionnalités Standard</span></li>
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Gestion multi-campus / multi-sites</span></li>
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Gestion des Ressources Humaines (Paie)</span></li>
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Envoi de SMS et Emails aux parents</span></li>
-                     <li className="flex items-start gap-3 text-emerald-50"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" /> <span>Tableaux de bord et analytics poussés</span></li>
-                  </ul>
-                  <Link href="/inscription-ecole" className="w-full py-4 rounded-2xl bg-white font-bold text-[#006039] hover:bg-slate-50 transition-colors text-center relative z-10 shadow-lg block mt-auto">
-                     S'abonner au Plan Pro
-                  </Link>
-                  <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-emerald-600 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
-                  <div className="absolute -top-24 -left-24 w-40 h-40 bg-emerald-500 rounded-full blur-3xl opacity-40 pointer-events-none"></div>
-               </motion.div>
-
-               {/* Plan Annuel (Right) */}
-               <motion.div variants={fadeIn} className="bg-slate-800 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.15)] border border-slate-700 p-10 flex flex-col relative overflow-hidden transition-all z-10 md:col-span-2 lg:col-span-1">
-                  <div className="absolute top-0 right-0 bg-slate-600 text-white text-xs font-bold px-4 py-1.5 rounded-bl-xl z-20 uppercase tracking-wider shadow-sm">Annuel</div>
-                  <div className="mb-8 mt-2 relative z-10">
-                     <h3 className="text-2xl font-bold text-white mb-2">Plan Annuel</h3>
-                     <p className="text-slate-400">Pour une tranquillité totale</p>
-                  </div>
-                  <div className="mb-8 flex items-baseline gap-2 relative z-10">
-                     <span className="text-4xl font-extrabold text-white tracking-tight">80 900</span>
-                     <span className="text-xl font-bold text-white">FCFA</span>
-                     <span className="text-slate-500 font-medium">/ an</span>
-                  </div>
-                  <ul className="space-y-5 mb-10 flex-1 relative z-10">
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" /> <span className="font-medium">Nombre d'élèves illimité</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" /> <span>Toutes les fonctionnalités Pro incluses</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" /> <span>Déploiement sécurisé sur serveur dédié</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" /> <span>Personnalisation avancée de l'interface</span></li>
-                     <li className="flex items-start gap-3 text-slate-300"><CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-blue-400" /> <span>Support technique prioritaire 24/7</span></li>
-                  </ul>
-                  <Link href="/inscription-ecole" className="w-full py-4 rounded-2xl bg-blue-600 font-bold text-white hover:bg-blue-500 transition-colors text-center relative z-10 shadow-lg block mt-auto">
-                     S'abonner au Plan Annuel
-                  </Link>
-               </motion.div>
-            </motion.div>
-           </div>
-        </section>
+        <PricingSection />
 
         {/* Section Témoignages (#temoignages) */}
         <section id="temoignages" className="py-24 bg-[#0b0f19] relative overflow-hidden">
@@ -1082,7 +978,7 @@ export default function Home() {
               {[
                 { 
                   q: "Pourquoi choisir Scogestia comme logiciel de gestion d'école ?", 
-                  a: "Scogestia (Sco-ges / Eco Gestia) est l'application moderne tout-en-un conçue pour les écoles primaires, collèges, lycées et universités. Elle regroupe la gestion complète des élèves, l'automatisation des bulletins de notes, la comptabilité et le suivi des frais de scolarité, ainsi que la communication directe avec les parents via WhatsApp et SMS." 
+                  a: "Scogestia (Sco-ges / Eco Gestia) est l'application moderne tout-en-un conçue pour les écoles primaires, collèges, lycées et universités. Elle regroupe la gestion complète des élèves, l'automatisation des bulletins de notes, la comptabilité et le suivi des frais de scolarité, ains que la communication directe avec les parents via notifications push dans l'application." 
                 },
                 { 
                   q: "Comment fonctionne la gestion des notes et la génération des bulletins scolaires ?", 

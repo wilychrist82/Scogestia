@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { sendNotification } from './notifications'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 import { getPrimarySubjectMaxScore, detectPrimaryLevel } from '@/lib/academic-curriculum'
 
@@ -33,6 +34,8 @@ export async function saveGrade(payload: GradeSavePayload): Promise<{ error?: st
 
     const roleData = roleRows?.[0]
     if (!roleData) return { error: 'Non autorisé' }
+
+    await assertSchoolWritable(supabase, roleData.school_id)
 
     // La classe doit appartenir à l'école de l'utilisateur
     const { data: cls } = await supabase

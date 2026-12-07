@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export async function processCashPayment(data: {
   due_id: string
@@ -36,6 +37,8 @@ export async function processCashPayment(data: {
     if (!roleData) {
       throw new Error('Permission refusée')
     }
+
+    await assertSchoolWritable(supabase, due.school_id)
 
     // 3. Lire les paiements existants pour calculer le reste à payer
     const { data: existingPayments } = await supabase

@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export type AttendanceStatus = 'present' | 'absent' | 'retard' | 'absent_justifie' | 'non_defini'
 
@@ -33,6 +34,8 @@ export async function saveClassAttendance(
 
     const roleData = roleRows?.[0]
     if (!roleData) return { error: 'Non autorisé' }
+
+    await assertSchoolWritable(supabase, roleData.school_id)
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Date invalide' }
 

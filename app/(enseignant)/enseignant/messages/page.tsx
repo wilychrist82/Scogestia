@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { EnseignantCommunication } from '@/components/enseignant/EnseignantCommunication'
+import { checkSchoolFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -22,6 +23,9 @@ export default async function EnseignantMessagesPage() {
   if (!roleData) redirect('/')
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkSchoolFeatureGate(supabase, schoolId, 'communication')
+  if (featureGate) return featureGate
 
   // Classes assignées à cet enseignant (matières et titulaire)
   const { data: assignments } = await supabase

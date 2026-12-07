@@ -20,6 +20,9 @@ export function AdminLayoutWrapper({
   schoolName,
   schoolCity,
   isExpired = false,
+  isInGracePeriod = false,
+  isReadOnly = false,
+  isPro = true,
   daysRemaining = 0,
   isSuperAdmin = false
 }: {
@@ -32,6 +35,9 @@ export function AdminLayoutWrapper({
   schoolName?: string,
   schoolCity?: string,
   isExpired?: boolean,
+  isInGracePeriod?: boolean,
+  isReadOnly?: boolean,
+  isPro?: boolean,
   daysRemaining?: number,
   isSuperAdmin?: boolean
 }) {
@@ -73,10 +79,10 @@ export function AdminLayoutWrapper({
       ? avatarOverride.value
       : (userAvatar || null)
 
-  // Si l'abonnement est expiré et qu'on n'est pas sur la page d'abonnement (ou retour Chariow),
-  // on affiche le PaywallOverlay qui bloque strictement l'accès à tous les rôles de l'établissement (admin & comptable).
+  // Si la licence est en période de grâce (<= 7j) ou en mode lecture seule (> 7j), la consultation reste ouverte (avec bandeau).
+  // Si l'essai gratuit (14j) est terminé sans lecture seule autorisée, on affiche PaywallOverlay.
   const isSchoolSpace = navVariant === 'admin' || navVariant === 'comptable'
-  const shouldBlockAccess = isExpired && isSchoolSpace && !isAbonnementPage
+  const shouldBlockAccess = isExpired && !isInGracePeriod && !isReadOnly && isSchoolSpace && !isAbonnementPage
 
   return (
     <>
@@ -89,6 +95,9 @@ export function AdminLayoutWrapper({
           isOpen={isSidebarOpen}
           onClose={() => setIsSidebarOpen(false)}
           isExpired={isExpired}
+          isReadOnly={isReadOnly}
+          isInGracePeriod={isInGracePeriod}
+          isPro={isPro}
           isSuperAdmin={isSuperAdmin}
         />
       </div>

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { FinanceRapportsManager } from '@/components/admin/rapports/FinanceRapportsManager'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,9 @@ export default async function FinanceRapportsPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('advanced_analytics')
+  if (featureGate) return featureGate
 
   // Récupérer tous les paiements
   const { data: payments } = await supabase

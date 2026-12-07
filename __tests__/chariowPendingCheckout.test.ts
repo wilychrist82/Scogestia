@@ -29,7 +29,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
         saleId: 'SALE_123',
         schoolId: 'school-abc',
         planName: 'SCOGESTIA-Pan Standard',
-        expectedAmount: 7000,
+        expectedAmount: 10000,
         exp: Date.now() + 60_000,
       },
       secret,
@@ -41,7 +41,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
       saleId: 'SALE_123',
       schoolId: 'school-abc',
       planName: 'SCOGESTIA-Pan Standard',
-      expectedAmount: 7000,
+      expectedAmount: 10000,
     })
 
     // Falsification du payload ou mauvaise clé -> rejeté
@@ -56,7 +56,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
         saleId: 'SALE_123',
         schoolId: 'school-abc',
         planName: 'Standard',
-        expectedAmount: 7000,
+        expectedAmount: 10000,
         exp: Date.now() - 1000,
       },
       secret,
@@ -67,7 +67,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
   it('activates school via reconcilePendingCheckoutToken even if saas_payments returns 42501', async () => {
     mockGetChariowSaleStatus.mockResolvedValue({
       status: 'settled',
-      amount: { value: 7000, currency: 'XOF' },
+      amount: { value: 10000, currency: 'XOF' },
     })
 
     const schoolUpdates: any[] = []
@@ -112,7 +112,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
       saleId: 'SALE_OK_1',
       schoolId: 'school-xyz',
       planName: 'SCOGESTIA-Pan Standard',
-      expectedAmount: 7000,
+      expectedAmount: 10000,
     })
 
     expect(ok).toBe(true)
@@ -121,7 +121,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
     expect(schoolUpdates[0].payload).toMatchObject({
       subscription_status: 'active',
       subscription_plan: 'starter',
-      max_students: 200,
+      max_students: 150,
     })
   })
 
@@ -136,7 +136,7 @@ describe('chariow pending-token HMAC & fallback reconciliation', () => {
       saleId: 'SALE_LOW',
       schoolId: 'school-xyz',
       planName: 'SCOGESTIA-Pan Standard',
-      expectedAmount: 7000,
+      expectedAmount: 10000,
     })
 
     expect(ok).toBe(false)

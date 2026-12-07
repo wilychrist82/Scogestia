@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ACADEMIC_MANAGEMENT_ROLES } from '@/lib/roles'
 import { chunkArray } from '@/lib/collections'
+import { assertSchoolFeatureAccess } from '@/lib/subscription'
 import { revalidatePath } from 'next/cache'
 
 export type HomeworkState = {
@@ -47,6 +48,11 @@ export async function createHomework(prevState: HomeworkState, formData: FormDat
   const teacherName = roles[0].full_name || 'L\'enseignant';
 
   const adminClient = createAdminClient();
+  try {
+    await assertSchoolFeatureAccess(adminClient, schoolId, 'homework', { requireWritable: true });
+  } catch (err: any) {
+    return { error: err.message };
+  }
   const { data: targetClass } = await adminClient
     .from('classes')
     .select('id')

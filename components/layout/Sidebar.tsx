@@ -32,6 +32,8 @@ import {
 import { logout } from '@/app/actions/auth'
 import { ContactSupportModal } from './ContactSupportModal'
 import { useNotifications } from '@/components/providers/NotificationProvider'
+import { getRequiredFeatureForPath, PRO_FEATURE_LABELS, type PlanFeatureKey } from '@/lib/plans'
+import { CheckCircle2, Sparkles, ArrowRight } from 'lucide-react'
 
 export type NavItem = {
   label: string
@@ -49,6 +51,9 @@ export type SidebarProps = {
   isOpen?: boolean
   onClose?: () => void
   isExpired?: boolean
+  isReadOnly?: boolean
+  isInGracePeriod?: boolean
+  isPro?: boolean
   isSuperAdmin?: boolean
 }
 
@@ -158,10 +163,29 @@ type NavGroupProps = {
   onToggleDropdown: (href: string) => void
   onClose?: () => void
   isExpired?: boolean
+  isReadOnly?: boolean
+  isInGracePeriod?: boolean
+  isPro?: boolean
+  isSuperAdmin?: boolean
+  onLockedProClick?: (feature: PlanFeatureKey) => void
   unreadCount?: number
 }
 
-function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onClose, isExpired, unreadCount = 0 }: NavGroupProps) {
+function NavGroup({
+  title,
+  items,
+  pathname,
+  openDropdowns,
+  onToggleDropdown,
+  onClose,
+  isExpired,
+  isReadOnly,
+  isInGracePeriod,
+  isPro = true,
+  isSuperAdmin = false,
+  onLockedProClick,
+  unreadCount = 0,
+}: NavGroupProps) {
   return (
     <div className="mb-5">
       <div className="px-4 mb-2 flex items-center justify-between">
@@ -177,7 +201,9 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
           const isOpen = openDropdowns[item.href] ?? isActive
           const Icon = item.icon
           const isAbonnement = item.href === '/admin/abonnement'
-          const isLocked = Boolean(isExpired && !isAbonnement)
+          const isExpiredLocked = Boolean(isExpired && !isInGracePeriod && !isReadOnly && !isAbonnement)
+          const requiredItemFeature = !isSuperAdmin ? getRequiredFeatureForPath(item.href) : null
+          const isItemProLocked = Boolean(requiredItemFeature && !isPro)
 
           return (
             <div key={item.href} className="px-2">
@@ -185,30 +211,44 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
                 <div>
                   <button
                     type="button"
-                    onClick={() => onToggleDropdown(item.href)}
+                    onClick={() => {
+                      if (isItemProLocked && requiredItemFeature && onLockedProClick) {
+                        onLockedProClick(requiredItemFeature)
+                        return
+                      }
+                      onToggleDropdown(item.href)
+                    }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 text-left group ${isActive
-                        ? 'bg-emerald-500/15 text-emerald-300 font-semibold border border-emerald-500/30 shadow-[0_2px_12px_rgba(5,150,105,0.15)]'
-                        : isLocked
-                          ? 'text-slate-400 opacity-60 hover:bg-white/[0.04]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                      ? 'bg-emerald-500/15 text-emerald-300 font-semibold border border-emerald-500/30 shadow-[0_2px_12px_rgba(5,150,105,0.15)]'
+                      : isExpiredLocked || isItemProLocked
+                        ? 'text-slate-400 opacity-75 hover:bg-white/[0.04]'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                       }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className={`p-1.5 rounded-lg transition-colors ${isActive
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'text-slate-400 group-hover:text-white group-hover:bg-white/[0.08]'
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'text-slate-400 group-hover:text-white group-hover:bg-white/[0.08]'
                         }`}>
                         <Icon size={17} className="flex-shrink-0" />
                       </div>
                       <span className="text-sm font-medium tracking-tight truncate">{item.label}</span>
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {item.href === '/admin/communication' && unreadCount > 0 && (
+                      {item.href === '/admin/communication' && !isItemProLocked && unreadCount > 0 && (
                         <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white min-w-[18px] h-[18px] flex items-center justify-center animate-pulse shadow-sm">
                           {unreadCount > 9 ? '9+' : unreadCount}
                         </span>
                       )}
-                      {isLocked && <Lock size={12} className="text-amber-400 shrink-0" />}
+                      {isItemProLocked && (
+                        <>
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-400/20 text-amber-300 border border-amber-400/30 uppercase tracking-wider">
+                            Pro
+                          </span>
+                          <Lock size={12} className="text-amber-400 shrink-0" />
+                        </>
+                      )}
+                      {!isItemProLocked && isExpiredLocked && <Lock size={12} className="text-amber-400 shrink-0" />}
                       <div className={`p-0.5 rounded transition-transform duration-300 ${isOpen ? 'rotate-180 text-emerald-300' : 'text-slate-400 group-hover:text-white'}`}>
                         <ChevronDown size={14} />
                       </div>
@@ -220,6 +260,33 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
                     <div className="mt-1 ml-5 pl-3 border-l-2 border-emerald-500/20 space-y-0.5 py-0.5 transition-all">
                       {item.subItems.map((subItem) => {
                         const isSubActive = pathname === subItem.href || (subItem.href !== item.href && pathname.startsWith(`${subItem.href}/`))
+                        const subFeature = !isSuperAdmin ? getRequiredFeatureForPath(subItem.href) : null
+                        const isSubProLocked = Boolean(subFeature && !isPro)
+
+                        if (isSubProLocked && subFeature && onLockedProClick) {
+                          return (
+                            <button
+                              key={subItem.href}
+                              type="button"
+                              onClick={() => {
+                                onClose?.()
+                                onLockedProClick(subFeature)
+                              }}
+                              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 opacity-75 hover:text-amber-200 hover:bg-white/[0.04] transition-all duration-150 text-left"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-1.5 h-1.5 rounded-full bg-slate-600 flex-shrink-0" />
+                                <span className="truncate">{subItem.label}</span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0 ml-1">
+                                <span className="px-1 py-0.2 text-[8px] font-bold rounded bg-amber-400/20 text-amber-300 border border-amber-400/30 uppercase">
+                                  Pro
+                                </span>
+                                <Lock size={10} className="text-amber-400/90 shrink-0" />
+                              </div>
+                            </button>
+                          )
+                        }
 
                         return (
                           <Link
@@ -228,46 +295,68 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
                             prefetch={true}
                             onClick={onClose}
                             className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 group ${isSubActive
-                                ? 'text-white bg-white/[0.12] font-semibold shadow-xs'
-                                : isLocked
-                                  ? 'text-slate-400 opacity-60 hover:text-slate-200'
-                                  : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                              ? 'text-white bg-white/[0.12] font-semibold shadow-xs'
+                              : isExpiredLocked
+                                ? 'text-slate-400 opacity-60 hover:text-slate-200'
+                                : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
                               }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <span className={`w-1.5 h-1.5 rounded-full transition-all flex-shrink-0 ${isSubActive
-                                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] scale-110'
-                                  : 'bg-slate-600 group-hover:bg-slate-400'
+                                ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] scale-110'
+                                : 'bg-slate-600 group-hover:bg-slate-400'
                                 }`} />
                               <span className="truncate">{subItem.label}</span>
                             </div>
-                            {isLocked && <Lock size={10} className="text-amber-400/80 shrink-0 ml-1" />}
+                            {isExpiredLocked && <Lock size={10} className="text-amber-400/80 shrink-0 ml-1" />}
                           </Link>
                         )
                       })}
                     </div>
                   )}
                 </div>
+              ) : isItemProLocked && requiredItemFeature && onLockedProClick ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.()
+                    onLockedProClick(requiredItemFeature)
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group text-slate-400 opacity-75 hover:bg-white/[0.04] hover:text-amber-200 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-amber-300">
+                      <Icon size={17} className="flex-shrink-0" />
+                    </div>
+                    <span className="text-sm font-medium tracking-tight truncate">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-amber-400/20 text-amber-300 border border-amber-400/30 uppercase tracking-wider">
+                      Pro
+                    </span>
+                    <Lock size={12} className="text-amber-400 shrink-0" />
+                  </div>
+                </button>
               ) : (
                 <Link
                   href={item.href}
                   prefetch={true}
                   onClick={onClose}
                   className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group ${isActive
-                      ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-semibold shadow-[0_4px_18px_rgba(5,150,105,0.35)]'
-                      : isAbonnement && isExpired
-                        ? 'bg-rose-500/20 text-rose-200 border border-rose-500/40 hover:bg-rose-500/30'
-                        : isLocked
-                          ? 'text-slate-400 opacity-60 hover:bg-white/[0.04]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-semibold shadow-[0_4px_18px_rgba(5,150,105,0.35)]'
+                    : isAbonnement && (isExpired || isReadOnly || isInGracePeriod)
+                      ? 'bg-rose-500/20 text-rose-200 border border-rose-500/40 hover:bg-rose-500/30'
+                      : isExpiredLocked
+                        ? 'text-slate-400 opacity-60 hover:bg-white/[0.04]'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                     }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`p-1.5 rounded-lg transition-colors ${isActive
-                        ? 'bg-white/20 text-white'
-                        : isAbonnement && isExpired
-                          ? 'text-rose-400'
-                          : 'text-slate-400 group-hover:text-white group-hover:bg-white/[0.08]'
+                      ? 'bg-white/20 text-white'
+                      : isAbonnement && (isExpired || isReadOnly || isInGracePeriod)
+                        ? 'text-rose-400'
+                        : 'text-slate-400 group-hover:text-white group-hover:bg-white/[0.08]'
                       }`}>
                       <Icon size={17} className="flex-shrink-0" />
                     </div>
@@ -279,12 +368,12 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
-                    {isAbonnement && isExpired && (
+                    {isAbonnement && (isExpired || isReadOnly || isInGracePeriod) && (
                       <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-rose-500 text-white animate-pulse">
                         Requis
                       </span>
                     )}
-                    {isLocked && <Lock size={12} className="text-amber-400 shrink-0" />}
+                    {isExpiredLocked && <Lock size={12} className="text-amber-400 shrink-0" />}
                     {isActive && (
                       <span className="w-1.5 h-1.5 rounded-full bg-white flex-shrink-0 shadow-[0_0_6px_rgba(255,255,255,0.8)]" />
                     )}
@@ -301,10 +390,23 @@ function NavGroup({ title, items, pathname, openDropdowns, onToggleDropdown, onC
 
 // ── Composant principal Sidebar ──
 
-export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 'admin', isOpen, onClose, isExpired, isSuperAdmin = false }: SidebarProps) {
+export function Sidebar({
+  userFullName,
+  userRoleLabel,
+  userAvatar,
+  navVariant = 'admin',
+  isOpen,
+  onClose,
+  isExpired,
+  isReadOnly = false,
+  isInGracePeriod = false,
+  isPro = true,
+  isSuperAdmin = false,
+}: SidebarProps) {
   const pathname = usePathname()
   const { unreadCount } = useNotifications()
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false)
+  const [lockedFeatureModal, setLockedFeatureModal] = useState<PlanFeatureKey | null>(null)
   const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
   const showAvatar = Boolean(userAvatar && failedAvatarSrc !== userAvatar)
 
@@ -422,6 +524,11 @@ export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 
               onToggleDropdown={handleToggleDropdown}
               onClose={onClose}
               isExpired={isExpired}
+              isReadOnly={isReadOnly}
+              isInGracePeriod={isInGracePeriod}
+              isPro={isPro}
+              isSuperAdmin={isSuperAdmin}
+              onLockedProClick={setLockedFeatureModal}
               unreadCount={unreadCount}
             />
           ) : navVariant === 'comptable' ? (
@@ -433,6 +540,11 @@ export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 
               onToggleDropdown={handleToggleDropdown}
               onClose={onClose}
               isExpired={isExpired}
+              isReadOnly={isReadOnly}
+              isInGracePeriod={isInGracePeriod}
+              isPro={isPro}
+              isSuperAdmin={isSuperAdmin}
+              onLockedProClick={setLockedFeatureModal}
               unreadCount={unreadCount}
             />
           ) : (
@@ -445,6 +557,11 @@ export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 
                 onToggleDropdown={handleToggleDropdown}
                 onClose={onClose}
                 isExpired={isExpired}
+                isReadOnly={isReadOnly}
+                isInGracePeriod={isInGracePeriod}
+                isPro={isPro}
+                isSuperAdmin={isSuperAdmin}
+                onLockedProClick={setLockedFeatureModal}
                 unreadCount={unreadCount}
               />
               {isSuperAdmin && (
@@ -456,6 +573,10 @@ export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 
                   onToggleDropdown={handleToggleDropdown}
                   onClose={onClose}
                   isExpired={isExpired}
+                  isReadOnly={isReadOnly}
+                  isInGracePeriod={isInGracePeriod}
+                  isPro={true}
+                  isSuperAdmin={true}
                   unreadCount={unreadCount}
                 />
               )}
@@ -541,6 +662,71 @@ export function Sidebar({ userFullName, userRoleLabel, userAvatar, navVariant = 
         isOpen={isSupportModalOpen}
         onClose={() => setIsSupportModalOpen(false)}
       />
+
+      {lockedFeatureModal && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+          onClick={() => setLockedFeatureModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 text-white shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLockedFeatureModal(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+              aria-label="Fermer"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-bold uppercase tracking-wider mb-3">
+              <Sparkles size={12} />
+              <span>Fonctionnalité Plan Pro</span>
+            </div>
+
+            <h3 className="text-xl font-extrabold text-white mb-2">
+              {PRO_FEATURE_LABELS[lockedFeatureModal]?.title || 'Module réservé au Plan Pro'}
+            </h3>
+            <p className="text-sm text-slate-300 leading-relaxed mb-4">
+              {PRO_FEATURE_LABELS[lockedFeatureModal]?.description ||
+                'Ce module est inclus dans les formules Pro et Premium de Scogestia.'}
+            </p>
+
+            <ul className="space-y-2 text-xs text-slate-300 bg-slate-800/70 rounded-xl p-3.5 border border-slate-700/80 mb-5">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                <span>Jusqu&apos;à 400 élèves et déblocage immédiat après paiement</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                <span>Cartes scolaires, Devoirs, Communication, Notifications push, RH/Paie &amp; Analytics</span>
+              </li>
+            </ul>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLockedFeatureModal(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-colors"
+              >
+                Fermer
+              </button>
+              {navVariant !== 'enseignant' && (
+                <Link
+                  href="/admin/abonnement"
+                  onClick={() => setLockedFeatureModal(null)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-md transition-colors"
+                >
+                  <span>Passer au plan Pro</span>
+                  <ArrowRight size={14} />
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

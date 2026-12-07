@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { CommunicationHistoryManager } from '@/components/admin/communication/CommunicationHistoryManager'
 import { sortClasses } from '@/lib/classes'
+import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,9 @@ export default async function CommunicationHistoryPage() {
   }
 
   const schoolId = roleData.school_id
+
+  const featureGate = await checkAdminFeatureGate('communication')
+  if (featureGate) return featureGate
 
   const [{ data: classesRaw }, { data: rolesRaw }, { data: communicationsRaw }] = await Promise.all([
     supabase
