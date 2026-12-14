@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import { DevoirsManager } from '@/components/admin/academique/DevoirsManager'
 import { sortClasses } from '@/lib/classes'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
-import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,9 +23,6 @@ export default async function DevoirsPage() {
   }
 
   const schoolId = roleData.school_id
-
-  const featureGate = await checkAdminFeatureGate('homework')
-  if (featureGate) return featureGate
 
   const { data: homeworks } = await supabase
     .from('homework')

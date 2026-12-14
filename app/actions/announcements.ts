@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
-import { assertSchoolFeatureAccess } from '@/lib/subscription'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export type AnnouncementState = {
   success?: boolean
@@ -32,7 +32,7 @@ export async function createAnnouncement(
       return { error: 'Seul un administrateur ou super admin peut publier des annonces.' }
     }
 
-    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
+    await assertSchoolWritable(supabase, roleData.school_id)
 
     const title = (formData.get('title') as string)?.trim()
     const content = (formData.get('content') as string)?.trim()
@@ -134,7 +134,7 @@ export async function updateAnnouncement(
       return { error: 'Permission refusée.' }
     }
 
-    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
+    await assertSchoolWritable(supabase, roleData.school_id)
 
     const updatePayload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (data.title !== undefined) updatePayload.title = data.title.trim()
@@ -217,7 +217,7 @@ export async function deleteAnnouncement(id: string): Promise<AnnouncementState>
       return { error: 'Permission refusée.' }
     }
 
-    await assertSchoolFeatureAccess(supabase, roleData.school_id, 'communication', { requireWritable: true })
+    await assertSchoolWritable(supabase, roleData.school_id)
 
     const adminClient = createAdminClient()
     const { error } = await adminClient

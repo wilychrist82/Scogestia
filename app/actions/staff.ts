@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { sortClasses } from '@/lib/classes'
-import { assertSchoolFeatureAccess } from '@/lib/subscription'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 export type ActionState = {
   error?: string;
@@ -31,7 +31,9 @@ async function getActiveSchoolId(requireAdmin = true) {
   if (error || !roleData) {
     throw new Error(requireAdmin ? 'Action réservée aux administrateurs de l\'établissement.' : 'École introuvable');
   }
-  await assertSchoolFeatureAccess(supabase, roleData.school_id, 'hr_payroll', { requireWritable: requireAdmin });
+  if (requireAdmin) {
+    await assertSchoolWritable(supabase, roleData.school_id);
+  }
   return roleData.school_id;
 }
 

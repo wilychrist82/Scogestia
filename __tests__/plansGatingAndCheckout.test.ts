@@ -161,20 +161,22 @@ describe('Vérifications finales : Plans, Quotas, Gating serveur, Panier & Lectu
     expect(insertedStudents).toHaveLength(0)
   })
 
-  it('Scénario 2 : Une école Standard ne peut pas ouvrir les cartes scolaires ni la paie/RH, même par URL directe ou Server Action', async () => {
+  it('Scénario 2 : Une école Standard ne peut pas ouvrir Carte scolaire (Pro uniquement), mais garde accès à Personnel, Devoirs, Communication, Impayés et Rapports', async () => {
     const futureEnd = new Date(Date.now() + 20 * 86400_000).toISOString()
 
-    // Mapping des routes protégées vers leurs fonctionnalités Pro
+    // Seule la route Carte scolaire est verrouillée sur Pro
     expect(getRequiredFeatureForPath('/admin/academique/cartes-scolaires')).toBe('school_cards')
-    expect(getRequiredFeatureForPath('/admin/personnel')).toBe('hr_payroll')
-    expect(getRequiredFeatureForPath('/admin/academique/devoirs')).toBe('homework')
-    expect(getRequiredFeatureForPath('/admin/communication/annonces')).toBe('communication')
-    expect(getRequiredFeatureForPath('/admin/rapports/finance')).toBe('advanced_analytics')
-    expect(getRequiredFeatureForPath('/admin/finance/impayes')).toBe('unpaid_alerts')
+    expect(getRequiredFeatureForPath('/admin/personnel')).toBeNull()
+    expect(getRequiredFeatureForPath('/admin/academique/devoirs')).toBeNull()
+    expect(getRequiredFeatureForPath('/admin/communication/annonces')).toBeNull()
+    expect(getRequiredFeatureForPath('/admin/rapports/finance')).toBeNull()
+    expect(getRequiredFeatureForPath('/admin/finance/impayes')).toBeNull()
 
     // Vérification côté plans
     expect(planHasFeature('standard', 'school_cards')).toBe(false)
-    expect(planHasFeature('standard', 'hr_payroll')).toBe(false)
+    expect(planHasFeature('standard', 'hr_payroll')).toBe(true)
+    expect(planHasFeature('standard', 'homework')).toBe(true)
+    expect(planHasFeature('standard', 'communication')).toBe(true)
     expect(planHasFeature('pro', 'school_cards')).toBe(true)
     expect(planHasFeature('pro', 'hr_payroll')).toBe(true)
 
@@ -232,19 +234,19 @@ describe('Vérifications finales : Plans, Quotas, Gating serveur, Panier & Lectu
 
     mockCreateClient.mockResolvedValue(mockStdSupabase)
 
-    // Accès direct URL sur Cartes Scolaires et Personnel bloqué -> retourne un composant de blocage Pro
+    // Accès direct URL sur Carte scolaire bloqué -> retourne l'écran de verrouillage Pro ; Personnel ouvert
     const cardsGate = await checkAdminFeatureGate('school_cards')
     const hrGate = await checkAdminFeatureGate('hr_payroll')
     expect(cardsGate).not.toBeNull()
-    expect(hrGate).not.toBeNull()
+    expect(hrGate).toBeNull()
 
-    // Blocage serveur explicite sur les fonctions métier
+    // Blocage serveur explicite uniquement sur Carte scolaire ; Personnel / Devoirs autorisés en Standard
     await expect(
       assertSchoolFeatureAccess(mockStdSupabase, 'sch-std', 'school_cards', { requireWritable: true }),
     ).rejects.toThrow(/Plan Pro/)
     await expect(
       assertSchoolFeatureAccess(mockStdSupabase, 'sch-std', 'hr_payroll', { requireWritable: true }),
-    ).rejects.toThrow(/Plan Pro/)
+    ).resolves.toBeDefined()
   })
 
   it('Scénario 3 : Le sélecteur Mensuel/Annuel envoie le bon plan_price_id au panier et le serveur ignore tout montant falsifié', async () => {

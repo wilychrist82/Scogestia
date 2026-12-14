@@ -49,11 +49,11 @@ export function PlanFeatureLockedScreen({
             </p>
             <div className="flex items-center gap-2">
               <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-              <span>Jusqu&apos;à 400 élèves et tous les modules Pro débloqués immédiatement après paiement</span>
+              <span>Jusqu&apos;à 400 élèves et déblocage immédiat après paiement</span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-              <span>Cartes scolaires, Devoirs, Communication, Notifications push, RH/Paie, Multi-campus &amp; Analytics</span>
+              <span>Génération automatique des cartes scolaires (avec photo &amp; QR code)</span>
             </div>
           </div>
 

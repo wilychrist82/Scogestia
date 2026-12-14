@@ -701,7 +701,7 @@ export function Sidebar({
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                <span>Cartes scolaires, Devoirs, Communication, Notifications push, RH/Paie &amp; Analytics</span>
+                <span>Génération automatique des cartes scolaires avec photo &amp; QR code</span>
               </li>
             </ul>
 

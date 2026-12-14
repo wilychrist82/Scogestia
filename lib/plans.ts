@@ -67,18 +67,18 @@ const STANDARD_FEATURES: PlanFeatureKey[] = [
   'timetables_attendance',
   'parent_portal',
   'chat_email_support',
-]
-
-const PRO_ONLY_FEATURES: PlanFeatureKey[] = [
-  'school_cards',
   'homework',
   'communication',
   'push_notifications',
   'teacher_portal_full',
   'hr_payroll',
-  'multi_campus',
   'advanced_analytics',
   'unpaid_alerts',
+]
+
+const PRO_ONLY_FEATURES: PlanFeatureKey[] = [
+  'school_cards',
+  'multi_campus',
   'team_onboarding',
   'whatsapp_priority_support',
 ]
@@ -438,18 +438,10 @@ export async function fetchPlatformWhatsAppNumber(
 
 /**
  * Carte des routes Admin / Enseignant protégées par une fonctionnalité Pro.
+ * Seul le module Carte scolaire (/admin/academique/cartes-scolaires) est verrouillé en Standard.
  */
 export function getRequiredFeatureForPath(pathname: string): PlanFeatureKey | null {
   if (!pathname) return null
   if (pathname.startsWith('/admin/academique/cartes-scolaires')) return 'school_cards'
-  if (pathname.startsWith('/admin/academique/devoirs') || pathname.startsWith('/enseignant/devoirs')) {
-    return 'homework'
-  }
-  if (pathname.startsWith('/admin/communication') || pathname.startsWith('/enseignant/messages')) {
-    return 'communication'
-  }
-  if (pathname.startsWith('/admin/personnel')) return 'hr_payroll'
-  if (pathname.startsWith('/admin/rapports')) return 'advanced_analytics'
-  if (pathname.startsWith('/admin/finance/impayes')) return 'unpaid_alerts'
   return null
 }

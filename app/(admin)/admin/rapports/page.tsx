@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import { RapportsManager } from '@/components/admin/rapports/RapportsManager'
 import { sortClasses } from '@/lib/classes'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
-import { checkAdminFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,9 +23,6 @@ export default async function RapportsPage() {
   }
 
   const schoolId = roleData.school_id
-
-  const featureGate = await checkAdminFeatureGate('advanced_analytics')
-  if (featureGate) return featureGate
 
   // 1. Classes & Effectifs
   const { data: classesRaw } = await supabase

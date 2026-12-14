@@ -1,7 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { DevoirsManager } from '@/components/admin/academique/DevoirsManager'
-import { checkSchoolFeatureGate } from '@/lib/auth/plan-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,9 +20,6 @@ export default async function EnseignantDevoirsPage() {
   if (!roleData) redirect('/')
 
   const schoolId = roleData.school_id
-
-  const featureGate = await checkSchoolFeatureGate(supabase, schoolId, 'homework')
-  if (featureGate) return featureGate
 
   // 1. Classes assignées
   const { data: assignments } = await supabase

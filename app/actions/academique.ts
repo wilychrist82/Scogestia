@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { ActionState } from "./finance";
 import { getPrimarySubjectMaxScore } from "@/lib/academic-curriculum";
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
-import { assertSchoolFeatureAccess, assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
+import { assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
 import { ACADEMIC_MANAGEMENT_ROLES, BULLETIN_GENERATION_ROLES } from "@/lib/roles";
 
 async function getActiveSchoolId(options: { writable?: boolean } = { writable: true }) {
@@ -826,7 +826,6 @@ export async function publishHomework(
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
-    await assertSchoolFeatureAccess(supabase, school_id, "homework", { requireWritable: true });
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -898,7 +897,6 @@ export async function deleteHomework(homeworkId: string): Promise<ActionState> {
   try {
     const school_id = await getActiveSchoolId();
     const supabase = await createClient();
-    await assertSchoolFeatureAccess(supabase, school_id, "homework", { requireWritable: true });
 
     // Vérifier si le devoir appartient bien à l'école
     const { data: hw, error: fetchError } = await supabase

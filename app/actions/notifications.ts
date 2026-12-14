@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { assertSchoolFeatureAccess } from '@/lib/subscription'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 type NotificationParams = {
   schoolId: string
@@ -17,9 +17,9 @@ export async function sendNotification(params: NotificationParams) {
   const supabase = await createClient()
 
   try {
-    await assertSchoolFeatureAccess(supabase, params.schoolId, 'push_notifications', { requireWritable: true })
+    await assertSchoolWritable(supabase, params.schoolId)
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Notifications push réservées au Plan Pro.' }
+    return { success: false, error: err?.message || 'Mode lecture seule.' }
   }
 
   const { error } = await supabase.from('notifications').insert({

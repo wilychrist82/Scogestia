@@ -7,7 +7,7 @@ import { sendSms } from '@/lib/sms'
 import { sendEmail } from '@/lib/emails/send'
 import { isOwnerEmail } from '@/lib/owner'
 import { ADMIN_MANAGEMENT_ROLES, ALL_STAFF_ROLES } from '@/lib/roles'
-import { assertSchoolFeatureAccess } from '@/lib/subscription'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 function escapeHtml(unsafe: string): string {
   return unsafe
@@ -96,7 +96,7 @@ export async function sendCommunication(formData: FormData) {
 
   if (!isPlatformOwner) {
     try {
-      await assertSchoolFeatureAccess(adminClient, targetSchoolId, 'communication', { requireWritable: true })
+      await assertSchoolWritable(adminClient, targetSchoolId)
     } catch (err: any) {
       return { error: err.message }
     }
