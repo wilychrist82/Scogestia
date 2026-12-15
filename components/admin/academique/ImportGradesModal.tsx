@@ -357,7 +357,8 @@ export function ImportGradesModal({
   const [subjectMappings, setSubjectMappings] = useState<SubjectMappingItem[]>([])
   const [studentMatches, setStudentMatches] = useState<StudentMatchResult[]>([])
   const [createMissingSubjects, setCreateMissingSubjects] = useState<boolean>(true)
-  const [createMissingStudents, setCreateMissingStudents] = useState<boolean>(!isTeacher)
+  const [createMissingStudents, setCreateMissingStudents] = useState<boolean>(false)
+  const [showUnmatchedStudentsOnly, setShowUnmatchedStudentsOnly] = useState<boolean>(false)
 
   const [isExporting, setIsExporting] = useState<boolean>(false)
   const [isSavingDb, setIsSavingDb] = useState<boolean>(false)
@@ -408,7 +409,10 @@ export function ImportGradesModal({
     if (!parsed) return
     setSubjectMappings(suggestSubjectMappings(parsed.columns, subjects, targetClassObj, isPrimary))
     setStudentMatches(matchStudentsToClass(parsed.rows, classStudents))
-  }, [parsed, targetClassObj, classStudents, subjects, isPrimary])
+    // Si la classe possède déjà un effectif dans Scogestia, éviter de créer automatiquement des doublons :
+    // l'admin peut cocher manuellement l'ajout s'il importe de vrais nouveaux élèves.
+    setCreateMissingStudents(!isTeacher && classStudents.length === 0)
+  }, [parsed, targetClassObj, classStudents, subjects, isPrimary, isTeacher])
 
   const handleResetToUpload = () => {
     setParsed(null)
@@ -522,6 +526,18 @@ export function ImportGradesModal({
     return ov
   }, [subjectMappings])
 
+  const matchedStudentsByRowIndex = useMemo(() => {
+    const byId = new Map<string, ExportStudentItem>()
+    for (const s of classStudents) {
+      byId.set(s.id, s)
+    }
+    const map: Record<number, ExportStudentItem | null> = {}
+    for (const m of studentMatches) {
+      map[m.excelRowIndex] = m.matchedStudentId ? byId.get(m.matchedStudentId) || null : null
+    }
+    return map
+  }, [classStudents, studentMatches])
+
   const report = useMemo(() => {
     if (!parsed) return null
     return buildReportFromImportedData({
@@ -538,6 +554,7 @@ export function ImportGradesModal({
       schoolName,
       academicYear,
       columnConfigOverrides: columnOverrides,
+      matchedStudentsByRowIndex,
     })
   }, [
     parsed,
@@ -553,6 +570,7 @@ export function ImportGradesModal({
     schoolName,
     academicYear,
     columnOverrides,
+    matchedStudentsByRowIndex,
   ])
 
   if (!isOpen) return null
@@ -1717,7 +1735,13 @@ export function ImportGradesModal({
                               className="rounded border-slate-300"
                             />
                             <span>
-                              Inscrire automatiquement les {unmatchedStudentsCount} élève(s) manquant(s) dans {targetClassObj.name}
+                              Inscrire automatiquement les {unmatchedStudentsCount} élève(s) manquant(s) dans{' '}
+                              {targetClassObj.name}
+                              {classStudents.length > 0 && unmatchedStudentsCount > 0 && (
+                                <span className="ml-1 text-amber-700 font-normal">
+                                  (vérifiez la liste ci-dessous pour éviter les doublons)
+                                </span>
+                              )}
                             </span>
                           </label>
                         )}
@@ -1827,9 +1851,22 @@ export function ImportGradesModal({
                             </td>
                             <td className="py-2 px-3 text-center">
                               {m.matchedSubjectId ? (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                  Associée
-                                </span>
+                                (() => {
+                                  const isCombinedTarget =
+                                    subjectMappings.filter(other => other.matchedSubjectId === m.matchedSubjectId).length > 1
+                                  return isCombinedTarget ? (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]"
+                                      title="Les notes des colonnes associées à cette même matière seront additionnées automatiquement à l'enregistrement"
+                                    >
+                                      Combinée (somme)
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                      Associée
+                                    </span>
+                                  )
+                                })()
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
                                   {createMissingSubjects ? 'À créer' : 'Calcul aperçu seul'}
@@ -1843,81 +1880,169 @@ export function ImportGradesModal({
                   </div>
 
                   {/* Correspondance Élèves */}
-                  <div className="bg-white rounded-xl border border-slate-300 overflow-hidden">
-                    <div className="bg-[#1B365D] text-white px-4 py-2.5 text-xs font-bold uppercase">
-                      Association des élèves ({matchedStudentsCount} reconnus sur{' '}
-                      {parsed.rows.length})
-                    </div>
-                    <div className="max-h-72 overflow-y-auto">
-                      <table className="w-full text-xs border-collapse">
-                        <thead>
-                          <tr className="bg-slate-100 text-slate-700 font-bold sticky top-0">
-                            <th className="py-2 px-3 text-left">Nom dans Excel</th>
-                            <th className="py-2 px-3 text-left">Élève dans {targetClassObj.name}</th>
-                            <th className="py-2 px-3 text-center">Statut</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {parsed.rows.map((row, idx) => {
-                            const match = studentMatches[idx]
-                            return (
-                              <tr key={`${row.rowIndex}_${idx}`}>
-                                <td className="py-1.5 px-3 font-bold text-slate-900">
-                                  {row.fullName}{' '}
-                                  {row.gender && (
-                                    <span className="text-[10px] text-slate-500">({row.gender})</span>
-                                  )}
-                                </td>
-                                <td className="py-1.5 px-3">
-                                  <select
-                                    value={match?.matchedStudentId || ''}
-                                    onChange={e => {
-                                      const val = e.target.value || null
-                                      setStudentMatches(prev =>
-                                        prev.map((m, i) =>
-                                          i === idx
-                                            ? {
-                                                ...m,
-                                                matchedStudentId: val,
-                                                matchMethod: val ? 'exact_name' : 'unmatched',
-                                              }
-                                            : m
-                                        )
-                                      )
-                                    }}
-                                    className="w-full max-w-sm h-8 px-2 rounded border border-slate-300 bg-white font-medium"
-                                  >
-                                    <option value="">
-                                      {createMissingStudents && !isTeacher
-                                        ? `— Ajouter "${row.fullName}" à la classe —`
-                                        : '— Non associé (aperçu/Excel uniquement) —'}
-                                    </option>
-                                    {classStudents.map(cs => (
-                                      <option key={cs.id} value={cs.id}>
-                                        {cs.last_name} {cs.first_name}{' '}
-                                        {cs.matricule ? `(${cs.matricule})` : ''}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="py-1.5 px-3 text-center">
-                                  {match?.matchedStudentId ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                      Reconnu
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
-                                      {createMissingStudents && !isTeacher ? 'À créer' : 'Hors base'}
-                                    </span>
-                                  )}
-                                </td>
+                  {(() => {
+                    const associatedIds = new Set(
+                      studentMatches.map(m => m.matchedStudentId).filter((id): id is string => Boolean(id))
+                    )
+                    const unassociatedDb = [...classStudents]
+                      .filter(cs => !associatedIds.has(cs.id))
+                      .sort((a, b) =>
+                        `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'fr')
+                      )
+                    const sortedDb = [...classStudents].sort((a, b) =>
+                      `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'fr')
+                    )
+                    const studentById = new Map(classStudents.map(cs => [cs.id, cs]))
+                    const indexedRows = parsed.rows.map((row, idx) => ({
+                      row,
+                      idx,
+                      match: studentMatches[idx],
+                    }))
+                    const visibleRows = showUnmatchedStudentsOnly
+                      ? indexedRows.filter(item => !item.match?.matchedStudentId)
+                      : [
+                          ...indexedRows.filter(item => !item.match?.matchedStudentId),
+                          ...indexedRows.filter(item => Boolean(item.match?.matchedStudentId)),
+                        ]
+
+                    return (
+                      <div className="bg-white rounded-xl border border-slate-300 overflow-hidden">
+                        <div className="bg-[#1B365D] text-white px-4 py-2.5 text-xs font-bold uppercase flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            Association des élèves ({matchedStudentsCount} reconnus sur{' '}
+                            {parsed.rows.length} — effectif classe : {classStudents.length})
+                          </span>
+                          {unmatchedStudentsCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowUnmatchedStudentsOnly(v => !v)}
+                              className="px-2.5 py-1 rounded bg-amber-400 text-slate-950 text-[11px] font-extrabold normal-case cursor-pointer"
+                            >
+                              {showUnmatchedStudentsOnly
+                                ? `Afficher tous (${parsed.rows.length})`
+                                : `Voir uniquement non reconnus (${unmatchedStudentsCount})`}
+                            </button>
+                          )}
+                        </div>
+                        {unmatchedStudentsCount > 0 && unassociatedDb.length > 0 && (
+                          <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900">
+                            <strong>{unassociatedDb.length} élève(s) déjà inscrit(s) dans {targetClassObj.name}</strong>{' '}
+                            n&apos;ont pas encore été associés : vérifiez si un nom est abrégé ou orthographié différemment dans Excel avant d&apos;ajouter des élèves.
+                          </div>
+                        )}
+                        <div className="max-h-80 overflow-y-auto">
+                          <table className="w-full text-xs border-collapse">
+                            <thead>
+                              <tr className="bg-slate-100 text-slate-700 font-bold sticky top-0 z-10">
+                                <th className="py-2 px-3 text-left">Nom dans Excel</th>
+                                <th className="py-2 px-3 text-left">Élève dans {targetClassObj.name} (Nom officiel &amp; Sexe)</th>
+                                <th className="py-2 px-3 text-center">Statut</th>
                               </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {visibleRows.map(({ row, idx, match }) => {
+                                const matchedDb = match?.matchedStudentId
+                                  ? studentById.get(match.matchedStudentId) || null
+                                  : null
+                                const methodBadge =
+                                  match?.matchMethod === 'fuzzy_name'
+                                    ? 'Tolérance nom'
+                                    : match?.matchMethod === 'token_name'
+                                      ? 'Initiale / mots'
+                                      : match?.matchMethod === 'reversed_name'
+                                        ? 'Nom inversé'
+                                        : 'Reconnu'
+
+                                return (
+                                  <tr
+                                    key={`${row.rowIndex}_${idx}`}
+                                    className={!matchedDb ? 'bg-amber-50/40' : ''}
+                                  >
+                                    <td className="py-1.5 px-3 font-bold text-slate-900">
+                                      {row.fullName}{' '}
+                                      {row.gender && (
+                                        <span className="text-[10px] text-slate-500">({row.gender})</span>
+                                      )}
+                                    </td>
+                                    <td className="py-1.5 px-3">
+                                      <div className="flex items-center gap-2">
+                                        <select
+                                          value={match?.matchedStudentId || ''}
+                                          onChange={e => {
+                                            const val = e.target.value || null
+                                            setStudentMatches(prev =>
+                                              prev.map((m, i) =>
+                                                i === idx
+                                                  ? {
+                                                      ...m,
+                                                      matchedStudentId: val,
+                                                      matchMethod: val ? 'exact_name' : 'unmatched',
+                                                    }
+                                                  : m
+                                              )
+                                            )
+                                          }}
+                                          className="w-full max-w-sm h-8 px-2 rounded border border-slate-300 bg-white font-medium"
+                                        >
+                                          <option value="">
+                                            {createMissingStudents && !isTeacher
+                                              ? `— Ajouter "${row.fullName}" à la classe —`
+                                              : '— Non associé (aperçu/Excel uniquement) —'}
+                                          </option>
+                                          {unassociatedDb.length > 0 && (
+                                            <optgroup label={`Non encore associés dans ${targetClassObj.name} (${unassociatedDb.length})`}>
+                                              {unassociatedDb.map(cs => (
+                                                <option key={`un_${cs.id}`} value={cs.id}>
+                                                  {cs.last_name} {cs.first_name}{' '}
+                                                  {cs.gender ? `[${cs.gender}]` : ''}{' '}
+                                                  {cs.matricule ? `(${cs.matricule})` : ''}
+                                                </option>
+                                              ))}
+                                            </optgroup>
+                                          )}
+                                          <optgroup label={`Tous les élèves de ${targetClassObj.name} (${sortedDb.length})`}>
+                                            {sortedDb.map(cs => (
+                                              <option key={cs.id} value={cs.id}>
+                                                {cs.last_name} {cs.first_name}{' '}
+                                                {cs.gender ? `[${cs.gender}]` : ''}{' '}
+                                                {cs.matricule ? `(${cs.matricule})` : ''}
+                                              </option>
+                                            ))}
+                                          </optgroup>
+                                        </select>
+                                        {matchedDb?.gender && (
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                              matchedDb.gender === 'F'
+                                                ? 'bg-pink-100 text-pink-800'
+                                                : 'bg-sky-100 text-sky-800'
+                                            }`}
+                                          >
+                                            {matchedDb.gender}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="py-1.5 px-3 text-center">
+                                      {match?.matchedStudentId ? (
+                                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] whitespace-nowrap">
+                                          {methodBadge}
+                                        </span>
+                                      ) : (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] whitespace-nowrap">
+                                          {createMissingStudents && !isTeacher ? 'À créer' : 'Hors base'}
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )
+                  })()}
                 </div>
               )}
             </div>

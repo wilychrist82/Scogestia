@@ -454,5 +454,103 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
     expect(report.meritPassingRows[0].average).toBe(15.29)
     expect(report.meritPassingRows[0].appreciation).toBe('Assez bon travail')
   })
+
+  it('ignores "N° d\'ordre", matches abbreviated/compound/accented student names without false duplicates, maps Questions into Dictée-questions, and hydrates DB gender and canonical names', () => {
+    const ce1Class: ExportClassItem = { id: 'ce1', name: 'CE1', level: 'CE1' }
+    const dbStudents: ExportStudentItem[] = [
+      { id: 's1', last_name: 'ADOGLI', first_name: 'Amélé Odette', matricule: '1019', class_id: 'ce1', gender: 'F' },
+      { id: 's2', last_name: 'AGBOZOME', first_name: 'Kpatagnon Dieudonné', matricule: '1020', class_id: 'ce1', gender: 'M' },
+      { id: 's3', last_name: 'ATSOU', first_name: 'Abla Victoire', matricule: '1021', class_id: 'ce1', gender: 'F' },
+      { id: 's4', last_name: 'DA SILVEIRA', first_name: 'Lakoélé Grace', matricule: '1022', class_id: 'ce1', gender: 'F' },
+      { id: 's5', last_name: 'AMEY', first_name: 'Marie', matricule: '1023', class_id: 'ce1', gender: 'F' },
+      { id: 's6', last_name: 'AMEY', first_name: 'Jacqueline', matricule: '1024', class_id: 'ce1', gender: 'F' },
+    ]
+
+    const aoa: any[][] = [
+      [
+        "N° d'ordre",
+        'Nom et Prénom',
+        'Je sais écrire les mots',
+        'Questions',
+        'Je produis un texte',
+        'Calcul mental',
+        'Calcul écrit',
+        'Problème',
+        'Science Humaine',
+        'Sciences et Technologie',
+        'Éducation Sociale',
+        'Éducation Artistique',
+        "J'apprends à Lire",
+        'Je sais dire',
+        'Anglais',
+        'Éducation Musicale',
+      ],
+      [70, 'ADOGLI Amélé Odette', 10, 10, 10, 10, 10, 10, 8, 10, 10, 8, 10, 9, 5, 9],
+      [4, 'AGBOZOME Kpatagnon D.', 3, 8, 6, 8, 8, 9, 7, 9, 8, 8, 7, 7, 5, 7],
+      [15, 'ATSOU-ABOSSE Abla V.', 5, 7, 6, 7, 7, 8, 6, 7, 8, 7, 6, 6, 5, 6],
+      [23, 'da SILVEIRA Lakoel G.', 8, 10, 8, 9, 9, 10, 9, 10, 9, 8, 9, 8, 5, 8],
+      [99, 'AMEY Solange', 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+    ]
+
+    const buf = buildXlsxArrayBuffer({ Feuill: aoa })
+    const parsed = parseExcelWorkbookGrades(buf, { className: 'CE1', classLevel: 'CE1' })
+
+    // "N° d'ordre" must NEVER appear in discipline columns
+    expect(parsed.columns).toHaveLength(14)
+    expect(parsed.columns.some(c => c.cleanName.toLowerCase().includes('ordre'))).toBe(false)
+
+    // Matching handles initials, dropped compound surname particles & slight accent typos, without confusing siblings
+    const matches = matchStudentsToClass(parsed.rows, dbStudents)
+    expect(matches.map(m => m.matchedStudentId)).toEqual(['s1', 's2', 's3', 's4', null])
+
+    // Both "Je sais écrire les mots" and "Questions" associate to the combined Scogestia CE1 subject
+    const dbSubjects: ExportSubjectItem[] = [
+      { id: 'sub_dictee', name: 'Je sais écrire les mots (dictée, questions)', cycle: 'primaire' },
+      { id: 'sub_redac', name: 'Je produis un texte (Rédaction)', cycle: 'primaire' },
+      { id: 'sub_cm', name: 'Calcul mental', cycle: 'primaire' },
+      { id: 'sub_ce', name: 'Calcul Écrit', cycle: 'primaire' },
+      { id: 'sub_pb', name: 'Problème', cycle: 'primaire' },
+      { id: 'sub_sh', name: 'Sciences Humaines (Histoire-Géographie)', cycle: 'primaire' },
+      { id: 'sub_st', name: 'Sciences et Technologie (Edusivip)', cycle: 'primaire' },
+      { id: 'sub_es', name: 'Education Sociale (ECM)', cycle: 'primaire' },
+      { id: 'sub_ea', name: 'Arts plastiques (Dessin)', cycle: 'primaire' },
+      { id: 'sub_lec', name: 'Lecture', cycle: 'primaire' },
+      { id: 'sub_lang', name: 'Je sais parler (langage)', cycle: 'primaire' },
+      { id: 'sub_ang', name: 'Anglais', cycle: 'primaire' },
+      { id: 'sub_chant', name: 'Chant', cycle: 'primaire' },
+    ]
+    const subMaps = suggestSubjectMappings(parsed.columns, dbSubjects, ce1Class, true)
+    expect(subMaps[0].matchedSubjectId).toBe('sub_dictee')
+    expect(subMaps[1].matchedSubjectId).toBe('sub_dictee')
+    expect(subMaps.every(m => m.matchedSubjectId !== null)).toBe(true)
+
+    const byRowIdx = Object.fromEntries(
+      matches.map(m => [
+        m.excelRowIndex,
+        m.matchedStudentId ? dbStudents.find(s => s.id === m.matchedStudentId) || null : null,
+      ])
+    )
+    const report = buildReportFromImportedData({
+      parsed,
+      classItem: ce1Class,
+      cycle: 'primaire',
+      scale: 20,
+      sortMode: 'alphabetical',
+      matchedStudentsByRowIndex: byRowIdx,
+    })
+
+    const adogli = report.allRows.find(r => r.lastName === 'ADOGLI')!
+    expect(adogli.totalPoints).toBe(129) // NOT 199!
+    expect(adogli.average).toBe(17.2) // 129 / 7.5 = 17.20 (NOT 23.41!)
+    expect(adogli.gender).toBe('F')
+
+    const agbozome = report.allRows.find(r => r.lastName === 'AGBOZOME')!
+    expect(agbozome.fullName).toBe('AGBOZOME Kpatagnon Dieudonné')
+    expect(agbozome.gender).toBe('M')
+
+    const daSilveira = report.allRows.find(r => r.lastName === 'DA SILVEIRA')!
+    expect(daSilveira.fullName).toBe('DA SILVEIRA Lakoélé Grace')
+    expect(daSilveira.gender).toBe('F')
+  })
 })
 

@@ -65,7 +65,7 @@ export interface StudentMatchResult {
   excelRowIndex: number
   excelFullName: string
   matchedStudentId: string | null
-  matchMethod: 'matricule' | 'exact_name' | 'reversed_name' | 'token_name' | 'unmatched'
+  matchMethod: 'matricule' | 'exact_name' | 'reversed_name' | 'token_name' | 'fuzzy_name' | 'unmatched'
 }
 
 export interface SubjectMappingItem {
@@ -173,7 +173,25 @@ function classifyHeaderColumn(rawHeader: string): ColumnRole {
   const norm = normalizeImportText(rawHeader)
   if (!norm) return 'computed'
 
-  if (norm === 'n' || norm === 'no' || norm === 'num' || norm === 'numero' || norm === 'ordre') {
+  if (
+    norm === 'n' ||
+    norm === 'no' ||
+    norm === 'num' ||
+    norm === 'numero' ||
+    norm === 'ordre' ||
+    norm === 'n d ordre' ||
+    norm === 'n ordre' ||
+    norm === 'no d ordre' ||
+    norm === 'no ordre' ||
+    norm === 'num d ordre' ||
+    norm === 'num ordre' ||
+    norm === 'numero d ordre' ||
+    norm === 'numero ordre' ||
+    norm === 'rang d ordre' ||
+    /^(n|no|num|numero)\s+(d\s+|de\s+|du\s+|des\s+|l\s+)?(ordre|eleve|eleves|inscription|table|liste)$/.test(
+      norm
+    )
+  ) {
     return 'num'
   }
   if (
@@ -931,6 +949,15 @@ export function suggestSubjectMappings(
     const n = normalizeImportText(c.cleanName)
     return n === 'questions' || n === 'question'
   })
+  const hasSeparateDicteeCol = parsedCols.some(c => {
+    const n = normalizeImportText(c.cleanName)
+    return (n.includes('ecrire les mots') || n === 'dictee') && !n.includes('question')
+  })
+  const hasDedicatedDbQuestions = candidateSubjects.some(s => {
+    const n = normalizeImportText(s.name)
+    return n === 'questions' || n === 'question'
+  })
+  let matchedCombinedDicteeSubjectId: string | null = null
 
   return parsedCols.map(col => {
     const excelNorm = normalizeImportText(col.cleanName)
@@ -967,7 +994,31 @@ export function suggestSubjectMappings(
       }
     }
 
-    // 3. Partial containment (with >= 5 chars token overlap)
+    // 2b. Si Excel sépare "Je sais écrire les mots" et "Questions", et que Scogestia utilise la matière combinée
+    //     "Je sais écrire les mots (dictée, questions)" sans matière "Questions" séparée, associer "Questions"
+    //     à la même matière combinée pour additionner les deux notes (/10 + /10 = /20) lors de l'enregistrement.
+    if (
+      !matchedSubjectId &&
+      isPrimary &&
+      (excelNorm === 'questions' || excelNorm === 'question') &&
+      hasSeparateDicteeCol &&
+      !hasDedicatedDbQuestions
+    ) {
+      const combinedDb =
+        (matchedCombinedDicteeSubjectId
+          ? candidateSubjects.find(s => s.id === matchedCombinedDicteeSubjectId)
+          : undefined) ||
+        candidateSubjects.find(s => {
+          const n = normalizeImportText(s.name)
+          return (n.includes('ecrire les mots') || n.includes('dictee')) && n.includes('question')
+        })
+      if (combinedDb) {
+        matchedSubjectId = combinedDb.id
+        confidence = 'synonym'
+      }
+    }
+
+    // 3. Partial containment (with >= 4 chars token overlap)
     if (!matchedSubjectId && excelNorm.length >= 4) {
       const partial = candidateSubjects.find(s => {
         if (usedDbIds.has(s.id)) return false
@@ -985,6 +1036,15 @@ export function suggestSubjectMappings(
 
     if (matchedSubjectId) {
       usedDbIds.add(matchedSubjectId)
+      if ((excelNorm.includes('ecrire les mots') || excelNorm === 'dictee') && !excelNorm.includes('question')) {
+        const dbObj = candidateSubjects.find(s => s.id === matchedSubjectId)
+        if (dbObj) {
+          const dbNorm = normalizeImportText(dbObj.name)
+          if (dbNorm.includes('question') || getPrimarySubjectMaxScore(dbObj.name, classItem?.name, classItem?.level || undefined) >= 20) {
+            matchedCombinedDicteeSubjectId = matchedSubjectId
+          }
+        }
+      }
     }
 
     const coef = isPrimary
@@ -1022,98 +1082,235 @@ export function suggestSubjectMappings(
   })
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0
+  if (!a.length) return b.length
+  if (!b.length) return a.length
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    let prev = i - 1
+    dp[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j]
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost)
+      prev = tmp
+    }
+  }
+  return dp[b.length]
+}
+
+function tokenMatchStrength(eTok: string, dTok: string): number {
+  if (!eTok || !dTok) return 0
+  if (eTok === dTok) return eTok.length >= 2 ? 1 : 0.85
+  if (eTok.length === 1 && dTok.startsWith(eTok)) return 0.82
+  if (dTok.length === 1 && eTok.startsWith(dTok)) return 0.82
+  const minLen = Math.min(eTok.length, dTok.length)
+  if (minLen >= 4 && (dTok.startsWith(eTok) || eTok.startsWith(dTok))) return 0.9
+  const maxLen = Math.max(eTok.length, dTok.length)
+  if (maxLen >= 4) {
+    const dist = levenshteinDistance(eTok, dTok)
+    const maxDist = maxLen >= 7 ? 2 : 1
+    if (dist <= maxDist) {
+      const sim = 1 - dist / maxLen
+      if (sim >= 0.72) return sim
+    }
+  }
+  return 0
+}
+
 /**
  * Associe chaque ligne élève du fichier Excel aux élèves inscrits dans la classe Scogestia.
+ * Utilise plusieurs passes globales (matricule, nom exact, nom inversé, jetons + initiales, puis tolérance sûre)
+ * afin qu'une correspondance approximative ne vole jamais une correspondance exacte d'une ligne ultérieure.
  */
 export function matchStudentsToClass(
   excelRows: ParsedExcelStudentRow[],
   classStudents: ExportStudentItem[]
 ): StudentMatchResult[] {
+  const results: StudentMatchResult[] = excelRows.map(row => ({
+    excelRowIndex: row.rowIndex,
+    excelFullName: row.fullName,
+    matchedStudentId: null,
+    matchMethod: 'unmatched',
+  }))
+
   const usedIds = new Set<string>()
+  const assign = (idx: number, stu: ExportStudentItem, method: StudentMatchResult['matchMethod']) => {
+    usedIds.add(stu.id)
+    results[idx].matchedStudentId = stu.id
+    results[idx].matchMethod = method
+  }
 
-  return excelRows.map(row => {
-    // 1. Par matricule
-    if (row.matricule) {
-      const matNorm = row.matricule.trim().toLowerCase()
-      const byMat = classStudents.find(
-        s => !usedIds.has(s.id) && (s.matricule || '').trim().toLowerCase() === matNorm
-      )
-      if (byMat) {
-        usedIds.add(byMat.id)
-        return {
-          excelRowIndex: row.rowIndex,
-          excelFullName: row.fullName,
-          matchedStudentId: byMat.id,
-          matchMethod: 'matricule',
-        }
-      }
-    }
+  // Passe 1 : par matricule
+  excelRows.forEach((row, idx) => {
+    if (!row.matricule) return
+    const matNorm = row.matricule.trim().toLowerCase()
+    const byMat = classStudents.find(
+      s => !usedIds.has(s.id) && (s.matricule || '').trim().toLowerCase() === matNorm
+    )
+    if (byMat) assign(idx, byMat, 'matricule')
+  })
 
+  // Passe 2 : nom exact (LAST FIRST) et nom inversé (FIRST LAST), y compris espaces/particules collés
+  excelRows.forEach((row, idx) => {
+    if (results[idx].matchedStudentId) return
     const excelFullNorm = normalizeImportText(row.fullName)
+    if (!excelFullNorm) return
+    const excelCollapsed = excelFullNorm.replace(/\s+/g, '')
 
-    // 2. Nom complet exact (`LAST FIRST`)
     const byExact = classStudents.find(s => {
       if (usedIds.has(s.id)) return false
       const lf = normalizeImportText(`${s.last_name} ${s.first_name}`)
-      return lf === excelFullNorm
+      return lf === excelFullNorm || (excelCollapsed.length >= 6 && lf.replace(/\s+/g, '') === excelCollapsed)
     })
     if (byExact) {
-      usedIds.add(byExact.id)
-      return {
-        excelRowIndex: row.rowIndex,
-        excelFullName: row.fullName,
-        matchedStudentId: byExact.id,
-        matchMethod: 'exact_name',
-      }
+      assign(idx, byExact, 'exact_name')
+      return
     }
 
-    // 3. Nom inversé (`FIRST LAST`)
     const byReversed = classStudents.find(s => {
       if (usedIds.has(s.id)) return false
       const fl = normalizeImportText(`${s.first_name} ${s.last_name}`)
-      return fl === excelFullNorm
+      return fl === excelFullNorm || (excelCollapsed.length >= 6 && fl.replace(/\s+/g, '') === excelCollapsed)
     })
-    if (byReversed) {
-      usedIds.add(byReversed.id)
-      return {
-        excelRowIndex: row.rowIndex,
-        excelFullName: row.fullName,
-        matchedStudentId: byReversed.id,
-        matchMethod: 'reversed_name',
+    if (byReversed) assign(idx, byReversed, 'reversed_name')
+  })
+
+  // Passe 3 : correspondance par jetons (gère initiales comme "D.", prénoms intermédiaires et préfixes)
+  excelRows.forEach((row, idx) => {
+    if (results[idx].matchedStudentId) return
+    const excelFullNorm = normalizeImportText(row.fullName)
+    const excelAllTokens = excelFullNorm.split(' ').filter(Boolean)
+    const excelLongTokens = excelAllTokens.filter(t => t.length >= 2)
+    if (excelLongTokens.length < 2) return
+
+    let bestCandidate: ExportStudentItem | null = null
+    let bestScore = -1
+    let secondBestScore = -1
+
+    for (const s of classStudents) {
+      if (usedIds.has(s.id)) continue
+      const dbAllTokens = normalizeImportText(`${s.last_name} ${s.first_name}`).split(' ').filter(Boolean)
+      const dbLongTokens = dbAllTokens.filter(t => t.length >= 2)
+      if (dbLongTokens.length < 2) continue
+
+      const allExcelInDb = excelAllTokens.every(et =>
+        dbAllTokens.some(dt =>
+          et.length === 1
+            ? dt.startsWith(et)
+            : et === dt || (et.length >= 4 && dt.startsWith(et)) || (dt.length >= 4 && et.startsWith(dt))
+        )
+      )
+      const allDbInExcel = dbAllTokens.every(dt =>
+        excelAllTokens.some(et =>
+          dt.length === 1
+            ? et.startsWith(dt)
+            : et === dt || (et.length >= 4 && dt.startsWith(et)) || (dt.length >= 4 && et.startsWith(dt))
+        )
+      )
+
+      if (!allExcelInDb && !allDbInExcel) continue
+
+      const exactMatches = excelAllTokens.filter(et =>
+        et.length >= 2 && dbAllTokens.includes(et)
+      ).length
+      const initialMatches = excelAllTokens.filter(
+        et => et.length === 1 && dbAllTokens.some(dt => dt.startsWith(et))
+      ).length
+      const score = exactMatches * 2 + initialMatches - Math.abs(excelAllTokens.length - dbAllTokens.length) * 0.1
+
+      if (score > bestScore) {
+        secondBestScore = bestScore
+        bestScore = score
+        bestCandidate = s
+      } else if (score > secondBestScore) {
+        secondBestScore = score
       }
     }
 
-    // 4. Ensemble de mots identiques ou sous-ensemble complet
-    const excelTokens = excelFullNorm.split(' ').filter(t => t.length >= 2)
-    if (excelTokens.length >= 2) {
-      const byTokens = classStudents.find(s => {
-        if (usedIds.has(s.id)) return false
-        const dbTokens = normalizeImportText(`${s.last_name} ${s.first_name}`)
-          .split(' ')
-          .filter(t => t.length >= 2)
-        if (dbTokens.length < 2) return false
-        const allExcelInDb = excelTokens.every(t => dbTokens.includes(t))
-        const allDbInExcel = dbTokens.every(t => excelTokens.includes(t))
-        return allExcelInDb || allDbInExcel
+    if (bestCandidate && bestScore > secondBestScore) {
+      assign(idx, bestCandidate, 'token_name')
+    }
+  })
+
+  // Passe 4 : correspondance tolérante sûre (nom de famille ancré + >= 2 jetons concordants, ex: noms composés ou fautes mineures)
+  excelRows.forEach((row, idx) => {
+    if (results[idx].matchedStudentId) return
+    const excelTokens = normalizeImportText(row.fullName).split(' ').filter(Boolean)
+    const excelLongTokens = excelTokens.filter(t => t.length >= 2)
+    if (excelLongTokens.length < 2) return
+
+    let bestCandidate: ExportStudentItem | null = null
+    let bestScore = 0
+    let secondBestScore = 0
+
+    for (const s of classStudents) {
+      if (usedIds.has(s.id)) continue
+      const dbLastTokens = normalizeImportText(s.last_name).split(' ').filter(t => t.length >= 2)
+      const dbFirstTokens = normalizeImportText(s.first_name).split(' ').filter(Boolean)
+      const dbTokens = [...dbLastTokens, ...dbFirstTokens]
+      if (dbTokens.length < 2) continue
+
+      // Exiger que le nom de famille (ou au moins un jeton >= 3 du nom) corresponde fortement
+      const lastAnchored = dbLastTokens.some(dLast =>
+        excelLongTokens.some(eTok => tokenMatchStrength(eTok, dLast) >= 0.78)
+      )
+      if (!lastAnchored) continue
+
+      // Appariement optimal 1-pour-1 glouton sur les jetons
+      const pairs: Array<{ ei: number; di: number; w: number }> = []
+      excelTokens.forEach((eTok, ei) => {
+        dbTokens.forEach((dTok, di) => {
+          const w = tokenMatchStrength(eTok, dTok)
+          if (w > 0) pairs.push({ ei, di, w })
+        })
       })
-      if (byTokens) {
-        usedIds.add(byTokens.id)
-        return {
-          excelRowIndex: row.rowIndex,
-          excelFullName: row.fullName,
-          matchedStudentId: byTokens.id,
-          matchMethod: 'token_name',
+      pairs.sort((a, b) => b.w - a.w)
+
+      const usedE = new Set<number>()
+      const usedD = new Set<number>()
+      let matchedWeight = 0
+      let matchedCount = 0
+      let longExactOrCloseCount = 0
+
+      for (const p of pairs) {
+        if (usedE.has(p.ei) || usedD.has(p.di)) continue
+        usedE.add(p.ei)
+        usedD.add(p.di)
+        matchedWeight += p.w
+        matchedCount++
+        if (excelTokens[p.ei].length >= 2 && dbTokens[p.di].length >= 2) {
+          longExactOrCloseCount++
+        }
+      }
+
+      // Ne jamais matcher sur le seul nom de famille (évite les confusions entre frères/sœurs)
+      if (matchedCount < 2 || longExactOrCloseCount < 2 && matchedWeight < 2.4) continue
+
+      const excelWeightTotal = excelTokens.reduce((acc, t) => acc + (t.length === 1 ? 0.82 : 1), 0)
+      const dbWeightTotal = dbTokens.reduce((acc, t) => acc + (t.length === 1 ? 0.82 : 1), 0)
+      const coverageExcel = matchedWeight / Math.max(1, excelWeightTotal)
+      const coverageDb = matchedWeight / Math.max(1, dbWeightTotal)
+      const combinedScore = Math.max(coverageExcel, (coverageExcel + coverageDb) / 2)
+
+      if (combinedScore >= 0.72 && (coverageExcel >= 0.68 || coverageDb >= 0.68)) {
+        if (combinedScore > bestScore) {
+          secondBestScore = bestScore
+          bestScore = combinedScore
+          bestCandidate = s
+        } else if (combinedScore > secondBestScore) {
+          secondBestScore = combinedScore
         }
       }
     }
 
-    return {
-      excelRowIndex: row.rowIndex,
-      excelFullName: row.fullName,
-      matchedStudentId: null,
-      matchMethod: 'unmatched',
+    if (bestCandidate && bestScore - secondBestScore >= 0.08) {
+      assign(idx, bestCandidate, 'fuzzy_name')
     }
   })
+
+  return results
 }
 
 function formatDivisorNumber(val: number): string {
@@ -1140,6 +1337,7 @@ export function buildReportFromImportedData(params: {
   schoolName?: string
   academicYear?: string
   columnConfigOverrides?: Record<number, { maxScore?: number; coefficient?: number }>
+  matchedStudentsByRowIndex?: Record<number, ExportStudentItem | null | undefined>
 }): ClassResultsReport {
   const {
     parsed,
@@ -1152,6 +1350,7 @@ export function buildReportFromImportedData(params: {
     schoolName = 'Établissement Scolaire',
     academicYear = '2026-2027',
     columnConfigOverrides,
+    matchedStudentsByRowIndex,
   } = params
 
   const isPrimary = cycle === 'primaire' || cycle === 'maternelle'
@@ -1247,14 +1446,29 @@ export function buildReportFromImportedData(params: {
       }
     }
 
+    const dbStu = matchedStudentsByRowIndex?.[stu.rowIndex] || null
+    const resolvedLastName = (dbStu?.last_name || stu.lastName).trim()
+    const resolvedFirstName = (dbStu?.first_name || stu.firstName).trim()
+    const resolvedFullName = dbStu
+      ? `${resolvedLastName} ${resolvedFirstName}`.replace(/\s+/g, ' ').trim() || stu.fullName
+      : stu.fullName
+    const rawGender = ((dbStu?.gender || stu.gender || '') as string).toUpperCase().trim()
+    const resolvedGender: 'M' | 'F' | '' =
+      rawGender === 'M' || rawGender === 'G' || rawGender.startsWith('GAR') || rawGender.startsWith('MASC')
+        ? 'M'
+        : rawGender === 'F' || rawGender.startsWith('FIL') || rawGender.startsWith('FEM')
+          ? 'F'
+          : ''
+    const resolvedMatricule = (dbStu?.matricule || stu.matricule || '').trim()
+
     const appr = getAppreciation(average, scale)
     return {
-      studentId: `excel_row_${idx}_${stu.rowIndex}`,
-      lastName: stu.lastName,
-      firstName: stu.firstName,
-      fullName: stu.fullName,
-      matricule: stu.matricule,
-      gender: stu.gender,
+      studentId: dbStu?.id || `excel_row_${idx}_${stu.rowIndex}`,
+      lastName: resolvedLastName,
+      firstName: resolvedFirstName,
+      fullName: resolvedFullName,
+      matricule: resolvedMatricule,
+      gender: resolvedGender,
       scores,
       gradedCount,
       totalPoints: finalTotal,

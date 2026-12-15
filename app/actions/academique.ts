@@ -930,7 +930,7 @@ export async function publishBulletinPDF(studentId: string, termOrMonth: string,
     const supabase = await createClient()
     const schoolId = await getActiveSchoolId()
     if (!schoolId) return { success: false, error: 'École non trouvée' }
-    
+
     // 1. Check if user belongs to bulletin generation roles
     const { data: userData, error: userError } = await supabase.auth.getUser()
     if (userError || !userData.user) return { success: false, error: 'Non authentifié' }
@@ -959,7 +959,7 @@ export async function publishBulletinPDF(studentId: string, termOrMonth: string,
     if (!studentCheck) {
       return { success: false, error: "Élève introuvable dans votre établissement." }
     }
-    
+
     // 2. Save to published_bulletins table
     const { error: dbError } = await supabase
       .from('published_bulletins')
@@ -970,12 +970,12 @@ export async function publishBulletinPDF(studentId: string, termOrMonth: string,
         academic_year: academicYear,
         file_url: fileUrl
       }, { onConflict: 'student_id, term_or_month, academic_year' })
-      
+
     if (dbError) {
       console.error('DB Error:', dbError)
       return { success: false, error: "Erreur lors de l'enregistrement en base: " + dbError.message }
     }
-    
+
     return { success: true }
   } catch (error) {
     console.error('Publish error:', error)
@@ -1060,7 +1060,7 @@ export async function saveMonthlyAttendanceGrid(
     // On revalide les deux routes possibles
     revalidatePath("/admin/academique/presences");
     revalidatePath("/enseignant/presences");
-    
+
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -1087,7 +1087,7 @@ export async function clearStudentGrades(studentId: string): Promise<ActionState
     revalidatePath("/admin/academique/bulletins");
     revalidatePath("/parent/notes");
     revalidatePath("/parent/bulletins");
-    
+
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -1369,16 +1369,30 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
           );
 
           const dedupKey = `${stuId}_${mapping.subjectId}`;
-          upsertsMap.set(dedupKey, {
-            school_id,
-            student_id: stuId,
-            subject_id: mapping.subjectId,
-            month_number: monthNumber,
-            score: safeVal,
-            max_score: officialMax,
-            academic_year: academicYear,
-            entered_by: user.id,
-          });
+          const existing = upsertsMap.get(dedupKey);
+          if (existing) {
+            const combinedMax = Math.max(existing.max_score || 10, officialMax, 20);
+            const combinedScore = Math.min(
+              combinedMax,
+              Math.round((Number(existing.score) + safeVal) * 100) / 100
+            );
+            upsertsMap.set(dedupKey, {
+              ...existing,
+              score: combinedScore,
+              max_score: combinedMax,
+            });
+          } else {
+            upsertsMap.set(dedupKey, {
+              school_id,
+              student_id: stuId,
+              subject_id: mapping.subjectId,
+              month_number: monthNumber,
+              score: safeVal,
+              max_score: officialMax,
+              academic_year: academicYear,
+              entered_by: user.id,
+            });
+          }
         }
       });
 
