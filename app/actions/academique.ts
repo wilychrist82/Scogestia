@@ -7,7 +7,7 @@ import { ActionState } from "./finance";
 import { getPrimarySubjectMaxScore } from "@/lib/academic-curriculum";
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
 import { assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
-import { ACADEMIC_MANAGEMENT_ROLES, BULLETIN_GENERATION_ROLES } from "@/lib/roles";
+import { ACADEMIC_MANAGEMENT_ROLES } from "@/lib/roles";
 
 async function getActiveSchoolId(options: { writable?: boolean } = { writable: true }) {
   const supabase = await createClient();
@@ -922,64 +922,6 @@ export async function deleteHomework(homeworkId: string): Promise<ActionState> {
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
-  }
-}
-
-export async function publishBulletinPDF(studentId: string, termOrMonth: string, academicYear: string, fileUrl: string) {
-  try {
-    const supabase = await createClient()
-    const schoolId = await getActiveSchoolId()
-    if (!schoolId) return { success: false, error: 'École non trouvée' }
-
-    // 1. Check if user belongs to bulletin generation roles
-    const { data: userData, error: userError } = await supabase.auth.getUser()
-    if (userError || !userData.user) return { success: false, error: 'Non authentifié' }
-
-    const { data: roleData } = await supabase
-      .from('user_school_roles')
-      .select('role')
-      .eq('user_id', userData.user.id)
-      .eq('school_id', schoolId)
-      .in('role', [...BULLETIN_GENERATION_ROLES])
-      .limit(1)
-      .maybeSingle()
-
-    if (!roleData) {
-      return { success: false, error: 'Seule la direction ou les administrateurs peuvent publier les bulletins officiels.' }
-    }
-
-    // 1b. Vérifier que l'élève appartient bien à cet établissement
-    const { data: studentCheck } = await supabase
-      .from('students')
-      .select('id')
-      .eq('id', studentId)
-      .eq('school_id', schoolId)
-      .maybeSingle()
-
-    if (!studentCheck) {
-      return { success: false, error: "Élève introuvable dans votre établissement." }
-    }
-
-    // 2. Save to published_bulletins table
-    const { error: dbError } = await supabase
-      .from('published_bulletins')
-      .upsert({
-        student_id: studentId,
-        school_id: schoolId,
-        term_or_month: termOrMonth,
-        academic_year: academicYear,
-        file_url: fileUrl
-      }, { onConflict: 'student_id, term_or_month, academic_year' })
-
-    if (dbError) {
-      console.error('DB Error:', dbError)
-      return { success: false, error: "Erreur lors de l'enregistrement en base: " + dbError.message }
-    }
-
-    return { success: true }
-  } catch (error) {
-    console.error('Publish error:', error)
-    return { success: false, error: "Erreur inattendue" }
   }
 }
 

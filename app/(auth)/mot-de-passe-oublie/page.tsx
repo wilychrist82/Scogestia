@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
               Saisissez votre adresse email d'administrateur. Nous vous enverrons un lien pour réinitialiser votre mot de passe. 
               <br /><br />
               <span className="text-sm">
-                <strong>Note :</strong> Si vous êtes enseignant ou parent, veuillez contacter directement l'administration de votre école.
+                <strong>Note :</strong> Les parents peuvent demander à l&apos;administration de leur école d&apos;envoyer un lien de récupération à leur adresse email vérifiée. L&apos;école ne peut ni voir ni choisir leur nouveau mot de passe.
               </span>
             </p>
           </div>

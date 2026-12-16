@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useRef, useEffect, useTransition, useMemo } from 'react'
-import { saveBulletinPrimaryGrades, saveBulletinSecondaryGrades, publishBulletinPDF } from '@/app/actions/academique'
+import { saveBulletinPrimaryGrades, saveBulletinSecondaryGrades } from '@/app/actions/academique'
 import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import { createClient } from '@/lib/supabase/client'

@@ -1,11 +1,24 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { initializeApp, cert, getApps } from 'npm:firebase-admin@12.7.0/app'
 import { getMessaging } from 'npm:firebase-admin@12.7.0/messaging'
-import serviceAccount from './service-account.json' with { type: 'json' }
 
 // Initialiser l'application Firebase (si elle n'est pas déjà initialisée)
+const projectId = Deno.env.get('FIREBASE_PROJECT_ID')
+const clientEmail = Deno.env.get('FIREBASE_CLIENT_EMAIL')
+const privateKey = Deno.env.get('FIREBASE_PRIVATE_KEY')?.replace(/\\n/g, '\n')
+
+if (!projectId || !clientEmail || !privateKey) {
+  throw new Error('Secrets Firebase manquants pour send-push-notification.')
+}
+
 const app = getApps().length === 0
-  ? initializeApp({ credential: cert(serviceAccount) })
+  ? initializeApp({
+      credential: cert({
+        projectId,
+        clientEmail,
+        privateKey,
+      }),
+    })
   : getApps()[0]
 const messaging = getMessaging(app)
 

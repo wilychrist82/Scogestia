@@ -361,26 +361,32 @@ export async function inviteStaff(prevState: any, formData: FormData): Promise<{
 }
 
 /**
- * Réinitialise directement le mot de passe d'un parent depuis la fiche élève (Admin).
+ * Envoie un lien de récupération à l'adresse email vérifiée du parent.
  */
-export async function resetParentPassword(parentUserId: string, newPassword: string, studentId: string): Promise<{ error?: string, success?: boolean }> {
-  if (!parentUserId || !newPassword) {
-    return { error: 'Identifiant parent et nouveau mot de passe requis.' }
-  }
-
-  if (newPassword.length < 6) {
-    return { error: 'Le mot de passe doit contenir au moins 6 caractères.' }
+export async function sendParentPasswordReset(parentUserId: string, studentId: string): Promise<{ error?: string, success?: boolean, email?: string }> {
+  if (!parentUserId || !studentId) {
+    return { error: 'Compte parent ou élève manquant.' }
   }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Non authentifié' }
 
-  // Vérifier rôle staff/admin et école
+  const { data: student } = await supabase
+    .from('students')
+    .select('school_id')
+    .eq('id', studentId)
+    .maybeSingle()
+
+  if (!student?.school_id) {
+    return { error: 'Élève introuvable ou accès non autorisé.' }
+  }
+
   const { data: role } = await supabase
     .from('user_school_roles')
-    .select('role, school_id')
+    .select('role')
     .eq('user_id', user.id)
+    .eq('school_id', student.school_id)
     .in('role', ['admin', 'super_admin'])
     .limit(1)
     .maybeSingle()
@@ -389,37 +395,45 @@ export async function resetParentPassword(parentUserId: string, newPassword: str
     return { error: 'Action réservée aux administrateurs de l\'établissement.' }
   }
 
-  const adminClient = createAdminClient()
-
-  // Vérifier que le parent appartient bien au même établissement
-  if (role.role !== 'super_admin') {
-    const { data: parentLink } = await adminClient
-      .from('parent_student_links')
-      .select('id')
-      .eq('parent_user_id', parentUserId)
-      .eq('school_id', role.school_id)
-      .limit(1)
-      .maybeSingle()
-
-    if (!parentLink) {
-      return { error: 'Ce compte parent n\'est pas rattaché à votre établissement.' }
-    }
+  const rateLimit = await checkRateLimit(authRateLimit, `parent_reset_${user.id}_${parentUserId}`)
+  if (!rateLimit.success) {
+    return { error: 'Trop de demandes. Veuillez réessayer plus tard.' }
   }
-  const { error: updateError } = await adminClient.auth.admin.updateUserById(parentUserId, {
-    password: newPassword
+
+  const adminClient = createAdminClient()
+  const { data: parentLink } = await adminClient
+    .from('parent_student_links')
+    .select('id')
+    .eq('parent_user_id', parentUserId)
+    .eq('student_id', studentId)
+    .eq('school_id', student.school_id)
+    .maybeSingle()
+
+  if (!parentLink) {
+    return { error: 'Ce compte parent n\'est pas rattaché à cet élève.' }
+  }
+
+  const { data: parentData, error: parentError } = await adminClient.auth.admin.getUserById(parentUserId)
+  const parentEmail = parentData.user?.email
+  if (parentError || !parentEmail || !parentData.user?.email_confirmed_at) {
+    return { error: 'Aucune adresse email vérifiée pour ce compte. Demandez au parent de contacter son établissement pour vérifier son identité.' }
+  }
+
+  const headerList = await headers()
+  const origin = headerList.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+  const { error: resetError } = await supabase.auth.resetPasswordForEmail(parentEmail, {
+    redirectTo: `${origin}/api/auth/callback?next=/nouveau-mot-de-passe`,
   })
 
-  if (updateError) {
-    console.error('Erreur updateUserById:', updateError)
-    return { error: 'Erreur lors de la mise à jour du mot de passe.' }
+  if (resetError) {
+    console.error('Erreur envoi lien de récupération parent:', resetError)
+    return { error: 'Impossible d’envoyer le lien de récupération. Réessayez plus tard.' }
   }
 
-  if (studentId) {
-    revalidatePath(`/admin/eleves/${studentId}`)
-  }
-  revalidatePath('/admin/eleves')
-
-  return { success: true }
+  const [localPart, domain] = parentEmail.split('@')
+  const maskedEmail = `${localPart.slice(0, 1)}***@${domain}`
+  revalidatePath(`/admin/eleves/${studentId}`)
+  return { success: true, email: maskedEmail }
 }
 
 /**
@@ -495,12 +509,10 @@ export async function createDirectParentAccess(studentId: string, identifier: st
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Non authentifié' }
 
-  const adminClient = createAdminClient()
-
   // Obtenir l'école de l'élève
-  const { data: student, error: stdError } = await adminClient
+  const { data: student, error: stdError } = await supabase
     .from('students')
-    .select('id, school_id, first_name, last_name')
+    .select('id, school_id')
     .eq('id', studentId)
     .single()
 
@@ -528,73 +540,33 @@ export async function createDirectParentAccess(studentId: string, identifier: st
     ? { email: cleanId, password, email_confirm: true, user_metadata: { full_name: fullName || 'Parent' } }
     : { phone: cleanId.startsWith('+') ? cleanId : cleanId, password, phone_confirm: true, user_metadata: { full_name: fullName || 'Parent' } }
 
-  let parentUserId: string | null = null
-
-  // 1. Tenter la création de l'utilisateur
+  const adminClient = createAdminClient()
   const { data: newUserData, error: createError } = await adminClient.auth.admin.createUser(userCredentials)
-
   if (createError) {
     if (createError.message.includes('already registered')) {
-      // Le compte existe déjà dans auth.users : cherchons-le
-      // Listons ou cherchons l'utilisateur
-      const { data: listData } = await adminClient.auth.admin.listUsers()
-      const foundUser = listData.users.find(u => 
-        (isEmail && u.email?.toLowerCase() === cleanId.toLowerCase()) ||
-        (!isEmail && (u.phone === cleanId || u.phone === `+${cleanId}` || (cleanId.startsWith('+') && u.phone === cleanId.slice(1))))
-      )
-
-      if (foundUser) {
-        parentUserId = foundUser.id
-        // Sécurité : vérifier que ce compte existant ne détient pas un rôle personnel/admin
-        // avant d'écraser son mot de passe
-        const { data: existingStaffRoles } = await adminClient
-          .from('user_school_roles')
-          .select('role')
-          .eq('user_id', parentUserId)
-          .neq('role', 'parent')
-          .limit(1)
-
-        if (!existingStaffRoles || existingStaffRoles.length === 0) {
-          await adminClient.auth.admin.updateUserById(parentUserId, { password })
-        }
-      } else {
-        console.error('Erreur compte existant non trouvé:', createError)
-        return { error: 'Un compte existe déjà avec ce contact mais n\'a pas pu être associé.' }
-      }
-    } else {
-      console.error('Erreur création compte parent:', createError)
-      return { error: 'Erreur lors de la création du compte parent.' }
+      return { error: 'Un compte existe déjà avec ce contact. Générez un code d’invitation : le parent devra se connecter lui-même pour rattacher cet élève.' }
     }
-  } else {
-    parentUserId = newUserData.user?.id || null
+    console.error('Erreur création compte parent:', createError)
+    return { error: 'Erreur lors de la création du compte parent.' }
   }
+  const parentUserId = newUserData.user?.id
 
   if (!parentUserId) {
     return { error: 'Impossible de finaliser la création du compte.' }
   }
 
-  // 2. Vérifier si l'élève est déjà lié à ce parent
-  const { data: existingLink } = await adminClient
+  const { error: linkErr } = await adminClient
     .from('parent_student_links')
-    .select('id')
-    .eq('parent_user_id', parentUserId)
-    .eq('student_id', studentId)
-    .maybeSingle()
+    .insert({
+      parent_user_id: parentUserId,
+      student_id: studentId,
+      school_id: student.school_id,
+      relationship: 'parent'
+    })
 
-  if (!existingLink) {
-    const { error: linkErr } = await adminClient
-      .from('parent_student_links')
-      .insert({
-        parent_user_id: parentUserId,
-        student_id: studentId,
-        school_id: student.school_id,
-        relationship: 'parent'
-      })
-
-    if (linkErr) {
-      console.error('Erreur création lien parent-élève:', linkErr)
-      return { error: 'Erreur lors de la liaison de l\'élève.' }
-    }
+  if (linkErr) {
+    console.error('Erreur création lien parent-élève:', linkErr)
+    return { error: 'Le compte a été créé, mais la liaison a échoué. Utilisez le code d’invitation pour terminer l’association.' }
   }
 
   // 3. S'assurer du rôle parent

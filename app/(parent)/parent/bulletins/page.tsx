@@ -7,6 +7,8 @@ import { UserX, ArrowLeft, FileText, Download, Award } from 'lucide-react'
 import { resolveStudentId } from '@/lib/parent-utils'
 import { ChildSwitchBar } from '@/components/parent/ChildSwitchBar'
 import { getCoefficientForSubject, getPrimarySubjectMaxScore } from '@/lib/academic-curriculum'
+import { createServiceRoleClient } from '@/lib/supabase/service'
+import { getBulletinStoragePath } from '@/lib/bulletins'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,6 +84,30 @@ export default async function ParentBulletinsPage({
       .eq('student_id', childId)
       .order('created_at', { ascending: false })
   ]);
+
+  const bulletinsWithSignedUrls = publishedBulletins?.length
+    ? await (async () => {
+        const serviceClient = createServiceRoleClient()
+        return Promise.all(publishedBulletins.map(async (bulletin) => {
+          const storagePath = getBulletinStoragePath(bulletin.file_url)
+          if (!storagePath) {
+            return { ...bulletin, signedUrl: null }
+          }
+
+          const { data, error } = await serviceClient
+            .storage
+            .from('bulletins')
+            .createSignedUrl(storagePath, 60 * 60)
+
+          if (error) {
+            console.error('Erreur de création du lien sécurisé du bulletin:', error)
+            throw new Error('Impossible de préparer le téléchargement sécurisé du bulletin.')
+          }
+
+          return { ...bulletin, signedUrl: data.signedUrl }
+        }))
+      })()
+    : []
 
   const formatTerm = (t: string) => {
     if (t === '1er_trimestre') return '1er Trimestre';
@@ -185,20 +211,21 @@ export default async function ParentBulletinsPage({
 
       <ResultatsTabs />
 
-      {publishedBulletins && publishedBulletins.length > 0 && (
+      {bulletinsWithSignedUrls.length > 0 && (
         <div className="bg-white p-5 rounded-xl shadow-sm border border-[var(--color-outline-variant)]">
           <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2 mb-4">
             <FileText className="w-5 h-5 text-red-500" />
             Bulletins Officiels
           </h2>
           <div className="grid gap-3">
-            {publishedBulletins.map(pb => (
+            {bulletinsWithSignedUrls.map(pb => (
               <a 
                 key={pb.id}
-                href={pb.file_url} 
+                href={pb.signedUrl || undefined}
                 target="_blank" 
                 rel="noreferrer"
-                className="flex items-center justify-between p-3 border border-gray-100 bg-gray-50 rounded-lg hover:border-[var(--color-primary)] transition-colors group"
+                aria-disabled={!pb.signedUrl}
+                className={`flex items-center justify-between p-3 border border-gray-100 bg-gray-50 rounded-lg transition-colors group ${pb.signedUrl ? 'hover:border-[var(--color-primary)]' : 'opacity-60 cursor-not-allowed'}`}
               >
                 <div className="flex flex-col">
                   <span className="font-bold text-gray-700 group-hover:text-[var(--color-primary)] transition-colors capitalize">
@@ -208,7 +235,7 @@ export default async function ParentBulletinsPage({
                 </div>
                 <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-gray-200 shadow-sm text-sm font-semibold text-gray-600 group-hover:text-[var(--color-primary)] transition-colors">
                   <Download className="w-4 h-4" />
-                  Ouvrir / Télécharger
+                  {pb.signedUrl ? 'Ouvrir / Télécharger' : 'Indisponible'}
                 </div>
               </a>
             ))}

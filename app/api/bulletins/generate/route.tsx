@@ -138,9 +138,8 @@ async function renderAndUploadStudentBulletin(
   }
 
   const pdfBuffer = preRenderedBuffer ?? (await renderPdfToBuffer(<BulletinDocument data={data} />))
-  const safeSchoolFolder = (data.schoolName || 'ecole').replace(/[^a-zA-Z0-9_-]/g, '_')
   const safeTerm = (data.termOrMonth || 'periode').replace(/[^a-zA-Z0-9_-]/g, '_')
-  const filePath = `${safeSchoolFolder}/${studentId}_${safeTerm}.pdf`
+  const filePath = `${schoolId}/${studentId}/${safeTerm}.pdf`
 
   const { error: uploadError } = await supabaseAdmin.storage
     .from('bulletins')
@@ -153,14 +152,12 @@ async function renderAndUploadStudentBulletin(
     throw new Error('Erreur de téléversement du PDF: ' + uploadError.message)
   }
 
-  const { data: urlData } = supabaseAdmin.storage.from('bulletins').getPublicUrl(filePath)
-
   return {
     student_id: studentId,
     school_id: schoolId,
     term_or_month: data.termOrMonth,
     academic_year: data.academicYear,
-    file_url: urlData.publicUrl,
+    file_url: filePath,
   }
 }
 

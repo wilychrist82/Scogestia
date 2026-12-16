@@ -2,14 +2,14 @@
 
 import { useState, useTransition, useRef } from 'react'
 import Link from 'next/link'
-import { generateParentCode, resetParentPassword, unlinkParentFromStudent, createDirectParentAccess } from '@/app/actions/invitations'
+import { generateParentCode, sendParentPasswordReset, unlinkParentFromStudent, createDirectParentAccess } from '@/app/actions/invitations'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
   FileEdit, CalendarDays, Banknote, Camera, User, GraduationCap,
   CalendarCheck, CreditCard, CheckCircle2, Clock, CalendarOff, Receipt, Plus,
   Loader2, Edit3, Mail, Trash2, Users, Copy, Key, HeartPulse, X, Mic,
   ChevronRight, MessageSquare, Info, ArrowLeft, Send, AlertTriangle, ShieldCheck,
-  Lock, Eye, EyeOff, Sparkles, Phone, ExternalLink, FileText, IdCard, Download, Award
+  Lock, Sparkles, Phone, ExternalLink, FileText, IdCard, Download, Award
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
@@ -111,9 +111,7 @@ export function StudentDetailTabs({
 
   // Modale Réinitialisation Mot de passe Parent
   const [parentToReset, setParentToReset] = useState<LinkedParent | null>(null)
-  const [newParentPassword, setNewParentPassword] = useState('')
-  const [showNewPassword, setShowNewPassword] = useState(false)
-  const [resetSuccessData, setResetSuccessData] = useState<{ phone: string, password: string } | null>(null)
+  const [resetSentEmail, setResetSentEmail] = useState<string | null>(null)
 
   // Modale Création directe accès parent
   const [isDirectAccessModalOpen, setIsDirectAccessModalOpen] = useState(false)
@@ -312,24 +310,15 @@ export function StudentDetailTabs({
     return res
   }
 
-  const handleResetParentPassword = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!parentToReset || !newParentPassword) return
-    if (newParentPassword.length < 6) {
-      toast.error('Le mot de passe doit comporter au moins 6 caractères.')
-      return
-    }
-
+  const handleResetParentPassword = () => {
+    if (!parentToReset) return
     startTransition(async () => {
-      const res = await resetParentPassword(parentToReset.userId, newParentPassword, student.id)
+      const res = await sendParentPasswordReset(parentToReset.userId, student.id)
       if (res?.error) {
         toast.error(res.error)
       } else {
-        toast.success(`Mot de passe mis à jour avec succès pour ${parentToReset.fullName} !`)
-        setResetSuccessData({
-          phone: parentToReset.phone || parentToReset.email || '',
-          password: newParentPassword
-        })
+        setResetSentEmail(res.email || null)
+        toast.success('Lien de récupération envoyé.')
         router.refresh()
       }
     })
@@ -639,8 +628,7 @@ export function StudentDetailTabs({
                             type="button"
                             onClick={() => {
                               setParentToReset(parent);
-                              setNewParentPassword('');
-                              setResetSuccessData(null);
+                              setResetSentEmail(null);
                             }}
                             className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 transition-colors shadow-2xs"
                           >
@@ -1436,46 +1424,27 @@ export function StudentDetailTabs({
                 </div>
               </div>
               <button
-                onClick={() => { setParentToReset(null); setResetSuccessData(null); }}
+                onClick={() => { setParentToReset(null); setResetSentEmail(null); }}
                 className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {resetSuccessData ? (
+            {resetSentEmail ? (
               <div className="p-6 space-y-4">
                 <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 p-3.5 rounded-xl border border-emerald-200">
                   <CheckCircle2 className="w-5 h-5 shrink-0" />
-                  <p className="text-sm font-semibold">Mot de passe réinitialisé avec succès !</p>
+                  <p className="text-sm font-semibold">Lien de récupération envoyé.</p>
                 </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Identifiants mis à jour :</span>
-                  <div className="font-mono text-sm space-y-1">
-                    <p><strong className="text-slate-700">Identifiant :</strong> <span className="font-bold text-slate-900">{resetSuccessData.phone}</span></p>
-                    <p><strong className="text-slate-700">Nouveau mot de passe :</strong> <span className="font-bold text-emerald-700">{resetSuccessData.password}</span></p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const siteUrl = window.location.origin;
-                    const msg = `Bonjour ${parentToReset.fullName}, voici vos nouveaux accès Scogestia pour suivre la scolarité de ${student.first_name} ${student.last_name} :\n\n• Identifiant : ${resetSuccessData.phone}\n• Mot de passe : ${resetSuccessData.password}\n• Connexion : ${siteUrl}/connexion\n\nGardez ces informations en sécurité.`;
-                    navigator.clipboard.writeText(msg);
-                    toast.success('Message copié ! Vous pouvez le coller sur WhatsApp.');
-                  }}
-                  className="w-full py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all"
-                >
-                  <Copy className="w-4 h-4" />
-                  Copier le message pour WhatsApp
-                </button>
+                <p className="text-sm text-slate-600">
+                  Un lien sécurisé a été envoyé à <strong>{resetSentEmail}</strong>. Le parent choisira lui-même son nouveau mot de passe.
+                </p>
 
                 <div className="pt-2 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => { setParentToReset(null); setResetSuccessData(null); }}
+                    onClick={() => { setParentToReset(null); setResetSentEmail(null); }}
                     className="px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
                   >
                     Fermer
@@ -1483,47 +1452,10 @@ export function StudentDetailTabs({
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleResetParentPassword} className="p-6 space-y-5">
+              <div className="p-6 space-y-5">
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Définissez un nouveau mot de passe pour le parent. Il pourra ensuite se connecter avec son numéro <strong>{parentToReset.phone || parentToReset.email}</strong>.
+                  Un lien de récupération sera envoyé à l&apos;adresse email vérifiée du parent. L&apos;école ne définit ni ne voit son nouveau mot de passe.
                 </p>
-
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold text-slate-700" htmlFor="new-parent-pass">
-                      Nouveau mot de passe
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setNewParentPassword(generateRandomPassword())}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Générer un mot de passe
-                    </button>
-                  </div>
-
-                  <div className="relative">
-                    <input
-                      id="new-parent-pass"
-                      type={showNewPassword ? 'text' : 'password'}
-                      value={newParentPassword}
-                      onChange={(e) => setNewParentPassword(e.target.value)}
-                      placeholder="ex: Akossiwa2026"
-                      required
-                      minLength={6}
-                      className="w-full h-11 pl-4 pr-10 border border-slate-200 rounded-xl text-sm font-medium focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 outline-none transition-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-                    >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <span className="text-[11px] text-slate-400">Minimum 6 caractères.</span>
-                </div>
 
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                   <button
@@ -1535,15 +1467,16 @@ export function StudentDetailTabs({
                     Annuler
                   </button>
                   <button
-                    type="submit"
-                    disabled={isPending || !newParentPassword || newParentPassword.length < 6}
+                    type="button"
+                    onClick={handleResetParentPassword}
+                    disabled={isPending}
                     className="px-5 py-2 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors flex items-center gap-2"
                   >
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Key className="w-4 h-4" />}
-                    {isPending ? 'Mise à jour...' : 'Enregistrer le mot de passe'}
+                    {isPending ? 'Envoi...' : 'Envoyer le lien'}
                   </button>
                 </div>
-              </form>
+              </div>
             )}
           </div>
         </div>
