@@ -5,6 +5,8 @@ import {
   isCollegeClass,
   getCoefficientForSubject,
   detectPrimaryLevel,
+  isPrimarySubjectAllowedForClass,
+  resolvePrimarySubjectMaxScore,
   formatRank,
   computePrimaryMonthClassRanks,
   computeSecondaryClassRanks,
@@ -87,7 +89,7 @@ describe('Academic Curriculum Rules (Official Togo & West African Standards)', (
     });
   });
 
-  describe('Primary level detection', () => {
+  describe('Primary level detection & CP/CE subject filtering', () => {
     it('correctly categorizes primary sections', () => {
       expect(detectPrimaryLevel('CP1')).toBe('CP');
       expect(detectPrimaryLevel('CP2')).toBe('CP');
@@ -95,6 +97,41 @@ describe('Academic Curriculum Rules (Official Togo & West African Standards)', (
       expect(detectPrimaryLevel('CE2')).toBe('CE');
       expect(detectPrimaryLevel('CM1')).toBe('CM');
       expect(detectPrimaryLevel('CM2')).toBe('CM');
+    });
+
+    it('hides Sciences, Edusivip, ECM and Je produis un texte in CP, and hides Langage in CE1/CE2', () => {
+      expect(isPrimarySubjectAllowedForClass('Lecture', 'CP1')).toBe(true);
+      expect(isPrimarySubjectAllowedForClass('Calcul mental', 'CP2')).toBe(true);
+      expect(isPrimarySubjectAllowedForClass('Sciences Humaines (Histoire-Géographie)', 'CP1')).toBe(false);
+      expect(isPrimarySubjectAllowedForClass('Sciences et Technologie (Edusivip)', 'CP1')).toBe(false);
+      expect(isPrimarySubjectAllowedForClass('Education Sociale (ECM)', 'CP2')).toBe(false);
+      expect(isPrimarySubjectAllowedForClass('Je produis un texte (Rédaction)', 'CP1')).toBe(false);
+
+      expect(isPrimarySubjectAllowedForClass('Je sais parler (langage)', 'CE1')).toBe(false);
+      expect(isPrimarySubjectAllowedForClass("J'apprends à parler (Langage oral)", 'CE2')).toBe(false);
+      expect(isPrimarySubjectAllowedForClass('Sciences Humaines (Histoire-Géographie)', 'CE1')).toBe(true);
+      expect(isPrimarySubjectAllowedForClass('Je sais parler (langage)', 'CM1')).toBe(true);
+    });
+
+    it('resolves effective maxScore /10 when grades were imported /10 in CE (fixing 7.5 vs 7 divisor)', () => {
+      expect(
+        resolvePrimarySubjectMaxScore({
+          subjectName: 'Problème',
+          className: 'CE1',
+          subjectGrades: [
+            { score: 8, max_score: 10 },
+            { score: 10, max_score: 10 },
+          ],
+        })
+      ).toBe(10);
+
+      expect(
+        resolvePrimarySubjectMaxScore({
+          subjectName: 'Problème',
+          className: 'CE1',
+          subjectGrades: [{ score: 18, max_score: 20 }],
+        })
+      ).toBe(20);
     });
   });
 

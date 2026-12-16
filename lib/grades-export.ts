@@ -1,5 +1,6 @@
 import {
   getPrimarySubjectMaxScore,
+  resolvePrimarySubjectMaxScore,
   getPrimarySubjectOrder,
   getCoefficientForSubject,
   assignAlphabeticalTieRanks,
@@ -39,6 +40,7 @@ export interface ExportPrimaryGrade {
   subject_id: string
   month_number: number
   score: number
+  max_score?: number | null
 }
 
 export interface ExportSecondaryGrade {
@@ -376,8 +378,7 @@ export function buildClassResultsReport(params: {
     })
 
     for (const sub of deduped) {
-      const maxScore = getPrimarySubjectMaxScore(sub.name, classItem.name, classItem.level || undefined)
-      const hasAnyGrade = primaryGrades.some(
+      const subMonthGrades = primaryGrades.filter(
         g =>
           studentIdSet.has(g.student_id) &&
           g.subject_id === sub.id &&
@@ -386,6 +387,13 @@ export function buildClassResultsReport(params: {
           g.score !== undefined &&
           !isNaN(Number(g.score))
       )
+      const maxScore = resolvePrimarySubjectMaxScore({
+        subjectName: sub.name,
+        className: classItem.name,
+        classLevel: classItem.level || undefined,
+        subjectGrades: subMonthGrades,
+      })
+      const hasAnyGrade = subMonthGrades.length > 0
       columns.push({
         id: sub.id,
         name: sub.name,

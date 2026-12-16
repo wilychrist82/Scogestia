@@ -515,13 +515,14 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
       { id: 'sub_es', name: 'Education Sociale (ECM)', cycle: 'primaire' },
       { id: 'sub_ea', name: 'Arts plastiques (Dessin)', cycle: 'primaire' },
       { id: 'sub_lec', name: 'Lecture', cycle: 'primaire' },
-      { id: 'sub_lang', name: 'Je sais parler (langage)', cycle: 'primaire' },
+      { id: 'sub_recit', name: 'Récitation', cycle: 'primaire' },
       { id: 'sub_ang', name: 'Anglais', cycle: 'primaire' },
       { id: 'sub_chant', name: 'Chant', cycle: 'primaire' },
     ]
     const subMaps = suggestSubjectMappings(parsed.columns, dbSubjects, ce1Class, true)
     expect(subMaps[0].matchedSubjectId).toBe('sub_dictee')
     expect(subMaps[1].matchedSubjectId).toBe('sub_dictee')
+    expect(subMaps[11].matchedSubjectId).toBe('sub_recit')
     expect(subMaps.every(m => m.matchedSubjectId !== null)).toBe(true)
 
     const byRowIdx = Object.fromEntries(
@@ -540,8 +541,9 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
     })
 
     const adogli = report.allRows.find(r => r.lastName === 'ADOGLI')!
+    expect(report.divisor).toBe(7) // 14 disciplines toutes notées sur /10 => 140 / 20 = 7 (jamais 7,5)
     expect(adogli.totalPoints).toBe(129) // NOT 199!
-    expect(adogli.average).toBe(17.2) // 129 / 7.5 = 17.20 (NOT 23.41!)
+    expect(adogli.average).toBe(18.43) // 129 / 7 = 18.43 (NOT 199 / 8.5 = 23.41!)
     expect(adogli.gender).toBe('F')
 
     const agbozome = report.allRows.find(r => r.lastName === 'AGBOZOME')!

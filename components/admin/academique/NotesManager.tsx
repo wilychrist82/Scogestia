@@ -50,6 +50,8 @@ import {
   detectClassSeriesKey,
   LYCEE_SERIES_CONFIG,
   getPrimarySubjectMaxScore,
+  resolvePrimarySubjectMaxScore,
+  isPrimarySubjectAllowedForClass,
   detectPrimaryLevel,
   calculateDisciplineAverage,
   calculatePrimaryGeneralAverage,
@@ -61,7 +63,7 @@ type ClassItem = { id: string; name: string; level?: string }
 type SubjectItem = { id: string; name: string; cycle: string; category?: string | null; coefficient?: number }
 type StudentItem = { id: string; last_name: string; first_name: string; matricule: string; class_id: string; gender?: string | null }
 
-type PrimaryGradeItem = { student_id: string; subject_id: string; month_number: number; score: number }
+type PrimaryGradeItem = { student_id: string; subject_id: string; month_number: number; score: number; max_score?: number | null }
 type SecondaryGradeItem = { student_id: string; subject_id: string; term: string; class_score: number | null; comp_score: number | null }
 
 type Props = {
@@ -216,13 +218,19 @@ export function NotesManager({
         coefficient: 1
       })
     }
-    return deduplicated.sort((a, b) => {
+    const visibleForClass = selectedClassObj
+      ? deduplicated.filter(s =>
+          isPrimarySubjectAllowedForClass(s.name, selectedClassObj.name, selectedClassObj.level)
+        )
+      : deduplicated
+
+    return visibleForClass.sort((a, b) => {
       const orderA = getPrimarySubjectOrder(a.name)
       const orderB = getPrimarySubjectOrder(b.name)
       if (orderA !== orderB) return orderA - orderB
       return a.name.localeCompare(b.name)
     })
-  }, [localSubjects])
+  }, [localSubjects, selectedClassObj])
 
   // Secondary subjects
   const filteredSecondarySubjects = useMemo(() => {
@@ -469,8 +477,17 @@ export function NotesManager({
       const studentId = cellKey.slice(0, sepIdx)
       const subjectId = cellKey.slice(sepIdx + 1)
       const subj = subjectById.get(subjectId)
+      const stuSet = new Set(filteredStudents.map(s => s.id))
+      const monthSubjGrades = allPrimaryGrades.filter(
+        pg => pg.subject_id === subjectId && pg.month_number === currentMonthNumber && stuSet.has(pg.student_id)
+      )
       const maxS = subj
-        ? getPrimarySubjectMaxScore(subj.name, selectedClassObj?.name, selectedClassObj?.level)
+        ? resolvePrimarySubjectMaxScore({
+            subjectName: subj.name,
+            className: selectedClassObj?.name,
+            classLevel: selectedClassObj?.level,
+            subjectGrades: monthSubjGrades,
+          })
         : 20
 
       const parsed = parseCellScoreInput(raw)
@@ -594,7 +611,15 @@ export function NotesManager({
       let maxPossible = 0
       let count = 0
       filteredPrimarySubjects.forEach(s => {
-        const maxS = getPrimarySubjectMaxScore(s.name, selectedClassObj?.name, selectedClassObj?.level)
+        const stuMonthGrades = allPrimaryGrades.filter(
+          pg => pg.subject_id === s.id && pg.month_number === m && filteredStudents.some(fs => fs.id === pg.student_id)
+        )
+        const maxS = resolvePrimarySubjectMaxScore({
+          subjectName: s.name,
+          className: selectedClassObj?.name,
+          classLevel: selectedClassObj?.level,
+          subjectGrades: stuMonthGrades,
+        })
         const valStr = studentScores[`${m}_${s.id}`]
         if (valStr !== undefined && valStr !== '') {
           const val = parseFloat(valStr)
@@ -677,7 +702,15 @@ export function NotesManager({
       let count = 0
       for (let m = startMonth; m <= endMonth; m++) {
         filteredPrimarySubjects.forEach(s => {
-          const maxS = getPrimarySubjectMaxScore(s.name, selectedClassObj?.name, selectedClassObj?.level)
+          const stuMonthGrades = allPrimaryGrades.filter(
+            pg => pg.subject_id === s.id && pg.month_number === m && filteredStudents.some(fs => fs.id === pg.student_id)
+          )
+          const maxS = resolvePrimarySubjectMaxScore({
+            subjectName: s.name,
+            className: selectedClassObj?.name,
+            classLevel: selectedClassObj?.level,
+            subjectGrades: stuMonthGrades,
+          })
           const valStr = studentScores[`${m}_${s.id}`]
           if (valStr !== undefined && valStr !== '') {
             const val = parseFloat(valStr)
@@ -1213,7 +1246,21 @@ export function NotesManager({
                 className={selectedClassObj?.name || ''}
                 classLevel={selectedClassObj?.level}
                 students={filteredStudents}
-                subjects={filteredPrimarySubjects}
+                subjects={filteredPrimarySubjects.map(sub => {
+                  const stuSet = new Set(filteredStudents.map(s => s.id))
+                  const monthSubjGrades = allPrimaryGrades.filter(
+                    pg => pg.subject_id === sub.id && pg.month_number === currentMonthNumber && stuSet.has(pg.student_id)
+                  )
+                  return {
+                    ...sub,
+                    maxScore: resolvePrimarySubjectMaxScore({
+                      subjectName: sub.name,
+                      className: selectedClassObj?.name,
+                      classLevel: selectedClassObj?.level,
+                      subjectGrades: monthSubjGrades,
+                    }),
+                  }
+                })}
                 trimester={selectedTrimester}
                 trimMonth={selectedTrimMonth}
                 monthNumber={currentMonthNumber}

@@ -14,25 +14,32 @@ import {
   detectClassSeriesKey,
   LYCEE_SERIES_CONFIG,
   getPrimarySubjectMaxScore,
+  resolvePrimarySubjectMaxScore,
   calculateCollegeAnnualAverage,
   calculateLyceeAnnualAverage,
   computePrimaryMonthClassRanks,
   computeSecondaryClassRanks,
-  formatRank
+  assignAlphabeticalTieRanks,
+  compareStudentNamesAlpha,
 } from '@/lib/academic-curriculum'
 import { formatAcademicYearDisplay, getDynamicAcademicYear } from '@/lib/academic-year'
 import {
   buildStudentBulletinData,
   computeStudentSecondaryTermAverage,
-  preparePrimarySubjects,
   type BuiltBulletinData,
 } from '@/lib/bulletin-builder'
+import {
+  createEmptyPrimaryBulletinExtras,
+  mapSubjectsToPrimaryBulletinTemplate,
+  parsePrimaryBulletinInfoRecord,
+  type PrimaryBulletinExtras,
+} from '@/lib/primary-bulletin-template'
 
 type ClassItem = { id: string; name: string; level?: string }
-type StudentItem = { id: string; last_name: string; first_name: string; matricule: string; class_id: string }
+type StudentItem = { id: string; last_name: string; first_name: string; matricule: string; class_id: string; enrollment_date?: string | null }
 type SubjectItem = { id: string; name: string; cycle: string; category: string | null; coefficient: number }
 
-type PrimaryGradeItem = { student_id: string; subject_id: string; month_number: number; score: number }
+type PrimaryGradeItem = { student_id: string; subject_id: string; month_number: number; score: number; max_score?: number | null }
 type SecondaryGradeItem = { student_id: string; subject_id: string; term: string; class_score: number | null; comp_score: number | null }
 
 type Props = {
@@ -51,6 +58,7 @@ type Props = {
   schoolCity?: string | null
   schoolPhone?: string | null
   schoolId: string
+  teacherByClassId?: Record<string, string>
 }
 
 export function BulletinsManager({
@@ -68,7 +76,8 @@ export function BulletinsManager({
   schoolDirector,
   schoolCity,
   schoolPhone,
-  schoolId
+  schoolId,
+  teacherByClassId = {},
 }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<string>('')
   const [selectedClass, setSelectedClass] = useState<string>('')
@@ -97,6 +106,8 @@ export function BulletinsManager({
   const [localPrimGrades, setLocalPrimGrades] = useState<Record<string, string>>({})
   const [localPrimRanks, setLocalPrimRanks] = useState<Record<number, string>>({})
   const [localPrimInfo, setLocalPrimInfo] = useState<{ appreciation: string, decision: string }>({ appreciation: '', decision: '' })
+  const [localPrimExtras, setLocalPrimExtras] = useState<PrimaryBulletinExtras>(createEmptyPrimaryBulletinExtras())
+  const [primaryScale, setPrimaryScale] = useState<10 | 20>(20)
 
   const [localSecGrades, setLocalSecGrades] = useState<Record<string, { cScore: string, compScore: string }>>({})
   const [secAppr, setSecAppr] = useState<Record<string, string>>({})
@@ -189,12 +200,18 @@ export function BulletinsManager({
 
       if (primaryInfo) {
         const info = primaryInfo.find(i => i.student_id === student.id)
+        const parsed = parsePrimaryBulletinInfoRecord(info)
         setLocalPrimInfo({
-          appreciation: info?.appreciation || '',
-          decision: info?.director_decision || ''
+          appreciation: parsed.appreciation,
+          decision: parsed.decision,
+        })
+        setLocalPrimExtras({
+          ...parsed.extras,
+          scale: parsed.extras.scale || primaryScale,
         })
       } else {
         setLocalPrimInfo({ appreciation: '', decision: '' })
+        setLocalPrimExtras(createEmptyPrimaryBulletinExtras())
       }
     } else {
       const newSec: Record<string, { cScore: string, compScore: string }> = {}
@@ -263,7 +280,13 @@ export function BulletinsManager({
           if (auto) effectiveRanks[m] = auto
         }
       }
-      const res = await saveBulletinPrimaryGrades(student.id, localPrimGrades, effectiveRanks, localPrimInfo)
+      const res = await saveBulletinPrimaryGrades(student.id, localPrimGrades, effectiveRanks, {
+        ...localPrimInfo,
+        extras: {
+          ...localPrimExtras,
+          scale: primaryScale,
+        },
+      })
       if (res?.success) {
         setSaveSuccess(true)
         setTimeout(() => setSaveSuccess(false), 3000)
@@ -307,7 +330,15 @@ export function BulletinsManager({
       computedSecondaryRanks,
       localPrimGrades,
       localPrimRanks,
-      localPrimInfo,
+      localPrimInfo: {
+        ...localPrimInfo,
+        extras: {
+          ...localPrimExtras,
+          scale: primaryScale,
+        },
+      },
+      primaryScale,
+      teacherByClassId,
       localSecGrades,
       secAppr,
       secRank,
@@ -319,7 +350,13 @@ export function BulletinsManager({
   const saveActiveStudentGrades = async () => {
     if (!selectedStudent) return
     if (selectedLevel === 'primaire' || selectedLevel === 'maternelle') {
-      await saveBulletinPrimaryGrades(selectedStudent, localPrimGrades, localPrimRanks, localPrimInfo)
+      await saveBulletinPrimaryGrades(selectedStudent, localPrimGrades, localPrimRanks, {
+        ...localPrimInfo,
+        extras: {
+          ...localPrimExtras,
+          scale: primaryScale,
+        },
+      })
     } else {
       await saveBulletinSecondaryGrades(selectedStudent, selectedTerm, localSecGrades)
     }
@@ -462,16 +499,12 @@ export function BulletinsManager({
     const curStu = targetStu || student
     if (!curStu || !cls) return null
     const isCurrent = curStu.id === student?.id
+    const months = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-    const primarySubjects = preparePrimarySubjects(subjects)
-    const groupedSubjects: Record<string, SubjectItem[]> = {}
-    primarySubjects.forEach(s => {
-      const cat = s.category || 'Général'
-      if (!groupedSubjects[cat]) groupedSubjects[cat] = []
-      groupedSubjects[cat].push(s)
-    })
-
-    const months = Array.from({ length: 9 }, (_, i) => i + 1)
+    const storedRecord = primaryInfo?.find(p => p.student_id === curStu.id)
+    const parsedStored = parsePrimaryBulletinInfoRecord(storedRecord)
+    const curExtras: PrimaryBulletinExtras = isCurrent ? localPrimExtras : parsedStored.extras
+    const activeScale: 10 | 20 = isCurrent ? primaryScale : curExtras.scale || primaryScale
 
     const getScoreVal = (subjId: string, m: number): string => {
       if (isCurrent) return localPrimGrades[`${subjId}_${m}`] || ''
@@ -479,258 +512,780 @@ export function BulletinsManager({
       return g ? g.score.toString() : ''
     }
 
-    const curInfo = isCurrent
-      ? localPrimInfo
-      : (primaryInfo?.find(p => p.student_id === curStu.id) || { appreciation: '', decision: '' })
+    const templateRows = mapSubjectsToPrimaryBulletinTemplate(subjects, {
+      customOtherLabel: curExtras.otherSubjectLabel,
+      hasGradesForSubjectId: (subId) => months.some(m => getScoreVal(subId, m).trim() !== ''),
+    })
+
+    const classStuIds = new Set(availableStudents.map(s => s.id))
+    const fmtNum = (val?: string) => {
+      if (!val) return ''
+      const n = Number(val.replace(',', '.'))
+      if (!isNaN(n)) return n.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',')
+      return val
+    }
+
+    // Construire la liste des matières à sommer (DB primaires + éventuelles virtuelles saisies sur le relevé)
+    const activePrimSubjectsForTotals = [
+      ...subjects.filter(s => !s.cycle || s.cycle === 'primaire' || s.cycle === 'maternelle'),
+      ...templateRows
+        .filter(tr => !tr.dbSubject && months.some(m => getScoreVal(tr.effectiveSubjectId, m).trim() !== ''))
+        .map(tr => ({
+          id: tr.effectiveSubjectId,
+          name: tr.template.defaultCreateName,
+          cycle: 'primaire',
+          category: tr.template.defaultCategory,
+          coefficient: 1,
+        })),
+    ]
+
+    // Dédupliquer par id
+    const seenSubIds = new Set<string>()
+    const dedupedSubjs = activePrimSubjectsForTotals.filter(s => {
+      if (seenSubIds.has(s.id)) return false
+      seenSubIds.add(s.id)
+      return true
+    })
+
+    const monthTotals: Record<number, string> = {}
+    const monthAvgs: Record<number, string> = {}
+    const validMonthAvgNums: number[] = []
+
+    for (const m of months) {
+      let mTotal = 0
+      let maxPossible = 0
+      for (const s of dedupedSubjs) {
+        const rawVal = getScoreVal(s.id, m)
+        const val = parseFloat(rawVal.replace(',', '.'))
+        if (!isNaN(val)) {
+          const monthSubGrades = primaryGrades.filter(
+            pg => pg.subject_id === s.id && pg.month_number === m && classStuIds.has(pg.student_id)
+          )
+          const maxS = resolvePrimarySubjectMaxScore({
+            subjectName: s.name,
+            className: cls.name,
+            classLevel: cls.level,
+            subjectGrades: monthSubGrades,
+          })
+          mTotal += val
+          maxPossible += maxS
+        }
+      }
+      if (maxPossible > 0) {
+        monthTotals[m] = mTotal.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',')
+        const avgNum = (mTotal / maxPossible) * activeScale
+        monthAvgs[m] = avgNum.toFixed(2).replace('.', ',')
+        validMonthAvgNums.push(avgNum)
+      } else {
+        monthTotals[m] = ''
+        monthAvgs[m] = ''
+      }
+    }
+
+    const computedAnnualAvg =
+      validMonthAvgNums.length > 0
+        ? (validMonthAvgNums.reduce((a, b) => a + b, 0) / validMonthAvgNums.length).toFixed(2).replace('.', ',')
+        : ''
+
+    // Rang annuel automatique sur la classe
+    const classAnnualEntries = availableStudents
+      .map(s => {
+        const mAvgs: number[] = []
+        for (const m of months) {
+          let tot = 0
+          let maxP = 0
+          for (const sub of dedupedSubjs) {
+            const valStr =
+              s.id === student?.id && localPrimGrades[`${sub.id}_${m}`] !== undefined
+                ? localPrimGrades[`${sub.id}_${m}`]
+                : primaryGrades.find(pg => pg.student_id === s.id && pg.subject_id === sub.id && pg.month_number === m)?.score?.toString() || ''
+            const val = parseFloat(valStr.replace(',', '.'))
+            if (!isNaN(val)) {
+              const monthSubGrades = primaryGrades.filter(
+                pg => pg.subject_id === sub.id && pg.month_number === m && classStuIds.has(pg.student_id)
+              )
+              tot += val
+              maxP += resolvePrimarySubjectMaxScore({
+                subjectName: sub.name,
+                className: cls.name,
+                classLevel: cls.level,
+                subjectGrades: monthSubGrades,
+              })
+            }
+          }
+          if (maxP > 0) mAvgs.push((tot / maxP) * activeScale)
+        }
+        return {
+          studentId: s.id,
+          fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
+          annualAvg: mAvgs.length > 0 ? Number((mAvgs.reduce((a, b) => a + b, 0) / mAvgs.length).toFixed(2)) : null,
+        }
+      })
+      .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
+      .sort((a, b) => {
+        if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
+        return compareStudentNamesAlpha(a.fullName, b.fullName)
+      })
+    const annualRanked = assignAlphabeticalTieRanks(
+      classAnnualEntries,
+      (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
+    )
+    const autoAnnualRank = annualRanked.find(r => r.item.studentId === curStu.id)?.rankText || ''
+
+    const formattedEnrollment = curStu.enrollment_date
+      ? (() => {
+          const d = new Date(curStu.enrollment_date)
+          return isNaN(d.getTime()) ? curStu.enrollment_date : d.toLocaleDateString('fr-FR')
+        })()
+      : ''
+
+    const defaultSchoolLabel = schoolName
+    const defaultYearLabel = academicYearDisplay.replace('-', ' / ')
+    const defaultClassLabel = cls.name
+    const defaultMatricule = curStu.matricule || ''
+    const defaultEffectif = availableStudents.length.toString()
+    const defaultTeacher = teacherByClassId[cls.id] || ''
+
+    const updateExtras = (patch: Partial<PrimaryBulletinExtras>) => {
+      setLocalPrimExtras(prev => ({ ...prev, ...patch }))
+    }
+
+    const dirObs = curExtras.dirObs || ['', '', '']
+    const masterObs = curExtras.masterObs || ['', '', '']
+    const parentSign = curExtras.parentSign || ['', '', '']
+    const admis = curExtras.admis || ''
+
+    const mathGroupRows = templateRows.filter(tr => tr.template.mathGroup)
+    const mathStartIndex = templateRows.findIndex(tr => tr.template.mathGroup === 'start')
+
+    const renderScoreCells = (rowKey: string, subjectId: string, maxS: number, isBlankDefault: boolean) => {
+      const hasAnyRowScore = months.some(m => getScoreVal(subjectId, m).trim() !== '')
+      const customCoef = curExtras.coefs?.[rowKey]
+      const autoCoef = hasAnyRowScore ? (maxS >= 20 ? '2' : '1') : ''
+      const displayedCoef = customCoef !== undefined ? customCoef : autoCoef
+
+      return (
+        <>
+          <td className="border-r-[1.5px] border-slate-900 border-b border-slate-500 p-0 text-center w-[5%] bg-white/60">
+            {isCurrent ? (
+              <input
+                type="text"
+                value={displayedCoef}
+                onChange={e =>
+                  updateExtras({
+                    coefs: {
+                      ...(localPrimExtras.coefs || {}),
+                      [rowKey]: e.target.value,
+                    },
+                  })
+                }
+                aria-label={`Coefficient ${rowKey}`}
+                className="w-full h-6 print:h-[18px] text-center text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent outline-none focus:bg-blue-50 print-input"
+              />
+            ) : (
+              <span className="text-[11px] print:text-[8.5px] font-bold text-slate-900">{displayedCoef}</span>
+            )}
+          </td>
+          {months.map((m, mIdx) => {
+            const valStr = getScoreVal(subjectId, m)
+            return (
+              <td
+                key={m}
+                className={`border-b border-slate-500 p-0 text-center w-[5%] ${
+                  mIdx === 2 || mIdx === 5
+                    ? 'border-r-[1.5px] border-slate-900'
+                    : mIdx < 8
+                      ? 'border-r border-slate-400'
+                      : ''
+                } ${isBlankDefault && !valStr ? 'bg-[#F8FBFF]/60' : 'bg-white/75'}`}
+              >
+                {isCurrent ? (
+                  <input
+                    type="text"
+                    value={valStr}
+                    onChange={e =>
+                      setLocalPrimGrades(prev => ({
+                        ...prev,
+                        [`${subjectId}_${m}`]: e.target.value,
+                      }))
+                    }
+                    aria-label={`${rowKey} composition ${m}`}
+                    className="w-full h-6 print:h-[18px] text-center text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent outline-none hover:bg-blue-50/70 focus:bg-blue-100/70 print-input"
+                  />
+                ) : (
+                  <span className="text-[11px] print:text-[8.5px] font-bold text-slate-900">
+                    {fmtNum(valStr)}
+                  </span>
+                )}
+              </td>
+            )
+          })}
+        </>
+      )
+    }
 
     return (
-      <div className="bg-white p-6 sm:p-8 print:p-0 rounded-xl shadow-sm border border-[var(--color-outline-variant)] print:border-none print:shadow-none print:rounded-none text-black relative bulletin-page" ref={printRef}>
-
-        {/* Header */}
-        <div className="flex justify-between items-center gap-2 border-b-2 border-black pb-3 print:pb-2 mb-4 print:mb-2.5">
-          <div className="w-[34%] text-left">
-            <h2 className="font-bold text-xs sm:text-sm print:text-[10.5px] uppercase whitespace-nowrap">RÉPUBLIQUE TOGOLAISE</h2>
-            <p className="text-xs print:text-[9px] italic text-gray-600">Travail - Liberté - Patrie</p>
-            {schoolCity && <p className="text-xs print:text-[9px] text-gray-600 font-medium mt-0.5">Ville : {schoolCity}</p>}
-            {schoolPhone && <p className="text-xs print:text-[9px] text-gray-600 font-medium">Tél : {schoolPhone}</p>}
-          </div>
-          <div className="w-[32%] text-center flex flex-col items-center">
-            {schoolLogo ? (
-              <img
-                src={schoolLogo}
-                alt="Logo Établissement"
-                className="h-14 w-14 print:h-11 print:w-11 object-contain mb-1 rounded-full border border-gray-200"
-                crossOrigin="anonymous"
+      <div
+        ref={printRef}
+        className="mx-auto max-w-[820px] print:max-w-none print:w-full rounded-[14px] border-[2.5px] border-[#1D4ED8] p-[3px] bg-[#F1F6FD] text-slate-900 shadow-sm print:shadow-none bulletin-page"
+        style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+      >
+        <div
+          className="rounded-[10px] border-[1.5px] border-[#1D4ED8] px-4 py-3 print:px-3 print:py-2 bg-[#F1F6FD]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(148,163,184,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.14) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
+          }}
+        >
+          {/* En-tête CLASSE : ............ */}
+          <div className="flex items-center justify-center gap-1.5 mb-2 print:mb-1">
+            <span className="text-lg print:text-[14px] font-black tracking-wide text-[#1D4ED8]">
+              CLASSE :
+            </span>
+            {isCurrent ? (
+              <input
+                type="text"
+                value={curExtras.classLabel ?? defaultClassLabel}
+                onChange={e => updateExtras({ classLabel: e.target.value })}
+                className="w-40 print:w-32 text-center text-base print:text-[13px] font-extrabold text-slate-900 bg-transparent border-b-[1.5px] border-dotted border-[#1D4ED8] outline-none focus:bg-white/70 print-input"
               />
-            ) : null}
-            <h1 className="font-black text-lg sm:text-xl print:text-[14px] uppercase tracking-wide leading-tight">{schoolName}</h1>
-            <p className="text-xs print:text-[9.5px] font-bold text-gray-800 tracking-wider uppercase">LIVRET SCOLAIRE</p>
+            ) : (
+              <span className="min-w-[110px] text-center text-base print:text-[13px] font-extrabold text-slate-900 border-b-[1.5px] border-dotted border-[#1D4ED8]">
+                {curExtras.classLabel || defaultClassLabel}
+              </span>
+            )}
           </div>
-          <div className="w-[34%] text-right">
-            <p className="font-bold text-xs sm:text-sm print:text-[10.5px] whitespace-nowrap">Année Scolaire : {academicYearDisplay}</p>
-          </div>
-        </div>
 
-        {/* Student Info */}
-        <div className="flex justify-between items-center gap-2 mb-5 print:mb-2.5 bg-gray-50 px-4 py-3 print:px-3 print:py-1.5 rounded-lg border border-gray-300">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs print:text-[9px] text-gray-600">Nom et Prénom(s)</p>
-            <p className="text-base sm:text-lg print:text-[12px] font-bold truncate">{curStu.last_name} {curStu.first_name}</p>
-          </div>
-          <div className="text-center px-3">
-            <p className="text-xs print:text-[9px] text-gray-600">Classe</p>
-            <p className="text-base sm:text-lg print:text-[12px] font-bold whitespace-nowrap">{cls.name}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs print:text-[9px] text-gray-600">Matricule</p>
-            <p className="text-base sm:text-lg print:text-[12px] font-bold whitespace-nowrap">{curStu.matricule}</p>
-          </div>
-        </div>
-
-        {/* Grades Table */}
-        <div className="overflow-x-auto print:overflow-visible mb-5 print:mb-2.5">
-          <table className="w-full table-fixed text-xs sm:text-sm print:text-[9.5px] border-collapse border border-black bulletin-table">
-            <thead>
-              <tr className="bg-gray-100">
-                <th className="border border-black py-1.5 px-2 print:py-1 print:px-1.5 text-left w-[36%]">DISCIPLINES</th>
-                {months.map(m => (
-                  <th key={m} className="border border-black py-1.5 px-1 print:py-1 print:px-0.5 text-center w-[5.8%]">{m}e</th>
-                ))}
-                <th className="border border-black py-1.5 px-1 print:py-1 print:px-1 text-center w-[11.8%] bg-gray-200">MOY.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(groupedSubjects).map(([category, subjs]) => (
-                <React.Fragment key={category}>
-                  <tr className="bg-gray-100/70">
-                    <td colSpan={11} className="border border-black py-1 px-2 print:py-[2px] print:px-1.5 font-bold italic text-xs print:text-[9.5px]">{category}</td>
-                  </tr>
-                  {subjs.map(subj => {
-                    const maxS = getPrimarySubjectMaxScore(subj.name, cls?.name, cls?.level)
-                    let total = 0
-                    let count = 0
-                    months.forEach(m => {
-                      const val = parseFloat(getScoreVal(subj.id, m))
-                      if (!isNaN(val)) { total += val; count++ }
-                    })
-                    const avg = count > 0 ? (total / count).toFixed(2) : ''
-
-                    return (
-                      <tr key={subj.id}>
-                        <td className="border border-black py-1 px-2 pl-3 print:py-[2px] print:px-1.5 font-medium leading-tight">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate print:whitespace-normal">{subj.name}</span>
-                            <span className={`text-[9.5px] print:text-[8px] font-bold px-1 py-0 rounded shrink-0 whitespace-nowrap ${maxS === 20 ? 'bg-blue-100 text-blue-900 border border-blue-200' : 'bg-gray-100 text-gray-700'
-                              }`}>
-                              /{maxS}
-                            </span>
-                          </div>
-                        </td>
-                        {months.map(m => {
-                          const valStr = getScoreVal(subj.id, m)
-                          return (
-                            <td key={m} className="border border-black p-0 text-center">
-                              {isCurrent ? (
-                                <input
-                                  type="text"
-                                  className="w-full h-full py-1 px-0.5 print:py-[2px] text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-medium print-input"
-                                  value={valStr}
-                                  onChange={e => setLocalPrimGrades({ ...localPrimGrades, [`${subj.id}_${m}`]: e.target.value })}
-                                />
-                              ) : (
-                                <span className="w-full h-full py-1 px-0.5 print:py-[2px] text-center inline-block font-medium">
-                                  {valStr}
-                                </span>
-                              )}
-                            </td>
-                          )
-                        })}
-                        <td className="border border-black py-1 px-1 print:py-[2px] print:px-1 text-center font-bold bg-gray-100 whitespace-nowrap">
-                          {avg ? `${avg}/${maxS}` : ''}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </React.Fragment>
-              ))}
-
-              {/* Totals & Averages for Primary */}
-              <tr className="bg-gray-100 font-bold border-t-2 border-black">
-                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Total des points</td>
-                {months.map(m => {
-                  let monthTotal = 0;
-                  let maxPossible = 0;
-                  primarySubjects.forEach(subj => {
-                    const val = parseFloat(getScoreVal(subj.id, m));
-                    if (!isNaN(val)) {
-                      const maxS = getPrimarySubjectMaxScore(subj.name, cls?.name, cls?.level);
-                      monthTotal += val;
-                      maxPossible += maxS;
-                    }
-                  });
-                  return (
-                    <td key={`total-${m}`} className="border border-black py-1 px-0.5 print:py-[2px] text-center leading-tight">
-                      {monthTotal > 0 ? (
-                        <div className="flex flex-col items-center">
-                          <span className="font-bold">{monthTotal.toFixed(1).replace(/\.0$/, '')}</span>
-                          <span className="text-[9px] print:text-[7.5px] text-gray-600 font-normal">/{maxPossible}</span>
-                        </div>
-                      ) : ''}
-                    </td>
-                  );
-                })}
-                <td className="border border-black py-1 px-1 bg-gray-200"></td>
-              </tr>
-              <tr className="bg-gray-100 font-bold">
-                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Moyenne / 10</td>
-                {months.map(m => {
-                  let monthTotal = 0;
-                  let maxPossible = 0;
-                  primarySubjects.forEach(subj => {
-                    const val = parseFloat(getScoreVal(subj.id, m));
-                    if (!isNaN(val)) {
-                      const maxS = getPrimarySubjectMaxScore(subj.name, cls?.name, cls?.level);
-                      monthTotal += val;
-                      maxPossible += maxS;
-                    }
-                  });
-                  // Formule officielle : (Total des points / Total des barèmes possibles) * 10
-                  const avg = maxPossible > 0 ? ((monthTotal / maxPossible) * 10).toFixed(2) : '';
-                  return (
-                    <td key={`avg-${m}`} className="border border-black py-1 px-0.5 print:py-[2px] text-center text-blue-800 font-extrabold">
-                      {avg}
-                    </td>
-                  );
-                })}
-                <td className="border border-black py-1 px-1 bg-gray-200"></td>
-              </tr>
-              <tr className="bg-gray-100 font-bold">
-                <td className="border border-black py-1.5 px-2 print:py-[2.5px] print:px-1.5 text-right uppercase">Rang</td>
-                {months.map(m => {
-                  const autoRank = computedPrimaryRanks[m]?.[curStu.id]?.rankText || ''
-                  const currentRank = isCurrent
-                    ? ((localPrimRanks[m] !== undefined && localPrimRanks[m] !== '') ? localPrimRanks[m] : autoRank)
-                    : (primaryRanks?.find(r => r.student_id === curStu.id && r.month_number === m)?.rank_text || autoRank)
-                  return (
-                    <td key={`rank-${m}`} className="border border-black p-0 text-center">
-                      {isCurrent ? (
-                        <input
-                          type="text"
-                          className="w-full h-full py-1 px-0.5 print:py-[2px] text-center outline-none bg-transparent hover:bg-gray-50 focus:bg-blue-50 font-bold print-input text-gray-900"
-                          placeholder={autoRank || '-'}
-                          value={currentRank}
-                          onChange={e => setLocalPrimRanks({ ...localPrimRanks, [m]: e.target.value })}
-                        />
-                      ) : (
-                        <span className="w-full h-full py-1 px-0.5 print:py-[2px] text-center inline-block font-bold text-gray-900">
-                          {currentRank || '-'}
-                        </span>
-                      )}
-                    </td>
-                  )
-                })}
-                <td className="border border-black py-1 px-1 bg-gray-200"></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* Footer */}
-        <div className="flex justify-between items-start mt-6 print:mt-2 px-4 print:px-1 gap-2">
-          <div className="text-center flex flex-col items-center w-1/3">
-            <p className="font-bold underline mb-6 print:mb-4 text-xs sm:text-sm print:text-[10px]">Le Titulaire</p>
-            <input
-              type="text"
-              placeholder="Saisir le nom..."
-              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full max-w-[190px] text-xs print:text-[9.5px] border-b border-transparent focus:border-gray-300"
-            />
-            <div className="mt-2 print:mt-1 flex flex-col items-center w-full">
-              <span className="text-xs print:text-[9.5px] font-semibold mb-0.5">Appréciation :</span>
+          {/* Bloc Métadonnées Établissement / Élève */}
+          <div className="grid grid-cols-12 gap-x-4 gap-y-1 text-xs print:text-[9px] mb-2.5 print:mb-1.5">
+            <div className="col-span-7 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Ecole :</span>
               {isCurrent ? (
                 <input
                   type="text"
-                  placeholder="Ex: Passable, Bien..."
-                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 text-xs print:text-[9.5px] w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
-                  value={localPrimInfo.appreciation}
-                  onChange={e => setLocalPrimInfo({ ...localPrimInfo, appreciation: e.target.value })}
+                  value={curExtras.schoolLabel ?? defaultSchoolLabel}
+                  onChange={e => updateExtras({ schoolLabel: e.target.value })}
+                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
                 />
               ) : (
-                <span className="text-xs print:text-[9.5px] font-semibold text-gray-800">{curInfo.appreciation || '—'}</span>
+                <span className="w-full font-bold border-b border-dotted border-slate-500 truncate">
+                  {curExtras.schoolLabel || defaultSchoolLabel}
+                </span>
+              )}
+            </div>
+
+            <div className="col-span-5 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Année Scolaire :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.academicYearLabel ?? defaultYearLabel}
+                  onChange={e => updateExtras({ academicYearLabel: e.target.value })}
+                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                />
+              ) : (
+                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                  {curExtras.academicYearLabel || defaultYearLabel}
+                </span>
+              )}
+            </div>
+
+            <div className="col-span-7 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Nom et Prénom(s) :</span>
+              <span className="w-full font-extrabold text-slate-950 border-b border-dotted border-slate-500 truncate">
+                {curStu.last_name} {curStu.first_name}
+              </span>
+            </div>
+
+            <div className="col-span-5 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">N° Matricule :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.matricule ?? defaultMatricule}
+                  onChange={e => updateExtras({ matricule: e.target.value })}
+                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                />
+              ) : (
+                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                  {curExtras.matricule || defaultMatricule}
+                </span>
+              )}
+            </div>
+
+            <div className="col-span-7 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Date d&apos;entrée :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.entryDate ?? formattedEnrollment}
+                  placeholder="jj/mm/aaaa"
+                  onChange={e => updateExtras({ entryDate: e.target.value })}
+                  className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                />
+              ) : (
+                <span className="w-full font-semibold border-b border-dotted border-slate-500 min-h-[14px]">
+                  {curExtras.entryDate || formattedEnrollment}
+                </span>
+              )}
+            </div>
+
+            <div className="col-span-5 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Effectif :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.effectif ?? defaultEffectif}
+                  onChange={e => updateExtras({ effectif: e.target.value })}
+                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                />
+              ) : (
+                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                  {curExtras.effectif || defaultEffectif}
+                </span>
+              )}
+            </div>
+
+            <div className="col-span-12 flex items-end gap-1.5">
+              <span className="font-bold text-slate-900 whitespace-nowrap">Chargé du cours :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.teacherName ?? defaultTeacher}
+                  placeholder="Nom et prénom du maître / de la maîtresse..."
+                  onChange={e => updateExtras({ teacherName: e.target.value })}
+                  className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                />
+              ) : (
+                <span className="w-full font-semibold border-b border-dotted border-slate-500 min-h-[14px]">
+                  {curExtras.teacherName || defaultTeacher}
+                </span>
               )}
             </div>
           </div>
-          <div className="w-1/3 flex justify-center">
-            {renderStamp()}
+
+          {/* Tableau Officiel aux coins arrondis */}
+          <div className="rounded-[10px] border-[2px] border-slate-900 overflow-hidden bg-white/75">
+            <table className="w-full table-fixed border-collapse text-xs print:text-[8.5px]">
+              <thead>
+                <tr className="bg-[#E7EFFB]">
+                  <th
+                    rowSpan={3}
+                    colSpan={2}
+                    className="w-[50%] border-r-[1.5px] border-b-[1.5px] border-slate-900 py-1 px-2 text-center align-middle"
+                  >
+                    <span className="text-xl print:text-[16px] font-black tracking-widest text-[#1D4ED8]">
+                      DISCIPLINES
+                    </span>
+                  </th>
+                  <th
+                    rowSpan={3}
+                    className="w-[5%] border-r-[1.5px] border-b-[1.5px] border-slate-900 py-1 text-center align-middle"
+                  >
+                    <div className="flex flex-col items-center justify-center text-[10px] print:text-[7.5px] font-black leading-[1.05] text-[#1D4ED8]">
+                      <span>C</span>
+                      <span>O</span>
+                      <span>E</span>
+                      <span>F</span>
+                    </div>
+                  </th>
+                  <th
+                    colSpan={9}
+                    className="border-b border-slate-900 py-0.5 text-center font-black tracking-widest text-sm print:text-[11px] text-[#DC2626]"
+                  >
+                    COMPOSITIONS
+                  </th>
+                </tr>
+                <tr className="bg-[#E7EFFB]">
+                  <th
+                    colSpan={3}
+                    className="border-r-[1.5px] border-b border-slate-900 py-0.5 text-center font-extrabold text-[10.5px] print:text-[7.5px] text-[#1D4ED8]"
+                  >
+                    1<sup>er</sup> Trimestre
+                  </th>
+                  <th
+                    colSpan={3}
+                    className="border-r-[1.5px] border-b border-slate-900 py-0.5 text-center font-extrabold text-[10.5px] print:text-[7.5px] text-[#1D4ED8]"
+                  >
+                    2<sup>e</sup> Trimestre
+                  </th>
+                  <th
+                    colSpan={3}
+                    className="border-b border-slate-900 py-0.5 text-center font-extrabold text-[10.5px] print:text-[7.5px] text-[#1D4ED8]"
+                  >
+                    3<sup>e</sup> Trimestre
+                  </th>
+                </tr>
+                <tr className="bg-[#E7EFFB]">
+                  {months.map((m, idx) => (
+                    <th
+                      key={m}
+                      className={`w-[5%] border-b-[1.5px] border-slate-900 py-0.5 text-center font-black text-xs print:text-[9px] text-[#DC2626] ${
+                        idx === 2 || idx === 5
+                          ? 'border-r-[1.5px] border-slate-900'
+                          : idx < 8
+                            ? 'border-r border-slate-400'
+                            : ''
+                      }`}
+                    >
+                      {m}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {templateRows.map((row, rIdx) => {
+                  const { template, dbSubject, effectiveSubjectId, displayName } = row
+                  const subClassGrades = primaryGrades.filter(
+                    pg => pg.subject_id === effectiveSubjectId && classStuIds.has(pg.student_id)
+                  )
+                  const maxS = dbSubject
+                    ? resolvePrimarySubjectMaxScore({
+                        subjectName: dbSubject.name,
+                        className: cls.name,
+                        classLevel: cls.level,
+                        subjectGrades: subClassGrades,
+                      })
+                    : getPrimarySubjectMaxScore(template.defaultCreateName, cls.name, cls.level)
+
+                  // Groupe Mathématiques avec accolade sur 3 lignes
+                  if (template.mathGroup === 'middle' || template.mathGroup === 'end') {
+                    return null
+                  }
+                  if (template.mathGroup === 'start' && mathGroupRows.length === 3 && rIdx === mathStartIndex) {
+                    return (
+                      <React.Fragment key="math-group-html">
+                        {mathGroupRows.map((mRow, mSubIdx) => {
+                          const mSubGrades = primaryGrades.filter(
+                            pg => pg.subject_id === mRow.effectiveSubjectId && classStuIds.has(pg.student_id)
+                          )
+                          const mMaxS = mRow.dbSubject
+                            ? resolvePrimarySubjectMaxScore({
+                                subjectName: mRow.dbSubject.name,
+                                className: cls.name,
+                                classLevel: cls.level,
+                                subjectGrades: mSubGrades,
+                              })
+                            : getPrimarySubjectMaxScore(mRow.template.defaultCreateName, cls.name, cls.level)
+                          return (
+                            <tr key={mRow.template.key}>
+                              {mSubIdx === 0 && (
+                                <td
+                                  rowSpan={3}
+                                  className="w-[23%] border-b border-slate-500 pl-2 pr-1 font-medium text-slate-900 align-middle"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span>Mathématiques</span>
+                                    <svg
+                                      viewBox="0 0 14 60"
+                                      className="w-3.5 h-14 print:h-11 shrink-0 text-slate-900"
+                                      aria-hidden="true"
+                                    >
+                                      <path
+                                        d="M 12 2 C 6 2 6 10 6 20 C 6 27 2 29 1 30 C 2 31 6 33 6 40 C 6 50 6 58 12 58"
+                                        stroke="currentColor"
+                                        strokeWidth="1.6"
+                                        fill="none"
+                                      />
+                                    </svg>
+                                  </div>
+                                </td>
+                              )}
+                              <td className="w-[27%] border-r-[1.5px] border-slate-900 border-b border-slate-500 py-[2px] px-1.5 font-medium text-slate-900">
+                                {mRow.template.label}
+                              </td>
+                              {renderScoreCells(mRow.template.key, mRow.effectiveSubjectId, mMaxS, false)}
+                            </tr>
+                          )
+                        })}
+                      </React.Fragment>
+                    )
+                  }
+
+                  // Ligne "Autre :" éditable
+                  if (template.isOther) {
+                    return (
+                      <tr key={template.key}>
+                        <td
+                          colSpan={2}
+                          className="border-r-[1.5px] border-slate-900 border-b border-slate-500 px-2 py-[2px] font-medium text-slate-900"
+                        >
+                          <div className="flex items-center gap-1">
+                            <span className="whitespace-nowrap">Autre :</span>
+                            {isCurrent ? (
+                              <input
+                                type="text"
+                                value={curExtras.otherSubjectLabel ?? displayName}
+                                placeholder=".................................................."
+                                onChange={e => updateExtras({ otherSubjectLabel: e.target.value })}
+                                className="w-full text-[11px] print:text-[8.5px] font-medium text-slate-900 bg-transparent border-b border-dotted border-slate-400 outline-none focus:bg-white/70 print-input"
+                              />
+                            ) : (
+                              <span className="w-full border-b border-dotted border-slate-400">
+                                {curExtras.otherSubjectLabel || displayName}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        {renderScoreCells(template.key, effectiveSubjectId, maxS, true)}
+                      </tr>
+                    )
+                  }
+
+                  return (
+                    <tr key={template.key}>
+                      <td
+                        colSpan={2}
+                        className="border-r-[1.5px] border-slate-900 border-b border-slate-500 px-2 py-[2px] font-medium text-slate-900 truncate"
+                      >
+                        {template.label}
+                      </td>
+                      {renderScoreCells(template.key, effectiveSubjectId, maxS, false)}
+                    </tr>
+                  )
+                })}
+
+                {/* TOTAL */}
+                <tr className="bg-[#E7EFFB] font-extrabold border-t-[1.5px] border-slate-900">
+                  <td colSpan={2} className="border-r-[1.5px] border-b border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
+                    TOTAL
+                  </td>
+                  <td className="border-r-[1.5px] border-b border-slate-900"></td>
+                  {months.map((m, idx) => (
+                    <td
+                      key={`tot-${m}`}
+                      className={`border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-950 ${
+                        idx === 2 || idx === 5
+                          ? 'border-r-[1.5px] border-slate-900'
+                          : idx < 8
+                            ? 'border-r border-slate-400'
+                            : ''
+                      }`}
+                    >
+                      {monthTotals[m] || ''}
+                    </td>
+                  ))}
+                </tr>
+
+                {/* MOYENNE */}
+                <tr className="bg-[#E7EFFB] font-extrabold">
+                  <td colSpan={2} className="border-r-[1.5px] border-b border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
+                    MOYENNE <span className="text-[10px] print:text-[7.5px] font-semibold text-slate-600">(/ {activeScale})</span>
+                  </td>
+                  <td className="border-r-[1.5px] border-b border-slate-900"></td>
+                  {months.map((m, idx) => (
+                    <td
+                      key={`avg-${m}`}
+                      className={`border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-[#1D4ED8] ${
+                        idx === 2 || idx === 5
+                          ? 'border-r-[1.5px] border-slate-900'
+                          : idx < 8
+                            ? 'border-r border-slate-400'
+                            : ''
+                      }`}
+                    >
+                      {monthAvgs[m] || ''}
+                    </td>
+                  ))}
+                </tr>
+
+                {/* RANG */}
+                <tr className="bg-[#E7EFFB] font-extrabold">
+                  <td colSpan={2} className="border-r-[1.5px] border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
+                    RANG
+                  </td>
+                  <td className="border-r-[1.5px] border-slate-900"></td>
+                  {months.map((m, idx) => {
+                    const autoRank = computedPrimaryRanks[m]?.[curStu.id]?.rankText || ''
+                    const currentRank = isCurrent
+                      ? (localPrimRanks[m] !== undefined && localPrimRanks[m] !== '' ? localPrimRanks[m] : autoRank)
+                      : (primaryRanks?.find(r => r.student_id === curStu.id && r.month_number === m)?.rank_text || autoRank)
+                    return (
+                      <td
+                        key={`rk-${m}`}
+                        className={`p-0 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-900 ${
+                          idx === 2 || idx === 5
+                            ? 'border-r-[1.5px] border-slate-900'
+                            : idx < 8
+                              ? 'border-r border-slate-400'
+                              : ''
+                        }`}
+                      >
+                        {isCurrent ? (
+                          <input
+                            type="text"
+                            placeholder={autoRank || ''}
+                            value={currentRank}
+                            onChange={e => setLocalPrimRanks({ ...localPrimRanks, [m]: e.target.value })}
+                            className="w-full h-6 print:h-[18px] text-center bg-transparent outline-none focus:bg-white font-extrabold text-[10.5px] print:text-[8px] text-slate-900 print-input"
+                          />
+                        ) : (
+                          <span>{currentRank}</span>
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div className="text-center flex flex-col items-center w-1/3">
-            <p className="font-bold underline mb-1 text-xs sm:text-sm print:text-[10px]">Le Directeur / La Directrice</p>
-            {schoolSignature && (
-              <img
-                src={schoolSignature}
-                alt="Signature Direction"
-                className="h-11 print:h-9 object-contain mix-blend-multiply my-0.5"
-                crossOrigin="anonymous"
-              />
-            )}
-            <input
-              type="text"
-              placeholder="Saisir le nom..."
-              defaultValue={schoolDirector || ''}
-              className="print-input text-center font-bold text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 w-full max-w-[190px] text-xs print:text-[9.5px] border-b border-transparent focus:border-gray-300"
-            />
-            <div className="mt-2 print:mt-1 flex flex-col items-center w-full">
-              <span className="text-xs print:text-[9.5px] font-semibold mb-0.5">Décision du directeur :</span>
+
+          {/* Barre Moy. Annuelle / Rang Annuel */}
+          <div className="mt-2.5 print:mt-1.5 rounded-[10px] border-[1.5px] border-slate-900 bg-white/80 px-3 py-1.5 print:py-1 grid grid-cols-2 gap-4 text-xs print:text-[9px]">
+            <div className="flex items-end gap-1.5">
+              <span className="font-extrabold text-[#DC2626] whitespace-nowrap">Moy. Annuelle :</span>
               {isCurrent ? (
                 <input
                   type="text"
-                  placeholder="Décision finale..."
-                  className="print-input text-center text-gray-800 outline-none hover:bg-gray-50 focus:bg-blue-50 p-1 text-xs print:text-[9.5px] w-full border-b border-gray-300 focus:border-[var(--color-primary)]"
-                  value={localPrimInfo.decision}
-                  onChange={e => setLocalPrimInfo({ ...localPrimInfo, decision: e.target.value })}
+                  value={curExtras.annualAvg !== undefined && curExtras.annualAvg !== '' ? curExtras.annualAvg : computedAnnualAvg}
+                  placeholder={computedAnnualAvg || ''}
+                  onChange={e => updateExtras({ annualAvg: e.target.value })}
+                  className="w-full text-center font-extrabold text-slate-950 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
                 />
               ) : (
-                <span className="text-xs print:text-[9.5px] font-semibold text-gray-800">{curInfo.decision || '—'}</span>
+                <span className="w-full text-center font-extrabold text-slate-950 border-b border-dotted border-slate-500">
+                  {curExtras.annualAvg || computedAnnualAvg}
+                </span>
               )}
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-extrabold text-[#DC2626] whitespace-nowrap">Rang Annuel :</span>
+              {isCurrent ? (
+                <input
+                  type="text"
+                  value={curExtras.annualRank !== undefined && curExtras.annualRank !== '' ? curExtras.annualRank : autoAnnualRank}
+                  placeholder={autoAnnualRank || ''}
+                  onChange={e => updateExtras({ annualRank: e.target.value })}
+                  className="w-full text-center font-extrabold text-slate-950 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
+                />
+              ) : (
+                <span className="w-full text-center font-extrabold text-slate-950 border-b border-dotted border-slate-500">
+                  {curExtras.annualRank || autoAnnualRank}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Observations Directeur / Maître + Signatures Parents + ADMIS oui / non */}
+          <div className="mt-2.5 print:mt-1.5 grid grid-cols-2 gap-5 text-xs print:text-[8.5px]">
+            {/* Colonne Gauche */}
+            <div className="space-y-2 print:space-y-1">
+              <div>
+                <p className="font-extrabold text-slate-900 mb-0.5">Observations générales du Directeur :</p>
+                {[0, 1, 2].map(i => (
+                  <div key={`do-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
+                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                    {isCurrent ? (
+                      <input
+                        type="text"
+                        value={dirObs[i]}
+                        onChange={e => {
+                          const next: [string, string, string] = [dirObs[0], dirObs[1], dirObs[2]]
+                          next[i] = e.target.value
+                          updateExtras({ dirObs: next })
+                        }}
+                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                      />
+                    ) : (
+                      <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{dirObs[i]}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <p className="font-extrabold text-slate-900 mb-0.5">Signatures du parent :</p>
+                {[0, 1, 2].map(i => (
+                  <div key={`ps-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
+                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                    {isCurrent ? (
+                      <input
+                        type="text"
+                        value={parentSign[i]}
+                        onChange={e => {
+                          const next: [string, string, string] = [parentSign[0], parentSign[1], parentSign[2]]
+                          next[i] = e.target.value
+                          updateExtras({ parentSign: next })
+                        }}
+                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                      />
+                    ) : (
+                      <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{parentSign[i]}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Colonne Droite */}
+            <div className="flex flex-col justify-between">
+              <div>
+                <p className="font-extrabold text-slate-900 mb-0.5">Observations générales du Maître :</p>
+                {[0, 1, 2].map(i => (
+                  <div key={`mo-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
+                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                    {isCurrent ? (
+                      <input
+                        type="text"
+                        value={masterObs[i]}
+                        onChange={e => {
+                          const next: [string, string, string] = [masterObs[0], masterObs[1], masterObs[2]]
+                          next[i] = e.target.value
+                          updateExtras({ masterObs: next })
+                        }}
+                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                      />
+                    ) : (
+                      <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{masterObs[i]}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Encadré ADMIS oui / non + cachet optionnel */}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                {schoolStamp && (
+                  <img
+                    src={schoolStamp}
+                    alt="Cachet"
+                    className="w-12 h-12 print:w-10 print:h-10 object-contain mix-blend-multiply opacity-90"
+                    crossOrigin="anonymous"
+                  />
+                )}
+                <div className="flex-1 rounded-[12px] border-[1.8px] border-dashed border-[#1D4ED8] bg-white/80 px-3.5 py-2 print:py-1 flex items-center justify-between">
+                  <span className="text-base print:text-[13px] font-black tracking-wider text-slate-950">
+                    ADMIS
+                  </span>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => isCurrent && updateExtras({ admis: admis === 'oui' ? '' : 'oui' })}
+                      className="flex flex-col items-center cursor-pointer"
+                    >
+                      <span className="w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] bg-white flex items-center justify-center font-black text-xs text-slate-950">
+                        {admis === 'oui' ? '✓' : ''}
+                      </span>
+                      <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
+                        oui
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => isCurrent && updateExtras({ admis: admis === 'non' ? '' : 'non' })}
+                      className="flex flex-col items-center cursor-pointer"
+                    >
+                      <span className="w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] bg-white flex items-center justify-center font-black text-xs text-slate-950">
+                        {admis === 'non' ? '✓' : ''}
+                      </span>
+                      <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
+                        non
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1405,22 +1960,45 @@ export function BulletinsManager({
           </div>
         ) : selectedStudent ? (
           <div className="bg-[var(--color-surface-container-lowest)] p-6 print:p-0 print:bg-white rounded-xl border border-[var(--color-outline-variant)] print:border-none shadow-sm print:shadow-none">
-            <div className="print:hidden flex justify-between items-center mb-6">
+            <div className="print:hidden flex flex-wrap justify-between items-center gap-3 mb-6">
               <p className="text-sm text-[var(--color-on-surface-variant)]">
-                💡 Vous pouvez cliquer sur les cases du tableau ci-dessous pour saisir les notes directement.
+                💡 Vous pouvez cliquer sur toutes les cases et lignes pointillées ci-dessous pour compléter et modifier les notes, coefficients, observations et décisions directement.
               </p>
-              <div className="flex gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                {(selectedLevel === 'primaire' || selectedLevel === 'maternelle') && (
+                  <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-bold">
+                    <span className="px-2 text-slate-600">Moyenne :</span>
+                    <button
+                      type="button"
+                      onClick={() => setPrimaryScale(20)}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        primaryScale === 20 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                      }`}
+                    >
+                      / 20
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrimaryScale(10)}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        primaryScale === 10 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                      }`}
+                    >
+                      / 10
+                    </button>
+                  </div>
+                )}
                 <button
                   onClick={handlePublishPDF}
                   disabled={!selectedStudent || publishStatus === 'loading'}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {publishStatus === 'loading' ? 'Génération...' : publishStatus === 'success' ? '✔ Publié' : publishStatus === 'error' ? '✖ Erreur' : 'Publier vers Espace Parent'}
                 </button>
                 <button
                   onClick={handlePrint}
                   disabled={!selectedStudent}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   Imprimer / PDF
@@ -1428,7 +2006,7 @@ export function BulletinsManager({
                 <button
                   onClick={selectedLevel === 'primaire' || selectedLevel === 'maternelle' ? handleSavePrimary : handleSaveSecondary}
                   disabled={isPending || !selectedStudent}
-                  className="px-4 py-2 bg-[var(--color-primary)] text-white rounded-lg hover:bg-opacity-90 disabled:opacity-50 transition-colors flex items-center gap-2"
+                  className="px-4 py-2 bg-[var(--color-primary)] text-white rounded-lg hover:bg-opacity-90 disabled:opacity-50 transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   {isPending ? 'Enregistrement...' : saveSuccess ? 'Enregistré ✔' : 'Enregistrer'}
                 </button>
@@ -1453,11 +2031,15 @@ export function BulletinsManager({
 
       <style dangerouslySetInnerHTML={{
         __html: `
+        @page {
+          size: A4 portrait;
+          margin: 6mm;
+        }
         @media print {
           .print-container {
             position: static !important;
             width: 100% !important;
-            max-width: 194mm !important;
+            max-width: 196mm !important;
             margin: 0 auto !important;
             padding: 0 !important;
             overflow: visible !important;
@@ -1469,7 +2051,6 @@ export function BulletinsManager({
           .print-input {
             border: none !important;
             background: transparent !important;
-            color: black !important;
             padding: 0 !important;
           }
           /* Print checkboxes beautifully */

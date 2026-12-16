@@ -1,8 +1,19 @@
 import React from 'react'
-import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
+import { Document, Page, Text, View, StyleSheet, Svg, Path } from '@react-pdf/renderer'
+import type { PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
+
+const ROYAL_BLUE = '#1D4ED8'
+const CRIMSON_RED = '#DC2626'
+const DARK_INK = '#111827'
+const GRID_BORDER = '#64748B'
+const SOFT_BG = '#F1F6FD'
+const SOFT_HEADER_BG = '#E7EFFB'
 
 const styles = StyleSheet.create({
-  page: { padding: 24, fontFamily: 'Helvetica', fontSize: 9.5, color: '#000' },
+  // Page A4
+  page: { padding: 20, fontFamily: 'Helvetica', fontSize: 9.5, color: DARK_INK, backgroundColor: '#FFFFFF' },
+
+  // Secondaire styles (conservés personnalisables & identiques)
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, borderBottomWidth: 1.5, borderBottomColor: '#000', paddingBottom: 8 },
   headerCol: { flexDirection: 'column', alignItems: 'center', width: '32%' },
   headerLeft: { flexDirection: 'column', alignItems: 'flex-start', width: '34%' },
@@ -12,7 +23,7 @@ const styles = StyleSheet.create({
   subtitleText: { fontSize: 8.5, fontFamily: 'Helvetica-Oblique' },
   schoolName: { fontSize: 14, fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', textAlign: 'center' },
   bulletinTitle: { fontSize: 9.5, fontFamily: 'Helvetica-Bold', marginTop: 3, textAlign: 'center' },
-  
+
   studentInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, paddingVertical: 7, paddingHorizontal: 10, backgroundColor: '#f9fafb', borderRadius: 4, borderWidth: 1, borderColor: '#d1d5db' },
   infoCol: { flexDirection: 'column', width: '48%' },
   infoColCenter: { flexDirection: 'column', alignItems: 'center', width: '26%' },
@@ -23,10 +34,6 @@ const styles = StyleSheet.create({
   table: { width: '100%', borderWidth: 1, borderColor: '#000', marginBottom: 10 },
   rowHeader: { flexDirection: 'row', backgroundColor: '#e5e7eb', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
   row: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: '#000', fontSize: 8.2 },
-  rowCategory: { backgroundColor: '#f3f4f6', borderBottomWidth: 0.75, borderBottomColor: '#000', paddingVertical: 2.5, paddingHorizontal: 4 },
-  catText: { fontFamily: 'Helvetica-BoldOblique', fontSize: 8.5 },
-  
-  // Secondary cols (total = 100%)
   colSubj: { width: '22%', padding: 3, borderRightWidth: 1, borderRightColor: '#000' },
   colScore: { width: '8%', padding: 3, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
   colMoy: { width: '10%', padding: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
@@ -34,37 +41,438 @@ const styles = StyleSheet.create({
   colProd: { width: '10%', padding: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold', borderRightWidth: 1, borderRightColor: '#000' },
   colProf: { width: '18%', padding: 3, borderRightWidth: 1, borderRightColor: '#000', fontSize: 7.5 },
   colAppr: { width: '26%', padding: 3, fontSize: 7.5, fontFamily: 'Helvetica-Oblique' },
-
-  // Primary cols (35% + 9*6% (54%) + 11% = 100%)
-  colPrimSubj: { width: '35%', paddingVertical: 2.5, paddingHorizontal: 4, borderRightWidth: 1, borderRightColor: '#000' },
-  colPrimMonth: { width: '6%', paddingVertical: 2.5, paddingHorizontal: 2, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
-  colPrimMoy: { width: '11%', paddingVertical: 2.5, paddingHorizontal: 3, textAlign: 'center', backgroundColor: '#e5e7eb', fontFamily: 'Helvetica-Bold' },
-
   rowTotal: { flexDirection: 'row', backgroundColor: '#f3f4f6', borderBottomWidth: 1, borderBottomColor: '#000', fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
   colTotalLabelSec: { width: '38%', padding: 3, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
-  colTotalLabelPrim: { width: '35%', paddingVertical: 2.5, paddingHorizontal: 4, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
-  
+
   statsBox: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginBottom: 15 },
   statItem: { padding: 10, backgroundColor: '#f9fafb', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, alignItems: 'center', width: '45%' },
   statLabel: { fontSize: 9, color: '#4b5563', fontFamily: 'Helvetica-Bold', marginBottom: 4 },
   statValue: { fontSize: 24, fontFamily: 'Helvetica-Bold' },
   statSub: { fontSize: 12, color: '#6b7280', fontFamily: 'Helvetica' },
-
   statsGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 },
   gridItem: { flex: 1, marginHorizontal: 4, padding: 8, backgroundColor: '#f9fafb', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, alignItems: 'center' },
-
   signaturesRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, paddingHorizontal: 10 },
   signBlock: { width: '30%', alignItems: 'center' },
   signTitle: { fontFamily: 'Helvetica-Bold', textDecoration: 'underline', marginBottom: 30, fontSize: 10 },
   signText: { fontSize: 9, textAlign: 'center', marginTop: 10 },
   signTextBold: { fontSize: 9, textAlign: 'center', marginTop: 5, fontFamily: 'Helvetica-Bold' },
-  
   decisionBox: { borderWidth: 1, borderColor: '#000', padding: 6, borderRadius: 4, width: '100%', marginBottom: 10 },
   decisionTitle: { fontFamily: 'Helvetica-Bold', textDecoration: 'underline', marginBottom: 4, fontSize: 9 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
   checkbox: { width: 8, height: 8, borderWidth: 1, borderColor: '#000', marginRight: 4 },
   checkboxFilled: { width: 8, height: 8, backgroundColor: '#000', marginRight: 4 },
-  checkboxLabel: { fontSize: 8 }
+  checkboxLabel: { fontSize: 8 },
+
+  // =========================================================================
+  // MODÈLE OFFICIEL PRIMAIRE (Relevé / Livret Togolais Bleu & Rouge)
+  // =========================================================================
+  primPage: {
+    padding: 14,
+    fontFamily: 'Helvetica',
+    fontSize: 8.5,
+    color: DARK_INK,
+    backgroundColor: '#FFFFFF',
+  },
+  primOuterFrame: {
+    borderWidth: 2,
+    borderColor: ROYAL_BLUE,
+    borderRadius: 12,
+    padding: 3,
+    backgroundColor: SOFT_BG,
+    flex: 1,
+  },
+  primInnerFrame: {
+    borderWidth: 1.2,
+    borderColor: ROYAL_BLUE,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: SOFT_BG,
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  primClassBanner: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  primClassTitle: {
+    fontSize: 13.5,
+    fontFamily: 'Helvetica-Bold',
+    color: ROYAL_BLUE,
+    letterSpacing: 0.6,
+  },
+  primClassValue: {
+    fontSize: 13,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'dotted',
+    borderBottomColor: ROYAL_BLUE,
+    minWidth: 95,
+    paddingHorizontal: 6,
+    textAlign: 'center',
+  },
+  primMetaGrid: {
+    marginBottom: 5,
+  },
+  primMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 3,
+  },
+  primMetaCellLeft: {
+    width: '56%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingRight: 8,
+  },
+  primMetaCellRight: {
+    width: '44%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  primMetaLabel: {
+    fontSize: 8.5,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    marginRight: 3,
+  },
+  primMetaDottedVal: {
+    flex: 1,
+    fontSize: 8.5,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    borderBottomWidth: 0.8,
+    borderBottomStyle: 'dotted',
+    borderBottomColor: '#475569',
+    paddingBottom: 1,
+    minHeight: 11,
+  },
+
+  // Main rounded table container
+  primTableBox: {
+    borderWidth: 1.5,
+    borderColor: DARK_INK,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#F8FBFF',
+  },
+  primTableHeader: {
+    flexDirection: 'row',
+    borderBottomWidth: 1.2,
+    borderBottomColor: DARK_INK,
+    backgroundColor: SOFT_HEADER_BG,
+    minHeight: 44,
+  },
+  primThDisc: {
+    width: '50%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRightWidth: 1.2,
+    borderRightColor: DARK_INK,
+    paddingHorizontal: 4,
+  },
+  primThDiscText: {
+    fontSize: 16,
+    fontFamily: 'Helvetica-Bold',
+    color: ROYAL_BLUE,
+    letterSpacing: 1,
+  },
+  primThCoef: {
+    width: '5%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRightWidth: 1.2,
+    borderRightColor: DARK_INK,
+    paddingVertical: 2,
+  },
+  primThCoefLetter: {
+    fontSize: 7,
+    fontFamily: 'Helvetica-Bold',
+    color: ROYAL_BLUE,
+    lineHeight: 1.05,
+  },
+  primThComps: {
+    width: '45%',
+    flexDirection: 'column',
+  },
+  primThCompsTitleRow: {
+    borderBottomWidth: 0.9,
+    borderBottomColor: DARK_INK,
+    paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primThCompsTitle: {
+    fontSize: 11,
+    fontFamily: 'Helvetica-Bold',
+    color: CRIMSON_RED,
+    letterSpacing: 1.2,
+  },
+  primThTermsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 0.9,
+    borderBottomColor: DARK_INK,
+  },
+  primThTermBox: {
+    width: '33.3333%',
+    paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: 0.9,
+    borderRightColor: DARK_INK,
+  },
+  primThTermText: {
+    fontSize: 7.2,
+    fontFamily: 'Helvetica-Bold',
+    color: ROYAL_BLUE,
+  },
+  primThNumsRow: {
+    flexDirection: 'row',
+    flex: 1,
+  },
+  primThNumCell: {
+    width: '11.1111%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+    borderRightWidth: 0.7,
+    borderRightColor: GRID_BORDER,
+  },
+  primThNumText: {
+    fontSize: 8.5,
+    fontFamily: 'Helvetica-Bold',
+    color: CRIMSON_RED,
+  },
+
+  // Data rows
+  primRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 0.65,
+    borderBottomColor: GRID_BORDER,
+    minHeight: 19,
+    alignItems: 'stretch',
+  },
+  primDiscCell: {
+    width: '50%',
+    paddingHorizontal: 5,
+    justifyContent: 'center',
+    borderRightWidth: 1.2,
+    borderRightColor: DARK_INK,
+  },
+  primDiscText: {
+    fontSize: 8.2,
+    color: DARK_INK,
+  },
+  primCoefCell: {
+    width: '5%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRightWidth: 1.2,
+    borderRightColor: DARK_INK,
+  },
+  primScoreCell: {
+    width: '5%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRightWidth: 0.65,
+    borderRightColor: GRID_BORDER,
+  },
+  primScoreText: {
+    fontSize: 8,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+  },
+
+  // Math grouped row (3 sub-rows)
+  primMathBlock: {
+    flexDirection: 'row',
+    borderBottomWidth: 0.65,
+    borderBottomColor: GRID_BORDER,
+  },
+  primMathLeftLabel: {
+    width: '21%',
+    justifyContent: 'center',
+    paddingLeft: 5,
+  },
+  primMathBraceCol: {
+    width: '4%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  primMathRightSubRows: {
+    width: '75%',
+    flexDirection: 'column',
+  },
+  primMathDiscCol: {
+    width: '50%',
+    flexDirection: 'row',
+    borderRightWidth: 1.2,
+    borderRightColor: DARK_INK,
+    alignItems: 'stretch',
+  },
+  primMathSubDiscRow: {
+    minHeight: 18,
+    justifyContent: 'center',
+    paddingLeft: 3,
+    paddingRight: 4,
+    borderBottomWidth: 0.55,
+    borderBottomColor: '#CBD5E1',
+  },
+  primMathRightGrid: {
+    width: '50%',
+    flexDirection: 'column',
+  },
+  primMathGridRow: {
+    flexDirection: 'row',
+    minHeight: 18,
+    borderBottomWidth: 0.55,
+    borderBottomColor: GRID_BORDER,
+  },
+
+  // Summary rows (TOTAL, MOYENNE, RANG)
+  primSummaryRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 0.85,
+    borderBottomColor: DARK_INK,
+    backgroundColor: SOFT_HEADER_BG,
+    minHeight: 20,
+    alignItems: 'stretch',
+  },
+  primSummaryLabel: {
+    fontSize: 9,
+    fontFamily: 'Helvetica-Bold',
+    color: CRIMSON_RED,
+    letterSpacing: 0.4,
+  },
+  primSummaryValText: {
+    fontSize: 7.4,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+  },
+
+  // Annual pill bar
+  primAnnualPill: {
+    marginTop: 6,
+    borderWidth: 1.3,
+    borderColor: DARK_INK,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FBFF',
+  },
+  primAnnualHalf: {
+    width: '48%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  primAnnualLabel: {
+    fontSize: 9,
+    fontFamily: 'Helvetica-Bold',
+    color: CRIMSON_RED,
+    marginRight: 4,
+  },
+  primAnnualValue: {
+    flex: 1,
+    fontSize: 9,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    borderBottomWidth: 0.8,
+    borderBottomStyle: 'dotted',
+    borderBottomColor: '#475569',
+    textAlign: 'center',
+    paddingBottom: 1,
+    minHeight: 11,
+  },
+
+  // Bottom Observations & ADMIS
+  primFooterColumns: {
+    marginTop: 6,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  primFooterCol: {
+    width: '48.5%',
+    flexDirection: 'column',
+  },
+  primObsTitle: {
+    fontSize: 8.3,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    marginBottom: 3,
+  },
+  primObsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginBottom: 3.5,
+  },
+  primObsTerm: {
+    fontSize: 7.8,
+    color: DARK_INK,
+    width: 60,
+  },
+  primObsDotted: {
+    flex: 1,
+    fontSize: 7.8,
+    color: DARK_INK,
+    borderBottomWidth: 0.8,
+    borderBottomStyle: 'dotted',
+    borderBottomColor: '#475569',
+    paddingBottom: 1,
+    minHeight: 10,
+  },
+  primAdmisOuter: {
+    marginTop: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: ROYAL_BLUE,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FBFF',
+  },
+  primAdmisTitle: {
+    fontSize: 13,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    letterSpacing: 1,
+  },
+  primAdmisChoiceWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  primAdmisChoice: {
+    alignItems: 'center',
+  },
+  primAdmisBox: {
+    width: 30,
+    height: 17,
+    borderWidth: 1,
+    borderColor: CRIMSON_RED,
+    borderRadius: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    marginBottom: 1,
+  },
+  primAdmisBoxTick: {
+    fontSize: 11,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+  },
+  primAdmisChoiceLabel: {
+    fontSize: 10.5,
+    fontFamily: 'Helvetica-Bold',
+    color: CRIMSON_RED,
+  },
 })
 
 export type BulletinData = {
@@ -74,7 +482,7 @@ export type BulletinData = {
   schoolName: string
   academicYear: string
   termOrMonth: string
-  
+
   // Secondary specific
   secondaryRows?: Array<{
     id: string; name: string; cScore: string; compScore: string; moy: number | null; coefficient: number; produit: number | null; appr: string; profName?: string
@@ -86,15 +494,38 @@ export type BulletinData = {
   totalStudents?: number | string
   stats?: { min: string; max: string; annual: string; t1?: string; t2?: string; annual_t3?: string }
   footerInfo?: { appreciation: string; decision: string }
-  
-  // Primary specific
+
+  // Primary specific (legacy fields preserved + new template fields)
   primaryCategories?: Record<string, Array<{
     id: string; name: string; monthScores: Record<string, string>; avg: string; maxScore?: number
   }>>
+  primaryRows?: Array<{
+    key: string
+    label: string
+    mathGroup?: 'start' | 'middle' | 'end'
+    coef: string
+    monthScores: Record<string, string>
+  }>
+  primaryScale?: 10 | 20
+  primaryExtras?: PrimaryBulletinExtras
+  effectif?: string
+  teacherName?: string
+  entryDate?: string
+  annualAvg?: string
+  annualRank?: string
   months?: number[]
   monthTotals?: Record<string, string>
   monthAvgs?: Record<string, string>
   monthRanks?: Record<string, string>
+}
+
+function fmtCompact(raw?: string): string {
+  if (!raw) return ''
+  const num = Number(raw.replace(',', '.'))
+  if (!isNaN(num)) {
+    return num.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',')
+  }
+  return raw
 }
 
 function renderSecondaryTable(data: BulletinData) {
@@ -127,58 +558,6 @@ function renderSecondaryTable(data: BulletinData) {
         <Text style={styles.colCoef}>{data.totalCoef}</Text>
         <Text style={styles.colProd}>{data.totalProduct?.toFixed(2)}</Text>
         <Text style={{ width: '44%' }}></Text>
-      </View>
-    </View>
-  )
-}
-
-function renderPrimaryTable(data: BulletinData) {
-  const months = data.months || [1,2,3,4,5,6,7,8,9];
-  return (
-    <View style={styles.table}>
-      <View style={styles.rowHeader}>
-        <Text style={styles.colPrimSubj}>DISCIPLINES</Text>
-        {months.map(m => (
-          <Text key={m} style={styles.colPrimMonth}>{m}e</Text>
-        ))}
-        <Text style={styles.colPrimMoy}>MOY.</Text>
-      </View>
-      {data.primaryCategories && Object.entries(data.primaryCategories).map(([cat, subjs]) => (
-        <React.Fragment key={cat}>
-          <View style={styles.rowCategory}>
-            <Text style={styles.catText}>{cat}</Text>
-          </View>
-          {subjs.map(subj => (
-            <View key={subj.id} style={styles.row}>
-              <Text style={styles.colPrimSubj}>{subj.name}{subj.maxScore ? ` (/${subj.maxScore})` : ''}</Text>
-              {months.map(m => (
-                <Text key={m} style={styles.colPrimMonth}>{subj.monthScores[m] || ''}</Text>
-              ))}
-              <Text style={styles.colPrimMoy}>{subj.avg ? `${subj.avg}${subj.maxScore ? `/${subj.maxScore}` : ''}` : ''}</Text>
-            </View>
-          ))}
-        </React.Fragment>
-      ))}
-      <View style={styles.rowTotal}>
-        <Text style={styles.colTotalLabelPrim}>Total des points</Text>
-        {months.map(m => (
-          <Text key={m} style={styles.colPrimMonth}>{data.monthTotals?.[m] || ''}</Text>
-        ))}
-        <Text style={styles.colPrimMoy}></Text>
-      </View>
-      <View style={styles.rowTotal}>
-        <Text style={styles.colTotalLabelPrim}>Moyenne / 10</Text>
-        {months.map(m => (
-          <Text key={m} style={[styles.colPrimMonth, { color: '#1e40af' }]}>{data.monthAvgs?.[m] || ''}</Text>
-        ))}
-        <Text style={styles.colPrimMoy}></Text>
-      </View>
-      <View style={styles.rowTotal}>
-        <Text style={styles.colTotalLabelPrim}>Rang</Text>
-        {months.map(m => (
-          <Text key={m} style={styles.colPrimMonth}>{data.monthRanks?.[m] || ''}</Text>
-        ))}
-        <Text style={styles.colPrimMoy}></Text>
       </View>
     </View>
   )
@@ -225,12 +604,12 @@ function SecondaryFooter({ data }: { data: BulletinData }) {
             <Text style={styles.decisionTitle}>Décision du conseil</Text>
             <View style={styles.checkboxRow}><View style={avg >= 14 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Félicitations</Text></View>
             <View style={styles.checkboxRow}><View style={avg >= 12 && avg < 14 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Encouragements</Text></View>
-            <View style={styles.checkboxRow}><View style={avg >= 10 && avg < 12 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Tableau d'honneur</Text></View>
+            <View style={styles.checkboxRow}><View style={avg >= 10 && avg < 12 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Tableau d&apos;honneur</Text></View>
             <View style={styles.checkboxRow}><View style={avg > 0 && avg < 10 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Avertissement</Text></View>
           </View>
         </View>
         <View style={styles.signBlock}>
-          <Text style={styles.signTitle}>Le Chef d'Établissement</Text>
+          <Text style={styles.signTitle}>Le Chef d&apos;Établissement</Text>
           <Text style={styles.signTextBold}>Décision :</Text>
           <Text style={styles.signText}>{data.footerInfo?.decision || ''}</Text>
         </View>
@@ -239,73 +618,383 @@ function SecondaryFooter({ data }: { data: BulletinData }) {
   )
 }
 
-function PrimaryFooter({ data }: { data: BulletinData }) {
+function PrimaryOfficialPage({ data }: { data: BulletinData }) {
+  const months = data.months || [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const extras = data.primaryExtras || {}
+  const rows = data.primaryRows || []
+
+  const classDisplay = extras.classLabel || data.cls.name || ''
+  const schoolDisplay = extras.schoolLabel || data.schoolName || ''
+  const yearDisplay = (extras.academicYearLabel || data.academicYear || '').replace('-', ' / ')
+  const studentDisplay = `${data.student.last_name || ''} ${data.student.first_name || ''}`.trim()
+  const matriculeDisplay = extras.matricule || data.student.matricule || ''
+  const entryDateDisplay = extras.entryDate || data.entryDate || ''
+  const teacherDisplay = extras.teacherName || data.teacherName || ''
+  const effectifDisplay = extras.effectif || data.effectif || ''
+  const annualAvgDisplay = fmtCompact(extras.annualAvg || data.annualAvg || '')
+  const annualRankDisplay = extras.annualRank || data.annualRank || ''
+
+  const dirObs = extras.dirObs || ['', '', '']
+  const masterObs = extras.masterObs || ['', '', '']
+  const parentSign = extras.parentSign || ['', '', '']
+  const admis = extras.admis || ''
+
+  // Grouper les 3 lignes Mathématiques (calcul_mental, probleme, calcul_ecrit) ensemble
+  const renderRows: React.ReactNode[] = []
+  let idx = 0
+  while (idx < rows.length) {
+    const r = rows[idx]
+    if (r.mathGroup === 'start' && idx + 2 < rows.length) {
+      const mathSubRows = [rows[idx], rows[idx + 1], rows[idx + 2]]
+      renderRows.push(
+        <View key="math-group" style={styles.primMathBlock}>
+          <View style={styles.primMathDiscCol}>
+            <View style={styles.primMathLeftLabel}>
+              <Text style={styles.primDiscText}>Mathématiques</Text>
+            </View>
+            <View style={styles.primMathBraceCol}>
+              <Svg width="10" height="48" viewBox="0 0 12 60">
+                <Path
+                  d="M 10 2 C 5 2 5 10 5 20 C 5 27 2 29 1 30 C 2 31 5 33 5 40 C 5 50 5 58 10 58"
+                  stroke={DARK_INK}
+                  strokeWidth="1.3"
+                  fill="none"
+                />
+              </Svg>
+            </View>
+            <View style={styles.primMathRightSubRows}>
+              {mathSubRows.map((sub, sIdx) => (
+                <View
+                  key={sub.key}
+                  style={[
+                    styles.primMathSubDiscRow,
+                    sIdx === 2 ? { borderBottomWidth: 0 } : {},
+                  ]}
+                >
+                  <Text style={styles.primDiscText}>{sub.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={styles.primMathRightGrid}>
+            {mathSubRows.map((sub, sIdx) => (
+              <View
+                key={sub.key}
+                style={[
+                  styles.primMathGridRow,
+                  sIdx === 2 ? { borderBottomWidth: 0 } : {},
+                ]}
+              >
+                <View style={[styles.primCoefCell, { width: '10%' }]}>
+                  <Text style={styles.primScoreText}>{sub.coef}</Text>
+                </View>
+                {months.map((m, mIdx) => (
+                  <View
+                    key={m}
+                    style={[
+                      styles.primScoreCell,
+                      { width: '10%' },
+                      mIdx === 8 ? { borderRightWidth: 0 } : {},
+                    ]}
+                  >
+                    <Text style={styles.primScoreText}>{fmtCompact(sub.monthScores[m])}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </View>
+      )
+      idx += 3
+      continue
+    }
+
+    renderRows.push(
+      <View key={r.key} style={styles.primRow}>
+        <View style={styles.primDiscCell}>
+          <Text style={styles.primDiscText}>{r.label}</Text>
+        </View>
+        <View style={styles.primCoefCell}>
+          <Text style={styles.primScoreText}>{r.coef}</Text>
+        </View>
+        {months.map((m, mIdx) => (
+          <View
+            key={m}
+            style={[
+              styles.primScoreCell,
+              mIdx === 8 ? { borderRightWidth: 0 } : {},
+            ]}
+          >
+            <Text style={styles.primScoreText}>{fmtCompact(r.monthScores[m])}</Text>
+          </View>
+        ))}
+      </View>
+    )
+    idx++
+  }
+
   return (
-    <View style={styles.signaturesRow}>
-      <View style={styles.signBlock}>
-        <Text style={styles.signTitle}>Le Titulaire</Text>
-        <Text style={styles.signTextBold}>Appréciation :</Text>
-        <Text style={styles.signText}>{data.footerInfo?.appreciation || ''}</Text>
+    <Page size="A4" style={styles.primPage}>
+      <View style={styles.primOuterFrame}>
+        <View style={styles.primInnerFrame}>
+          {/* En-tête CLASSE + Informations */}
+          <View>
+            <View style={styles.primClassBanner}>
+              <Text style={styles.primClassTitle}>CLASSE : </Text>
+              <Text style={styles.primClassValue}>{classDisplay}</Text>
+            </View>
+
+            <View style={styles.primMetaGrid}>
+              <View style={styles.primMetaRow}>
+                <View style={styles.primMetaCellLeft}>
+                  <Text style={styles.primMetaLabel}>Ecole :</Text>
+                  <Text style={styles.primMetaDottedVal}>{schoolDisplay}</Text>
+                </View>
+                <View style={styles.primMetaCellRight}>
+                  <Text style={styles.primMetaLabel}>Année Scolaire :</Text>
+                  <Text style={styles.primMetaDottedVal}>{yearDisplay}</Text>
+                </View>
+              </View>
+
+              <View style={styles.primMetaRow}>
+                <View style={styles.primMetaCellLeft}>
+                  <Text style={styles.primMetaLabel}>Nom et Prénom(s) :</Text>
+                  <Text style={styles.primMetaDottedVal}>{studentDisplay}</Text>
+                </View>
+                <View style={styles.primMetaCellRight}>
+                  <Text style={styles.primMetaLabel}>N° Matricule :</Text>
+                  <Text style={styles.primMetaDottedVal}>{matriculeDisplay}</Text>
+                </View>
+              </View>
+
+              <View style={styles.primMetaRow}>
+                <View style={styles.primMetaCellLeft}>
+                  <Text style={styles.primMetaLabel}>Date d&apos;entrée :</Text>
+                  <Text style={styles.primMetaDottedVal}>{entryDateDisplay}</Text>
+                </View>
+                <View style={styles.primMetaCellRight}>
+                  <Text style={styles.primMetaLabel}>Effectif :</Text>
+                  <Text style={styles.primMetaDottedVal}>{effectifDisplay}</Text>
+                </View>
+              </View>
+
+              <View style={styles.primMetaRow}>
+                <View style={{ width: '100%', flexDirection: 'row', alignItems: 'flex-end' }}>
+                  <Text style={styles.primMetaLabel}>Chargé du cours :</Text>
+                  <Text style={styles.primMetaDottedVal}>{teacherDisplay}</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Tableau Principal */}
+            <View style={styles.primTableBox}>
+              {/* Header */}
+              <View style={styles.primTableHeader}>
+                <View style={styles.primThDisc}>
+                  <Text style={styles.primThDiscText}>DISCIPLINES</Text>
+                </View>
+                <View style={styles.primThCoef}>
+                  <Text style={styles.primThCoefLetter}>C</Text>
+                  <Text style={styles.primThCoefLetter}>O</Text>
+                  <Text style={styles.primThCoefLetter}>E</Text>
+                  <Text style={styles.primThCoefLetter}>F</Text>
+                </View>
+                <View style={styles.primThComps}>
+                  <View style={styles.primThCompsTitleRow}>
+                    <Text style={styles.primThCompsTitle}>COMPOSITIONS</Text>
+                  </View>
+                  <View style={styles.primThTermsRow}>
+                    <View style={styles.primThTermBox}>
+                      <Text style={styles.primThTermText}>1er Trimestre</Text>
+                    </View>
+                    <View style={styles.primThTermBox}>
+                      <Text style={styles.primThTermText}>2e Trimestre</Text>
+                    </View>
+                    <View style={[styles.primThTermBox, { borderRightWidth: 0 }]}>
+                      <Text style={styles.primThTermText}>3e Trimestre</Text>
+                    </View>
+                  </View>
+                  <View style={styles.primThNumsRow}>
+                    {months.map((m, mIdx) => (
+                      <View
+                        key={m}
+                        style={[
+                          styles.primThNumCell,
+                          mIdx === 8 ? { borderRightWidth: 0 } : {},
+                        ]}
+                      >
+                        <Text style={styles.primThNumText}>{m}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </View>
+
+              {/* Discipline Rows */}
+              {renderRows}
+
+              {/* TOTAL / MOYENNE / RANG */}
+              <View style={styles.primSummaryRow}>
+                <View style={styles.primDiscCell}>
+                  <Text style={styles.primSummaryLabel}>TOTAL</Text>
+                </View>
+                <View style={styles.primCoefCell}>
+                  <Text style={styles.primSummaryValText}></Text>
+                </View>
+                {months.map((m, mIdx) => (
+                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                    <Text style={styles.primSummaryValText}>{fmtCompact(data.monthTotals?.[m])}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.primSummaryRow}>
+                <View style={styles.primDiscCell}>
+                  <Text style={styles.primSummaryLabel}>MOYENNE</Text>
+                </View>
+                <View style={styles.primCoefCell}>
+                  <Text style={styles.primSummaryValText}></Text>
+                </View>
+                {months.map((m, mIdx) => (
+                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                    <Text style={[styles.primSummaryValText, { color: ROYAL_BLUE }]}>
+                      {fmtCompact(data.monthAvgs?.[m])}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={[styles.primSummaryRow, { borderBottomWidth: 0 }]}>
+                <View style={styles.primDiscCell}>
+                  <Text style={styles.primSummaryLabel}>RANG</Text>
+                </View>
+                <View style={styles.primCoefCell}>
+                  <Text style={styles.primSummaryValText}></Text>
+                </View>
+                {months.map((m, mIdx) => (
+                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                    <Text style={styles.primSummaryValText}>{data.monthRanks?.[m] || ''}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+
+          {/* Moy. Annuelle & Rang Annuel + Observations + ADMIS */}
+          <View>
+            <View style={styles.primAnnualPill}>
+              <View style={styles.primAnnualHalf}>
+                <Text style={styles.primAnnualLabel}>Moy. Annuelle :</Text>
+                <Text style={styles.primAnnualValue}>{annualAvgDisplay}</Text>
+              </View>
+              <View style={styles.primAnnualHalf}>
+                <Text style={styles.primAnnualLabel}>Rang Annuel :</Text>
+                <Text style={styles.primAnnualValue}>{annualRankDisplay}</Text>
+              </View>
+            </View>
+
+            <View style={styles.primFooterColumns}>
+              {/* Colonne Gauche : Directeur & Signatures Parents */}
+              <View style={styles.primFooterCol}>
+                <Text style={styles.primObsTitle}>Observations générales du Directeur :</Text>
+                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
+                  <View key={lbl} style={styles.primObsRow}>
+                    <Text style={styles.primObsTerm}>{lbl}</Text>
+                    <Text style={styles.primObsDotted}>{dirObs[i] || ''}</Text>
+                  </View>
+                ))}
+
+                <Text style={[styles.primObsTitle, { marginTop: 4 }]}>Signatures du parent :</Text>
+                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
+                  <View key={`ps-${lbl}`} style={styles.primObsRow}>
+                    <Text style={styles.primObsTerm}>{lbl}</Text>
+                    <Text style={styles.primObsDotted}>{parentSign[i] || ''}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Colonne Droite : Maître & ADMIS */}
+              <View style={styles.primFooterCol}>
+                <Text style={styles.primObsTitle}>Observations générales du Maître :</Text>
+                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
+                  <View key={`mo-${lbl}`} style={styles.primObsRow}>
+                    <Text style={styles.primObsTerm}>{lbl}</Text>
+                    <Text style={styles.primObsDotted}>{masterObs[i] || ''}</Text>
+                  </View>
+                ))}
+
+                <View style={styles.primAdmisOuter}>
+                  <Text style={styles.primAdmisTitle}>ADMIS</Text>
+                  <View style={styles.primAdmisChoiceWrap}>
+                    <View style={styles.primAdmisChoice}>
+                      <View style={styles.primAdmisBox}>
+                        <Text style={styles.primAdmisBoxTick}>{admis === 'oui' ? 'X' : ''}</Text>
+                      </View>
+                      <Text style={styles.primAdmisChoiceLabel}>oui</Text>
+                    </View>
+                    <View style={styles.primAdmisChoice}>
+                      <View style={styles.primAdmisBox}>
+                        <Text style={styles.primAdmisBoxTick}>{admis === 'non' ? 'X' : ''}</Text>
+                      </View>
+                      <Text style={styles.primAdmisChoiceLabel}>non</Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
       </View>
-      <View style={styles.signBlock}>
-        {/* Stamp placeholder */}
-      </View>
-      <View style={styles.signBlock}>
-        <Text style={styles.signTitle}>Le Directeur / La Directrice</Text>
-        <Text style={styles.signTextBold}>Décision :</Text>
-        <Text style={styles.signText}>{data.footerInfo?.decision || ''}</Text>
-      </View>
-    </View>
+    </Page>
   )
 }
 
 export function BulletinPage({ data }: { data: BulletinData }) {
+  if (data.level === 'primaire' || data.level === 'maternelle') {
+    return <PrimaryOfficialPage data={data} />
+  }
+
   return (
-      <Page size="A4" style={styles.page}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.titleText}>RÉPUBLIQUE TOGOLAISE</Text>
-            <Text style={styles.subtitleText}>Travail - Liberté - Patrie</Text>
-          </View>
-          <View style={styles.headerCol}>
-            <Text style={styles.schoolName}>{data.schoolName}</Text>
-            <Text style={styles.bulletinTitle}>
-              {data.level === 'primaire' || data.level === 'maternelle' 
-                ? 'LIVRET SCOLAIRE' 
-                : data.level === 'lycee' 
-                  ? 'BULLETIN DE NOTES DU LYCÉE' 
-                  : data.level === 'college' 
-                    ? 'BULLETIN DE NOTES DU COLLÈGE' 
-                    : 'BULLETIN DE NOTES'}
-            </Text>
-          </View>
-          <View style={styles.headerRight}>
-            <Text style={styles.yearText}>Année Scolaire : {data.academicYear}</Text>
-            {(data.level === 'secondaire' || data.level === 'college' || data.level === 'lycee') && (
-              <Text style={styles.subtitleText}>{data.termOrMonth.replace(/_/g, ' ').toUpperCase()}</Text>
-            )}
-          </View>
+    <Page size="A4" style={styles.page}>
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <Text style={styles.titleText}>RÉPUBLIQUE TOGOLAISE</Text>
+          <Text style={styles.subtitleText}>Travail - Liberté - Patrie</Text>
         </View>
-
-        <View style={styles.studentInfo}>
-          <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>Nom et Prénom(s)</Text>
-            <Text style={styles.infoValue}>{data.student.last_name} {data.student.first_name}</Text>
-          </View>
-          <View style={styles.infoColCenter}>
-            <Text style={styles.infoLabel}>Classe</Text>
-            <Text style={styles.infoValue}>{data.cls.name}</Text>
-          </View>
-          <View style={styles.infoColRight}>
-            <Text style={styles.infoLabel}>Matricule</Text>
-            <Text style={styles.infoValue}>{data.student.matricule}</Text>
-          </View>
+        <View style={styles.headerCol}>
+          <Text style={styles.schoolName}>{data.schoolName}</Text>
+          <Text style={styles.bulletinTitle}>
+            {data.level === 'lycee'
+              ? 'BULLETIN DE NOTES DU LYCÉE'
+              : data.level === 'college'
+                ? 'BULLETIN DE NOTES DU COLLÈGE'
+                : 'BULLETIN DE NOTES'}
+          </Text>
         </View>
+        <View style={styles.headerRight}>
+          <Text style={styles.yearText}>Année Scolaire : {data.academicYear}</Text>
+          <Text style={styles.subtitleText}>{data.termOrMonth.replace(/_/g, ' ').toUpperCase()}</Text>
+        </View>
+      </View>
 
-        {data.level === 'primaire' || data.level === 'maternelle' ? renderPrimaryTable(data) : renderSecondaryTable(data)}
-        {data.level === 'primaire' || data.level === 'maternelle' ? <PrimaryFooter data={data} /> : <SecondaryFooter data={data} />}
-        
-      </Page>
+      <View style={styles.studentInfo}>
+        <View style={styles.infoCol}>
+          <Text style={styles.infoLabel}>Nom et Prénom(s)</Text>
+          <Text style={styles.infoValue}>{data.student.last_name} {data.student.first_name}</Text>
+        </View>
+        <View style={styles.infoColCenter}>
+          <Text style={styles.infoLabel}>Classe</Text>
+          <Text style={styles.infoValue}>{data.cls.name}</Text>
+        </View>
+        <View style={styles.infoColRight}>
+          <Text style={styles.infoLabel}>Matricule</Text>
+          <Text style={styles.infoValue}>{data.student.matricule}</Text>
+        </View>
+      </View>
+
+      {renderSecondaryTable(data)}
+      <SecondaryFooter data={data} />
+    </Page>
   )
 }
 

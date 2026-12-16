@@ -358,8 +358,9 @@ export function isProblemeSubject(subjectName: string): boolean {
 
 export function isDicteeQuestionsSubject(subjectName: string): boolean {
   const s = (subjectName || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  // Ne pas confondre avec rédaction / production d'écrit
-  if (s.includes('redact') || s.includes('produis')) return false;
+  // Ne pas confondre avec rédaction / production d'écrit ni avec "Copie"
+  if (s.includes('redact') || s.includes('produis') || s.includes('produire')) return false;
+  if (s.includes('copie') && !s.includes('dictee')) return false;
   return s.includes('dictee') || s.includes('ecrire les mots');
 }
 
@@ -398,23 +399,114 @@ export function isLectureSubject(subjectName: string): boolean {
  */
 export function getPrimarySubjectOrder(name: string): number {
   const n = (name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (n.includes('copie') && !n.includes('dictee')) return 38;
   if (n.includes('ecrire les mots') || n.includes('dictee')) return 10;
-  if (n.includes('produis un texte') || n.includes('redact')) return 20;
-  if (n.includes('lecture') && !n.includes('etude')) return 30;
-  if (n.includes('etude de texte') || n.includes('etude texte')) return 35; // IMMÉDIATEMENT APRÈS LA LECTURE
+  if (n.includes('produis un texte') || n.includes('produire un texte') || n.includes('redact')) return 20;
+  if (n.includes('lecture') && !n.includes('etude') && !n.includes('comprehension')) return 30;
+  if (n.includes('etude de texte') || n.includes('etude texte') || n.includes('comprehension')) return 35; // IMMÉDIATEMENT APRÈS LA LECTURE
   if (n.includes('parler') || n.includes('langage')) return 40;
   if (n.includes('calcul ecrit')) return 50;
   if (n.includes('calcul mental')) return 60;
   if (n.includes('problem')) return 70;
-  if (n.includes('science') || n.includes('histoire') || n.includes('geo')) return 80;
-  if (n.includes('sociale') || n.includes('ecm')) return 90;
   if (n.includes('technologie') || n.includes('edusivip')) return 100;
-  if (n.includes('plastique') || n.includes('dessin')) return 110;
-  if (n.includes('chant')) return 120;
-  if (n.includes('recitation')) return 130;
+  if (n.includes('sociale') || n.includes('ecm')) return 90;
+  if (n.includes('science') || n.includes('histoire') || n.includes('geo')) return 80;
+  if (n.includes('plastique') || n.includes('dessin') || n.includes('edu. art')) return 110;
+  if (n.includes('chant') || n.includes('musicale')) return 120;
+  if (n.includes('recitation') || n.includes('apprends a dire')) return 130;
   if (n.includes('anglais')) return 140;
   if (n.includes('eps') || n.includes('sport')) return 150;
   return 200;
+}
+
+/**
+ * Détermine si une discipline primaire doit apparaître dans la grille de Saisie des notes
+ * selon le niveau de la classe (CP vs CE vs CM) :
+ * - CP (CP1, CP2, CI) : masquer Sciences Humaines, Je produis un texte, Sciences et Technologie, Éducation Sociale.
+ * - CE (CE1, CE2) : masquer Je sais parler (Langage oral).
+ * - CM (CM1, CM2) & autres : toutes les disciplines affichées.
+ * Note : Le bulletin / relevé scolaire continue d'afficher toutes les lignes (celles non composées restent vides).
+ */
+export function isPrimarySubjectAllowedForClass(
+  subjectName: string,
+  className?: string,
+  classLevel?: string
+): boolean {
+  const level = detectPrimaryLevel(className, classLevel);
+  if (level !== 'CP' && level !== 'CE') return true;
+
+  const n = (subjectName || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+  if (level === 'CP') {
+    const isSciHum =
+      n.includes('sciences humaines') ||
+      n.includes('science humaine') ||
+      n.includes('histoire') ||
+      n.includes('geographie');
+    const isProduisTexte =
+      n.includes('produis un texte') ||
+      n.includes('produire un texte') ||
+      n.includes('redact') ||
+      n.includes('constru');
+    const isSciTech =
+      n.includes('sciences et technologie') ||
+      n.includes('science et technologie') ||
+      n.includes('edusivip');
+    const isEduSoc =
+      n.includes('education sociale') ||
+      n === 'ecm' ||
+      n.includes('(ecm)');
+
+    return !(isSciHum || isProduisTexte || isSciTech || isEduSoc);
+  }
+
+  // Niveau CE (CE1, CE2) : ne fait pas Langage / Langue orale ("Je sais parler")
+  const isLangage =
+    (n.includes('parler') || n.includes('langage') || n === 'langue' || n.startsWith('langue ')) &&
+    !n.includes('anglais') &&
+    !n.includes('francais');
+
+  return !isLangage;
+}
+
+/**
+ * Résout le barème maximal effectif d'une matière primaire en tenant compte d'éventuelles notes
+ * explicitement importées/enregistrées sur /10 (ex: Problème noté sur /10 en CE1 dans un fichier Excel),
+ * tout en conservant le barème officiel (/10 ou /20) pour toute saisie manuelle standard ou note > 10.
+ */
+export function resolvePrimarySubjectMaxScore(params: {
+  subjectName: string;
+  className?: string;
+  classLevel?: string;
+  subjectGrades?: Array<{ score?: number | null; max_score?: number | null }>;
+}): number {
+  const { subjectName, className, classLevel, subjectGrades } = params;
+  const officialMax = getPrimarySubjectMaxScore(subjectName, className, classLevel);
+  if (!subjectGrades || subjectGrades.length === 0) return officialMax;
+
+  let hasOver10 = false;
+  let hasSavedMax = false;
+  let allSavedMaxLe10 = true;
+
+  for (const g of subjectGrades) {
+    const score = g.score !== null && g.score !== undefined ? Number(g.score) : NaN;
+    if (!isNaN(score) && score > 10) {
+      hasOver10 = true;
+      break;
+    }
+    if (g.max_score !== null && g.max_score !== undefined && !isNaN(Number(g.max_score))) {
+      hasSavedMax = true;
+      if (Number(g.max_score) > 10) {
+        allSavedMaxLe10 = false;
+      }
+    } else {
+      allSavedMaxLe10 = false;
+    }
+  }
+
+  if (hasOver10) return Math.max(officialMax, 20);
+  if (hasSavedMax && allSavedMaxLe10) return 10;
+  return officialMax;
 }
 
 /**
@@ -694,6 +786,7 @@ export function computePrimaryMonthClassRanks(params: {
     }
   }
 
+  const studentIdSet = new Set(students.map(s => s.id));
   const result: Record<number, Record<string, StudentRankResult>> = {};
 
   for (let m = 1; m <= 9; m++) {
@@ -719,7 +812,9 @@ export function computePrimaryMonthClassRanks(params: {
         if (stu.id === activeStudentId && localScoresOverride && localScoresOverride[`${subj.id}_${m}`] !== undefined) {
           valStr = localScoresOverride[`${subj.id}_${m}`];
         } else {
-          const g = primaryGrades.find(g => g.student_id === stu.id && g.subject_id === subj.id && g.month_number === m);
+          const g = primaryGrades.find(g => g.student_id === stu.id && g.subject_id === subj.id && g.month_number === m) as
+            | { score: number; max_score?: number | null }
+            | undefined;
           if (g && typeof g.score === 'number' && !isNaN(g.score)) {
             valStr = g.score.toString();
           }
@@ -727,7 +822,15 @@ export function computePrimaryMonthClassRanks(params: {
 
         const score = parseFloat(valStr);
         if (!isNaN(score)) {
-          const maxS = getPrimarySubjectMaxScore(subj.name, className, classLevel);
+          const monthGradesForSubj = primaryGrades.filter(
+            pg => pg.subject_id === subj.id && pg.month_number === m && studentIdSet.has(pg.student_id)
+          ) as Array<{ score?: number | null; max_score?: number | null }>;
+          const maxS = resolvePrimarySubjectMaxScore({
+            subjectName: subj.name,
+            className,
+            classLevel,
+            subjectGrades: monthGradesForSubj,
+          });
           totalPoints += score;
           maxPossible += maxS;
           count++;

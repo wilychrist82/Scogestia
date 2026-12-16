@@ -807,17 +807,38 @@ export function parseExcelWorkbookGrades(
     return n === 'questions' || n === 'question'
   })
 
+  // Si un fichier primaire contient plusieurs lignes (>= 3) et qu'AUCUNE discipline de la feuille ne dépasse 10,
+  // toutes les disciplines sont manifestement notées sur /10 (ex: CE1 14 matières /10 => Total ÷ 7, jamais 7,5).
+  const anyColOver10 = disciplineCandidates.some(dc => (colMaxObserved[dc.colIndex] ?? 0) > 10)
+  const colGradedCounts: Record<number, number> = {}
+  for (const dc of disciplineCandidates) {
+    let cnt = 0
+    for (const r of parsedRows) {
+      const v = r.scoresByColIndex[dc.colIndex]
+      if (v !== null && v !== undefined && !isNaN(v)) cnt++
+    }
+    colGradedCounts[dc.colIndex] = cnt
+  }
+  const sheetIsAllOutOf10 = parsedRows.length >= 3 && !anyColOver10
+
   const columns: ParsedExcelColumn[] = disciplineCandidates.map(dc => {
     const maxObserved = colMaxObserved[dc.colIndex] ?? 0
+    const gradedCnt = colGradedCounts[dc.colIndex] ?? 0
     const normCol = normalizeImportText(dc.cleanName)
     const isSplitDicteeOnly =
       hasSeparateQuestionsCol &&
       (normCol.includes('ecrire les mots') || normCol === 'dictee') &&
-      !normCol.includes('question')
+      !normCol.includes('question') &&
+      !normCol.includes('copie')
     const curriculumMax = isSplitDicteeOnly
       ? 10
       : getPrimarySubjectMaxScore(dc.cleanName, options?.className, options?.classLevel)
-    const suggestedMaxScore = maxObserved > 10 ? 20 : curriculumMax
+    const suggestedMaxScore =
+      maxObserved > 10
+        ? 20
+        : sheetIsAllOutOf10 || (gradedCnt >= 10 && maxObserved <= 10)
+          ? 10
+          : curriculumMax
     return {
       colIndex: dc.colIndex,
       rawHeader: dc.rawHeader,
@@ -844,24 +865,32 @@ export function parseExcelWorkbookGrades(
 
 const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[] }> = [
   {
-    excelAliases: ['je sais ecrire les mots', 'dictee', 'ecrire les mots'],
-    dbAliases: ['je sais ecrire les mots', 'dictee'],
+    excelAliases: ['copie'],
+    dbAliases: ['copie'],
   },
   {
-    excelAliases: ['je produis un texte', 'redaction', 'production ecrite', 'expression ecrite'],
+    excelAliases: ['dictee', 'ecrire les mots'],
+    dbAliases: ['dictee', 'je sais ecrire les mots'],
+  },
+  {
+    excelAliases: ['je produis un texte', 'redaction', 'production ecrite', 'expression ecrite', 'constru'],
     dbAliases: ['je produis un texte', 'redaction'],
   },
   {
-    excelAliases: ['etude de texte', 'etude texte'],
+    excelAliases: ['etude de texte', 'etude texte', 'comprehension'],
     dbAliases: ['etude de texte', 'etude texte'],
   },
   {
-    excelAliases: ['j apprends a lire', 'lecture'],
+    excelAliases: ['j apprends a lire', 'lecture', 'je sais lire'],
     dbAliases: ['lecture'],
   },
   {
-    excelAliases: ['je sais parler', 'langage', 'je sais dire'],
-    dbAliases: ['je sais parler', 'langage', 'recitation'],
+    excelAliases: ['recitation', 'apprends a dire', 'je sais dire'],
+    dbAliases: ['recitation', 'apprends a dire'],
+  },
+  {
+    excelAliases: ['je sais parler', 'langage', 'apprends a parler'],
+    dbAliases: ['je sais parler', 'langage'],
   },
   {
     excelAliases: ['calcul mental'],
@@ -1060,12 +1089,13 @@ export function suggestSubjectMappings(
     const isSplitDicteeOnly =
       hasSeparateQuestionsCol &&
       (excelNorm.includes('ecrire les mots') || excelNorm === 'dictee') &&
-      !excelNorm.includes('question')
+      !excelNorm.includes('question') &&
+      !excelNorm.includes('copie')
 
     const dynamicMaxScore = isPrimary
       ? col.maxObservedScore > 10
         ? 20
-        : isSplitDicteeOnly
+        : isSplitDicteeOnly || col.suggestedMaxScore === 10
           ? 10
           : getPrimarySubjectMaxScore(col.cleanName, classItem?.name, classItem?.level || undefined)
       : 20

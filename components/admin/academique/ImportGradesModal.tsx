@@ -49,6 +49,7 @@ import { importClassGrades, ImportClassGradesPayload } from '@/app/actions/acade
 import {
   getPrimarySubjectMaxScore,
   getPrimarySubjectOrder,
+  isPrimarySubjectAllowedForClass,
 } from '@/lib/academic-curriculum'
 
 export type ImportGradesModalProps = {
@@ -485,14 +486,19 @@ export function ImportGradesModal({
     const orderedStudents = [...classStudents].sort((a, b) =>
       (a.last_name || '').localeCompare(b.last_name || '', 'fr')
     )
-    const subjectNames = cycleSubjects.map(s => s.name)
+    const allowedSubjects = isPrimary
+      ? cycleSubjects.filter(s =>
+          isPrimarySubjectAllowedForClass(s.name, targetClassObj.name, targetClassObj.level || undefined)
+        )
+      : cycleSubjects
+    const subjectNames = allowedSubjects.map(s => s.name)
     const barèmeTotal = isPrimary
-      ? cycleSubjects.reduce(
+      ? allowedSubjects.reduce(
           (acc, s) =>
             acc + getPrimarySubjectMaxScore(s.name, targetClassObj.name, targetClassObj.level || undefined),
           0
         )
-      : cycleSubjects.reduce((acc, s) => acc + (s.coefficient || 2), 0)
+      : allowedSubjects.reduce((acc, s) => acc + (s.coefficient || 2), 0)
     const autoDiv = isPrimary ? (barèmeTotal > 0 ? barèmeTotal / 20 : 1) : barèmeTotal || 1
     const periodLabel = getPeriodLabel(isPrimary, primaryPeriod, secondaryTerm)
     await exportBlankClassTemplateExcel({

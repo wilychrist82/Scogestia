@@ -53,13 +53,31 @@ export default async function BulletinsPage() {
     { data: rawSubjects },
     { data: primaryGrades },
     { data: secondaryGrades },
+    { data: teacherAssignments },
+    { data: teachersRoles },
   ] = await Promise.all([
     supabase.from('classes').select('id, name, level').eq('school_id', schoolId).order('name'),
-    supabase.from('students').select('id, matricule, last_name, first_name, class_id').eq('school_id', schoolId).order('last_name'),
+    supabase.from('students').select('id, matricule, last_name, first_name, class_id, enrollment_date').eq('school_id', schoolId).order('last_name'),
     supabase.from('subjects').select('*').eq('school_id', schoolId),
     supabase.from('primary_grades').select('*').eq('school_id', schoolId),
     supabase.from('secondary_grades').select('*').eq('school_id', schoolId),
+    supabase.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
+    supabase.from('user_school_roles').select('user_id, full_name').eq('school_id', schoolId).eq('role', 'enseignant'),
   ])
+
+  const teacherNameByUserId = new Map<string, string>()
+  for (const t of teachersRoles ?? []) {
+    if (t.user_id && t.full_name) {
+      teacherNameByUserId.set(t.user_id, t.full_name)
+    }
+  }
+  const teacherByClassId: Record<string, string> = {}
+  for (const assign of teacherAssignments ?? []) {
+    if (assign.class_id && assign.teacher_id && !teacherByClassId[assign.class_id]) {
+      const name = teacherNameByUserId.get(assign.teacher_id)
+      if (name) teacherByClassId[assign.class_id] = name
+    }
+  }
 
   const subjects = await ensureDefaultSubjects(supabase, schoolId, rawSubjects)
 
@@ -101,6 +119,7 @@ export default async function BulletinsPage() {
       schoolCity={schoolDetails?.city || null}
       schoolPhone={schoolDetails?.phone || null}
       schoolId={schoolId}
+      teacherByClassId={teacherByClassId}
     />
   )
 }

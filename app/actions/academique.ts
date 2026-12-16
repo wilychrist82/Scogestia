@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { ActionState } from "./finance";
-import { getPrimarySubjectMaxScore } from "@/lib/academic-curriculum";
+import { getPrimarySubjectMaxScore, resolvePrimarySubjectMaxScore } from "@/lib/academic-curriculum";
+import { resolveVirtualPrimarySubjectDefaults, serializePrimaryBulletinInfoRecord, type PrimaryBulletinExtras } from "@/lib/primary-bulletin-template";
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
 import { assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
 import { ACADEMIC_MANAGEMENT_ROLES } from "@/lib/roles";
@@ -597,7 +598,7 @@ export async function saveBulletinPrimaryGrades(
   studentId: string,
   grades: Record<string, string>,
   ranks: Record<number, string> = {},
-  info: { appreciation: string; decision: string } = {
+  info: { appreciation: string; decision: string; extras?: PrimaryBulletinExtras } = {
     appreciation: "",
     decision: "",
   },
@@ -621,37 +622,109 @@ export async function saveBulletinPrimaryGrades(
 
     const { data: subjectsData } = await supabase
       .from("subjects")
-      .select("id, name")
+      .select("id, name, cycle")
       .eq("school_id", school_id);
     const subjectsMap = new Map((subjectsData || []).map((s) => [s.id, s.name]));
 
-    const gradesToUpsert = [];
+    const { data: existingStuGrades } = await supabase
+      .from("primary_grades")
+      .select("subject_id, month_number, score, max_score")
+      .eq("student_id", studentId);
+
+    const academicYear = getDynamicAcademicYear();
+    const gradesToUpsert: any[] = [];
+    const gradesToDelete: Array<{ subjectId: string; monthNumber: number }> = [];
+
+    // Résoudre les matières virtuelles du modèle officiel uniquement si une note est saisie
+    const virtualSubjectResolution = new Map<string, string>();
     for (const [key, value] of Object.entries(grades)) {
-      // key format: {subjectId}_{monthNumber}
-      const parts = key.split("_");
-      if (parts.length === 2 && value) {
-        const subjectId = parts[0];
-        const monthNumber = parseInt(parts[1], 10);
-        const score = parseFloat(value);
-        if (!isNaN(score)) {
-          const subjName = subjectsMap.get(subjectId) || "";
-          const officialMax = getPrimarySubjectMaxScore(subjName, className, classLevel);
+      const sepIdx = key.lastIndexOf("_");
+      if (sepIdx <= 0) continue;
+      const subjectId = key.slice(0, sepIdx);
+      const valStr = (value || "").trim();
+      if (!subjectId.startsWith("virtual-") || !valStr || virtualSubjectResolution.has(subjectId)) continue;
 
-          if (score < 0 || score > officialMax) {
-            return { error: `La note de ${subjName || 'la discipline'} (${score}) dépasse le barème autorisé (${officialMax}).` };
-          }
+      const defaults = resolveVirtualPrimarySubjectDefaults(subjectId);
+      const customOther = (info?.extras?.otherSubjectLabel || "").trim();
+      const targetName = subjectId === "virtual-autre" ? (customOther || "Autre") : (defaults?.name || "Discipline");
+      const targetCat = defaults?.category || "Divers";
 
-          gradesToUpsert.push({
+      const normTarget = targetName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+      const existingSub = (subjectsData || []).find((s) => {
+        const sn = (s.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        return sn === normTarget && (!s.cycle || s.cycle === "primaire" || s.cycle === "maternelle");
+      });
+
+      if (existingSub) {
+        virtualSubjectResolution.set(subjectId, existingSub.id);
+      } else {
+        const { data: createdSub, error: subCreateErr } = await supabase
+          .from("subjects")
+          .insert({
             school_id,
-            student_id: studentId,
-            subject_id: subjectId,
-            month_number: monthNumber,
-            score,
-            max_score: officialMax,
-            academic_year: getDynamicAcademicYear(),
-            entered_by: user?.id,
-          });
+            name: targetName,
+            cycle: "primaire",
+            category: targetCat,
+            coefficient: 1,
+          })
+          .select("id, name")
+          .single();
+        if (subCreateErr || !createdSub) {
+          return { error: `Impossible de créer la matière "${targetName}" : ${subCreateErr?.message}` };
         }
+        subjectsMap.set(createdSub.id, createdSub.name);
+        subjectsData?.push({ id: createdSub.id, name: createdSub.name, cycle: "primaire" });
+        virtualSubjectResolution.set(subjectId, createdSub.id);
+      }
+    }
+
+    for (const [key, value] of Object.entries(grades)) {
+      const sepIdx = key.lastIndexOf("_");
+      if (sepIdx <= 0) continue;
+      const rawSubjectId = key.slice(0, sepIdx);
+      const monthNumber = parseInt(key.slice(sepIdx + 1), 10);
+      if (isNaN(monthNumber) || monthNumber < 1 || monthNumber > 9) continue;
+
+      const subjectId = virtualSubjectResolution.get(rawSubjectId) || rawSubjectId;
+      if (subjectId.startsWith("virtual-")) continue;
+
+      const trimmedVal = (value || "").trim().replace(",", ".");
+      if (!trimmedVal) {
+        const hadExisting = (existingStuGrades || []).some(
+          (g) => g.subject_id === subjectId && g.month_number === monthNumber
+        );
+        if (hadExisting) {
+          gradesToDelete.push({ subjectId, monthNumber });
+        }
+        continue;
+      }
+
+      const score = parseFloat(trimmedVal);
+      if (!isNaN(score)) {
+        const subjName = subjectsMap.get(subjectId) || "";
+        const subjExisting = (existingStuGrades || []).filter((g) => g.subject_id === subjectId);
+        const officialMax = resolvePrimarySubjectMaxScore({
+          subjectName: subjName,
+          className,
+          classLevel,
+          subjectGrades: subjExisting,
+        });
+        const maxAllowed = Math.max(officialMax, score > 10 ? 20 : officialMax);
+
+        if (score < 0 || score > maxAllowed) {
+          return { error: `La note de ${subjName || 'la discipline'} (${score}) doit être comprise entre 0 et ${maxAllowed}.` };
+        }
+
+        gradesToUpsert.push({
+          school_id,
+          student_id: studentId,
+          subject_id: subjectId,
+          month_number: monthNumber,
+          score,
+          max_score: officialMax,
+          academic_year: academicYear,
+          entered_by: user?.id,
+        });
       }
     }
 
@@ -661,6 +734,19 @@ export async function saveBulletinPrimaryGrades(
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, month_number, academic_year",
         });
+    }
+
+    if (gradesToDelete.length > 0) {
+      for (const del of gradesToDelete) {
+        await supabase
+          .from("primary_grades")
+          .delete()
+          .eq("school_id", school_id)
+          .eq("student_id", studentId)
+          .eq("subject_id", del.subjectId)
+          .eq("month_number", del.monthNumber)
+          .eq("academic_year", academicYear);
+      }
     }
 
     const ranksToUpsert = Object.entries(ranks)
@@ -677,12 +763,33 @@ export async function saveBulletinPrimaryGrades(
         .upsert(ranksToUpsert, { onConflict: "student_id, month_number" });
     }
 
-    if (info.appreciation || info.decision) {
+    const hasExtras = Boolean(
+      info.appreciation ||
+      info.decision ||
+      (info.extras &&
+        (info.extras.teacherName ||
+          info.extras.entryDate ||
+          info.extras.annualAvg ||
+          info.extras.annualRank ||
+          info.extras.admis ||
+          info.extras.otherSubjectLabel ||
+          info.extras.dirObs?.some(Boolean) ||
+          info.extras.masterObs?.some(Boolean) ||
+          info.extras.parentSign?.some(Boolean) ||
+          Object.values(info.extras.coefs || {}).some(Boolean)))
+    );
+
+    if (hasExtras) {
+      const serialized = serializePrimaryBulletinInfoRecord({
+        appreciation: info.appreciation,
+        decision: info.decision,
+        extras: info.extras,
+      });
       const { error: infoErr } = await supabase.from("primary_bulletin_info").upsert(
         {
           student_id: studentId,
-          appreciation: info.appreciation,
-          director_decision: info.decision,
+          appreciation: serialized.appreciation,
+          director_decision: serialized.director_decision,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "student_id" },
@@ -691,6 +798,7 @@ export async function saveBulletinPrimaryGrades(
     }
 
     revalidatePath("/admin/academique/bulletins");
+    revalidatePath("/admin/academique/notes");
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -1304,11 +1412,13 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
           const val = row.scores[colKey];
           if (val === null || val === undefined || isNaN(val)) continue;
           const safeVal = Math.max(0, Math.min(100, Number(val)));
-          const officialMax = Math.max(
-            mapping.maxScore || 10,
-            getPrimarySubjectMaxScore(mapping.name, clsData.name, clsData.level),
-            safeVal > 10 ? 20 : 10
-          );
+          const explicitMax = mapping.maxScore === 10 || mapping.maxScore === 20 ? mapping.maxScore : null;
+          const officialMax = explicitMax
+            ? Math.max(explicitMax, safeVal > 10 ? 20 : explicitMax)
+            : Math.max(
+                getPrimarySubjectMaxScore(mapping.name, clsData.name, clsData.level),
+                safeVal > 10 ? 20 : 10
+              );
 
           const dedupKey = `${stuId}_${mapping.subjectId}`;
           const existing = upsertsMap.get(dedupKey);

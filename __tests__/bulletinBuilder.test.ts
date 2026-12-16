@@ -7,6 +7,11 @@ import {
   type BulletinSubjectItem,
 } from '../lib/bulletin-builder'
 import { computePrimaryMonthClassRanks, computeSecondaryClassRanks } from '../lib/academic-curriculum'
+import {
+  mapSubjectsToPrimaryBulletinTemplate,
+  parsePrimaryBulletinInfoRecord,
+  serializePrimaryBulletinInfoRecord,
+} from '../lib/primary-bulletin-template'
 
 describe('bulletin-builder helpers', () => {
   describe('preparePrimarySubjects', () => {
@@ -86,7 +91,40 @@ describe('bulletin-builder helpers', () => {
       expect(dataStu2).not.toBeNull()
       expect(dataStu2?.academicYear).toBe('2026-2027')
       expect(dataStu2?.monthTotals?.['1']).toBe('9.00')
+      expect(dataStu2?.primaryRows).toHaveLength(17)
       expect(dataStu2?.footerInfo).toEqual({ appreciation: 'Très bien', decision: 'Encouragements' })
+    })
+
+    it('renders all 17 rows on the official primary template (leaving ungraded disciplines blank) and round-trips editable bulletin extras', () => {
+      const mapped = mapSubjectsToPrimaryBulletinTemplate([
+        { id: 's-lec', name: 'Lecture', cycle: 'primaire' },
+        { id: 's-cm', name: 'Calcul mental', cycle: 'primaire' },
+      ])
+      expect(mapped).toHaveLength(17)
+      expect(mapped[0].template.label).toBe('Je sais lire (Lecture)')
+      expect(mapped[0].dbSubject?.id).toBe('s-lec')
+      expect(mapped[1].template.label).toBe('Education sociale (Ecm)')
+      expect(mapped[1].dbSubject).toBeNull()
+      expect(mapped[1].effectiveSubjectId).toBe('virtual-education-sociale')
+
+      const packed = serializePrimaryBulletinInfoRecord({
+        extras: {
+          teacherName: 'M. KOFFI',
+          dirObs: ['Bon trimestre', '', ''],
+          masterObs: ['Sérieux', '', ''],
+          parentSign: ['Vu', '', ''],
+          admis: 'oui',
+          scale: 20,
+        },
+      })
+      const unpacked = parsePrimaryBulletinInfoRecord({
+        appreciation: packed.appreciation,
+        director_decision: packed.director_decision,
+      })
+      expect(unpacked.extras.teacherName).toBe('M. KOFFI')
+      expect(unpacked.extras.dirObs?.[0]).toBe('Bon trimestre')
+      expect(unpacked.extras.admis).toBe('oui')
+      expect(unpacked.extras.scale).toBe(20)
     })
   })
 

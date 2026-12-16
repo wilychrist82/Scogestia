@@ -79,6 +79,7 @@ export interface GridSubjectInput {
   id: string
   name: string
   category?: string | null
+  maxScore?: number
 }
 
 export interface ComputedGridSubject extends GridSubjectInput {
@@ -137,7 +138,9 @@ export function computePrimaryMatrixCalculations(params: {
   // 1. Préparer les disciplines et détecter celles effectivement notées dans le mois
   const computedSubjects: ComputedGridSubject[] = subjects.map(sub => ({
     ...sub,
-    maxScore: getPrimarySubjectMaxScore(sub.name, className || undefined, classLevel || undefined),
+    maxScore:
+      sub.maxScore ??
+      getPrimarySubjectMaxScore(sub.name, className || undefined, classLevel || undefined),
     hasAnyGrade: false,
   }))
 

@@ -1,12 +1,20 @@
 import type { BulletinData } from '@/components/pdf/BulletinDocument'
 import {
+  assignAlphabeticalTieRanks,
+  compareStudentNamesAlpha,
   getCoefficientForSubject,
   getPrimarySubjectMaxScore,
   getPrimarySubjectOrder,
+  resolvePrimarySubjectMaxScore,
   type SecondaryClassRankResult,
   type StudentRankResult,
 } from '@/lib/academic-curriculum'
 import { getDynamicAcademicYear } from '@/lib/academic-year'
+import {
+  mapSubjectsToPrimaryBulletinTemplate,
+  parsePrimaryBulletinInfoRecord,
+  type PrimaryBulletinExtras,
+} from '@/lib/primary-bulletin-template'
 
 export type BulletinClassItem = {
   id: string
@@ -20,6 +28,7 @@ export type BulletinStudentItem = {
   first_name: string
   matricule: string
   class_id: string
+  enrollment_date?: string | null
 }
 
 export type BulletinSubjectItem = {
@@ -35,6 +44,7 @@ export type BulletinPrimaryGradeItem = {
   subject_id: string
   month_number: number
   score: number
+  max_score?: number | null
 }
 
 export type BulletinSecondaryGradeItem = {
@@ -89,7 +99,9 @@ export type BuildStudentBulletinParams = {
   computedSecondaryRanks: Pick<SecondaryClassRankResult, 'ranks' | 'minAvg' | 'maxAvg' | 'totalClassed'>
   localPrimGrades?: Record<string, string>
   localPrimRanks?: Record<number, string>
-  localPrimInfo?: { appreciation: string; decision: string }
+  localPrimInfo?: { appreciation: string; decision: string; extras?: PrimaryBulletinExtras }
+  primaryScale?: 10 | 20
+  teacherByClassId?: Record<string, string>
   localSecGrades?: Record<string, { cScore: string; compScore: string }>
   secAppr?: Record<string, string>
   secRank?: string
@@ -214,6 +226,8 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     localPrimGrades = {},
     localPrimRanks = {},
     localPrimInfo = { appreciation: '', decision: '' },
+    primaryScale = 20,
+    teacherByClassId = {},
     localSecGrades = {},
     secAppr = {},
     secRank = '',
@@ -247,6 +261,13 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     const primarySubjects = preparePrimarySubjects(subjects)
     const months = Array.from({ length: 9 }, (_, i) => i + 1)
     const groupedSubjects: NonNullable<BulletinData['primaryCategories']> = {}
+    const classStudentIds = new Set(students.filter((s) => s.class_id === cl.id).map((s) => s.id))
+    const info = primaryInfo?.find((i) => i.student_id === studentId)
+    const parsedStoredInfo = parsePrimaryBulletinInfoRecord(info)
+    const activeExtras: PrimaryBulletinExtras = isSelected
+      ? localPrimInfo.extras || parsedStoredInfo.extras
+      : parsedStoredInfo.extras
+    const effectiveScale: 10 | 20 = activeExtras.scale || primaryScale || 20
 
     const readPrimaryScore = (subjectId: string, month: number): string => {
       if (isSelected && localPrimGrades[`${subjectId}_${month}`] !== undefined) {
@@ -269,7 +290,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       for (const m of months) {
         const valStr = readPrimaryScore(s.id, m)
         monthScores[m] = valStr
-        const val = parseFloat(valStr)
+        const val = parseFloat(valStr.replace(',', '.'))
         if (!isNaN(val)) {
           total += val
           count++
@@ -277,7 +298,15 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       }
 
       const avg = count > 0 ? (total / count).toFixed(2) : ''
-      const maxScore = getPrimarySubjectMaxScore(s.name, cl.name, cl.level)
+      const subClassGrades = primaryGrades.filter(
+        (g) => g.subject_id === s.id && classStudentIds.has(g.student_id)
+      )
+      const maxScore = resolvePrimarySubjectMaxScore({
+        subjectName: s.name,
+        className: cl.name,
+        classLevel: cl.level,
+        subjectGrades: subClassGrades,
+      })
       groupedSubjects[cat].push({
         id: s.id,
         name: s.name,
@@ -287,24 +316,93 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       })
     }
 
+    const templateRows = mapSubjectsToPrimaryBulletinTemplate(subjects, {
+      customOtherLabel: activeExtras.otherSubjectLabel,
+      hasGradesForSubjectId: (subId) => months.some((m) => readPrimaryScore(subId, m).trim() !== ''),
+    })
+
+    const primaryRows: NonNullable<BulletinData['primaryRows']> = templateRows.map((row) => {
+      const monthScores: Record<string, string> = {}
+      let hasAny = false
+      for (const m of months) {
+        const v = readPrimaryScore(row.effectiveSubjectId, m)
+        monthScores[m] = v
+        if (v.trim() !== '') hasAny = true
+      }
+      const subClassGrades = primaryGrades.filter(
+        (g) => g.subject_id === row.effectiveSubjectId && classStudentIds.has(g.student_id)
+      )
+      const maxScore = row.dbSubject
+        ? resolvePrimarySubjectMaxScore({
+            subjectName: row.dbSubject.name,
+            className: cl.name,
+            classLevel: cl.level,
+            subjectGrades: subClassGrades,
+          })
+        : getPrimarySubjectMaxScore(row.template.defaultCreateName, cl.name, cl.level)
+      const customCoef = activeExtras.coefs?.[row.template.key]
+      const autoCoef = hasAny ? (maxScore >= 20 ? '2' : '1') : ''
+
+      return {
+        key: row.template.key,
+        label: row.template.isOther
+          ? `Autre : ${row.displayName || ''}`
+          : row.template.label,
+        mathGroup: row.template.mathGroup,
+        coef: customCoef !== undefined && customCoef !== '' ? customCoef : autoCoef,
+        monthScores,
+      }
+    })
+
+    // Pour le calcul des totaux & moyennes mensuels, inclure toutes les matières DB primaires
+    // ainsi que les éventuelles matières virtuelles remplies dans localPrimGrades
+    const subjectsForTotals = [
+      ...primarySubjects,
+      ...templateRows
+        .filter((tr) => !tr.dbSubject && months.some((m) => readPrimaryScore(tr.effectiveSubjectId, m).trim() !== ''))
+        .map((tr) => ({
+          id: tr.effectiveSubjectId,
+          name: tr.template.defaultCreateName,
+          cycle: 'primaire',
+          category: tr.template.defaultCategory,
+          coefficient: 1,
+        })),
+    ]
+
     const monthTotals: Record<string, string> = {}
     const monthAvgs: Record<string, string> = {}
     const monthRanks: Record<string, string> = {}
+    const validMonthAvgs: number[] = []
 
     for (const m of months) {
       let mTotal = 0
       let maxPossible = 0
 
-      for (const s of primarySubjects) {
-        const val = parseFloat(readPrimaryScore(s.id, m))
+      for (const s of subjectsForTotals) {
+        const val = parseFloat(readPrimaryScore(s.id, m).replace(',', '.'))
         if (!isNaN(val)) {
+          const monthSubGrades = primaryGrades.filter(
+            (g) => g.subject_id === s.id && g.month_number === m && classStudentIds.has(g.student_id)
+          )
+          const maxS = resolvePrimarySubjectMaxScore({
+            subjectName: s.name,
+            className: cl.name,
+            classLevel: cl.level,
+            subjectGrades: monthSubGrades,
+          })
           mTotal += val
-          maxPossible += getPrimarySubjectMaxScore(s.name, cl.name, cl.level)
+          maxPossible += maxS
         }
       }
 
-      monthTotals[m] = mTotal > 0 ? mTotal.toFixed(2) : ''
-      monthAvgs[m] = maxPossible > 0 ? ((mTotal / maxPossible) * 10).toFixed(2) : ''
+      monthTotals[m] = maxPossible > 0 ? mTotal.toFixed(2) : ''
+      if (maxPossible > 0) {
+        const avgNum = (mTotal / maxPossible) * effectiveScale
+        monthAvgs[m] = avgNum.toFixed(2)
+        validMonthAvgs.push(avgNum)
+      } else {
+        monthAvgs[m] = ''
+      }
 
       const autoRank = computedPrimaryRanks[m]?.[studentId]?.rankText || ''
       if (isSelected && localPrimRanks[m] !== undefined && localPrimRanks[m].trim() !== '') {
@@ -315,17 +413,94 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       }
     }
 
-    const info = primaryInfo?.find((i) => i.student_id === studentId)
+    const computedAnnualAvg =
+      validMonthAvgs.length > 0
+        ? (validMonthAvgs.reduce((a, b) => a + b, 0) / validMonthAvgs.length).toFixed(2)
+        : ''
+
+    // Rang annuel calculé automatiquement sur la classe si l'élève a des notes
+    const classAnnualEntries = students
+      .filter((s) => s.class_id === cl.id)
+      .map((s) => {
+        const mAvgs: number[] = []
+        for (const m of months) {
+          let tot = 0
+          let maxP = 0
+          for (const sub of primarySubjects) {
+            const valStr =
+              s.id === selectedStudentId && localPrimGrades[`${sub.id}_${m}`] !== undefined
+                ? localPrimGrades[`${sub.id}_${m}`]
+                : primaryGrades.find((g) => g.student_id === s.id && g.subject_id === sub.id && g.month_number === m)?.score?.toString() || ''
+            const val = parseFloat(valStr.replace(',', '.'))
+            if (!isNaN(val)) {
+              const monthSubGrades = primaryGrades.filter(
+                (g) => g.subject_id === sub.id && g.month_number === m && classStudentIds.has(g.student_id)
+              )
+              tot += val
+              maxP += resolvePrimarySubjectMaxScore({
+                subjectName: sub.name,
+                className: cl.name,
+                classLevel: cl.level,
+                subjectGrades: monthSubGrades,
+              })
+            }
+          }
+          if (maxP > 0) mAvgs.push((tot / maxP) * effectiveScale)
+        }
+        return {
+          studentId: s.id,
+          fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
+          annualAvg: mAvgs.length > 0 ? Number((mAvgs.reduce((a, b) => a + b, 0) / mAvgs.length).toFixed(2)) : null,
+        }
+      })
+      .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
+      .sort((a, b) => {
+        if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
+        return compareStudentNamesAlpha(a.fullName, b.fullName)
+      })
+
+    const annualRanked = assignAlphabeticalTieRanks(
+      classAnnualEntries,
+      (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
+    )
+    const autoAnnualRank = annualRanked.find((r) => r.item.studentId === studentId)?.rankText || ''
+
+    const formattedEnrollmentDate = stu.enrollment_date
+      ? (() => {
+          const d = new Date(stu.enrollment_date)
+          return isNaN(d.getTime()) ? stu.enrollment_date : d.toLocaleDateString('fr-FR')
+        })()
+      : ''
+
     baseData.months = months
+    baseData.primaryScale = effectiveScale
     baseData.primaryCategories = groupedSubjects
+    baseData.primaryRows = primaryRows
     baseData.monthTotals = monthTotals
     baseData.monthAvgs = monthAvgs
     baseData.monthRanks = monthRanks
+    baseData.effectif = activeExtras.effectif || classStudentIds.size.toString()
+    baseData.teacherName = activeExtras.teacherName || teacherByClassId[cl.id] || ''
+    baseData.entryDate = activeExtras.entryDate || formattedEnrollmentDate
+    baseData.annualAvg = activeExtras.annualAvg || computedAnnualAvg
+    baseData.annualRank = activeExtras.annualRank || autoAnnualRank
+    baseData.primaryExtras = {
+      ...activeExtras,
+      classLabel: activeExtras.classLabel || cl.name,
+      schoolLabel: activeExtras.schoolLabel || schoolName,
+      academicYearLabel: activeExtras.academicYearLabel || academicYear,
+      matricule: activeExtras.matricule || stu.matricule,
+      entryDate: activeExtras.entryDate || formattedEnrollmentDate,
+      teacherName: activeExtras.teacherName || teacherByClassId[cl.id] || '',
+      effectif: activeExtras.effectif || classStudentIds.size.toString(),
+      annualAvg: activeExtras.annualAvg || computedAnnualAvg,
+      annualRank: activeExtras.annualRank || autoAnnualRank,
+    }
     baseData.footerInfo = isSelected
-      ? localPrimInfo
+      ? { appreciation: localPrimInfo.appreciation, decision: localPrimInfo.decision }
       : {
-          appreciation: info?.appreciation || '',
-          decision: info?.director_decision || '',
+          appreciation: parsedStoredInfo.appreciation,
+          decision: parsedStoredInfo.decision,
         }
 
     return baseData
