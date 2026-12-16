@@ -30,6 +30,8 @@ import {
 } from '@/lib/bulletin-builder'
 import {
   createEmptyPrimaryBulletinExtras,
+  getPrimaryTrimesterObservations,
+  isObservationPositive,
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
   type PrimaryBulletinExtras,
@@ -549,7 +551,7 @@ export function BulletinsManager({
 
     const monthTotals: Record<number, string> = {}
     const monthAvgs: Record<number, string> = {}
-    const validMonthAvgNums: number[] = []
+    const monthAvgNums: Record<number, number | null> = {}
 
     for (const m of months) {
       let mTotal = 0
@@ -575,62 +577,82 @@ export function BulletinsManager({
         monthTotals[m] = mTotal.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',')
         const avgNum = (mTotal / maxPossible) * activeScale
         monthAvgs[m] = avgNum.toFixed(2).replace('.', ',')
-        validMonthAvgNums.push(avgNum)
+        monthAvgNums[m] = avgNum
       } else {
         monthTotals[m] = ''
         monthAvgs[m] = ''
+        monthAvgNums[m] = null
       }
     }
 
-    const computedAnnualAvg =
-      validMonthAvgNums.length > 0
-        ? (validMonthAvgNums.reduce((a, b) => a + b, 0) / validMonthAvgNums.length).toFixed(2).replace('.', ',')
-        : ''
+    // Moyennes par trimestre (T1: M1..M3, T2: M4..M6, T3: M7..M9)
+    const trimesterAvgs: [number | null, number | null, number | null] = [0, 1, 2].map(tIdx => {
+      const mList = [tIdx * 3 + 1, tIdx * 3 + 2, tIdx * 3 + 3]
+      const vals = mList.map(m => monthAvgNums[m]).filter((v): v is number => v !== null)
+      return vals.length > 0 ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)) : null
+    }) as [number | null, number | null, number | null]
 
-    // Rang annuel automatique sur la classe
-    const classAnnualEntries = availableStudents
-      .map(s => {
-        const mAvgs: number[] = []
-        for (const m of months) {
-          let tot = 0
-          let maxP = 0
-          for (const sub of dedupedSubjs) {
-            const valStr =
-              s.id === student?.id && localPrimGrades[`${sub.id}_${m}`] !== undefined
-                ? localPrimGrades[`${sub.id}_${m}`]
-                : primaryGrades.find(pg => pg.student_id === s.id && pg.subject_id === sub.id && pg.month_number === m)?.score?.toString() || ''
-            const val = parseFloat(valStr.replace(',', '.'))
-            if (!isNaN(val)) {
-              const monthSubGrades = primaryGrades.filter(
-                pg => pg.subject_id === sub.id && pg.month_number === m && classStuIds.has(pg.student_id)
-              )
-              tot += val
-              maxP += resolvePrimarySubjectMaxScore({
-                subjectName: sub.name,
-                className: cls.name,
-                classLevel: cls.level,
-                subjectGrades: monthSubGrades,
-              })
+    const hasT3Grades = trimesterAvgs[2] !== null
+    const composedTrimesters = trimesterAvgs.filter((v): v is number => v !== null)
+
+    // Moyenne annuelle & Rang annuel calculés UNIQUEMENT au 3e trimestre (fin d'année)
+    const computedAnnualAvg = hasT3Grades
+      ? (composedTrimesters.reduce((a, b) => a + b, 0) / composedTrimesters.length).toFixed(2).replace('.', ',')
+      : ''
+
+    // Rang annuel automatique sur la classe uniquement au 3e trimestre
+    let autoAnnualRank = ''
+    if (hasT3Grades) {
+      const classAnnualEntries = availableStudents
+        .map(s => {
+          const trimAvgs: number[] = []
+          for (let tIdx = 0; tIdx < 3; tIdx++) {
+            const mVals: number[] = []
+            for (let m = tIdx * 3 + 1; m <= tIdx * 3 + 3; m++) {
+              let tot = 0
+              let maxP = 0
+              for (const sub of dedupedSubjs) {
+                const valStr =
+                  s.id === student?.id && localPrimGrades[`${sub.id}_${m}`] !== undefined
+                    ? localPrimGrades[`${sub.id}_${m}`]
+                    : primaryGrades.find(pg => pg.student_id === s.id && pg.subject_id === sub.id && pg.month_number === m)?.score?.toString() || ''
+                const val = parseFloat(valStr.replace(',', '.'))
+                if (!isNaN(val)) {
+                  const monthSubGrades = primaryGrades.filter(
+                    pg => pg.subject_id === sub.id && pg.month_number === m && classStuIds.has(pg.student_id)
+                  )
+                  tot += val
+                  maxP += resolvePrimarySubjectMaxScore({
+                    subjectName: sub.name,
+                    className: cls.name,
+                    classLevel: cls.level,
+                    subjectGrades: monthSubGrades,
+                  })
+                }
+              }
+              if (maxP > 0) mVals.push((tot / maxP) * activeScale)
+            }
+            if (mVals.length > 0) {
+              trimAvgs.push(Number((mVals.reduce((a, b) => a + b, 0) / mVals.length).toFixed(2)))
             }
           }
-          if (maxP > 0) mAvgs.push((tot / maxP) * activeScale)
-        }
-        return {
-          studentId: s.id,
-          fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
-          annualAvg: mAvgs.length > 0 ? Number((mAvgs.reduce((a, b) => a + b, 0) / mAvgs.length).toFixed(2)) : null,
-        }
-      })
-      .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
-      .sort((a, b) => {
-        if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
-        return compareStudentNamesAlpha(a.fullName, b.fullName)
-      })
-    const annualRanked = assignAlphabeticalTieRanks(
-      classAnnualEntries,
-      (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
-    )
-    const autoAnnualRank = annualRanked.find(r => r.item.studentId === curStu.id)?.rankText || ''
+          return {
+            studentId: s.id,
+            fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
+            annualAvg: trimAvgs.length > 0 ? Number((trimAvgs.reduce((a, b) => a + b, 0) / trimAvgs.length).toFixed(2)) : null,
+          }
+        })
+        .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
+        .sort((a, b) => {
+          if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
+          return compareStudentNamesAlpha(a.fullName, b.fullName)
+        })
+      const annualRanked = assignAlphabeticalTieRanks(
+        classAnnualEntries,
+        (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
+      )
+      autoAnnualRank = annualRanked.find(r => r.item.studentId === curStu.id)?.rankText || ''
+    }
 
     const formattedEnrollment = curStu.enrollment_date
       ? (() => {
@@ -650,10 +672,31 @@ export function BulletinsManager({
       setLocalPrimExtras(prev => ({ ...prev, ...patch }))
     }
 
-    const dirObs = curExtras.dirObs || ['', '', '']
-    const masterObs = curExtras.masterObs || ['', '', '']
+    const obsByTrim = trimesterAvgs.map(tAvg => getPrimaryTrimesterObservations(tAvg, activeScale))
+    const rawDirObs = curExtras.dirObs || ['', '', '']
+    const rawMasterObs = curExtras.masterObs || ['', '', '']
+    const effectiveDirObs: [string, string, string] = [0, 1, 2].map(i =>
+      rawDirObs[i]?.trim() ? rawDirObs[i] : obsByTrim[i]?.directorObs || ''
+    ) as [string, string, string]
+    const effectiveMasterObs: [string, string, string] = [0, 1, 2].map(i =>
+      rawMasterObs[i]?.trim() ? rawMasterObs[i] : obsByTrim[i]?.masterObs || ''
+    ) as [string, string, string]
     const parentSign = curExtras.parentSign || ['', '', '']
-    const admis = curExtras.admis || ''
+
+    const refAvgForAdmis = hasT3Grades
+      ? parseFloat(computedAnnualAvg.replace(',', '.'))
+      : composedTrimesters.length > 0
+        ? composedTrimesters[composedTrimesters.length - 1]
+        : null
+    const passThreshold = activeScale === 10 ? 5 : 10
+    const autoAdmis: 'oui' | 'non' | '' =
+      refAvgForAdmis !== null && !isNaN(refAvgForAdmis)
+        ? refAvgForAdmis >= passThreshold
+          ? 'oui'
+          : 'non'
+        : ''
+    const admis: 'oui' | 'non' | '' =
+      curExtras.admis === 'oui' || curExtras.admis === 'non' ? curExtras.admis : autoAdmis
 
     const mathGroupRows = templateRows.filter(tr => tr.template.mathGroup)
     const mathStartIndex = templateRows.findIndex(tr => tr.template.mathGroup === 'start')
@@ -1105,7 +1148,7 @@ export function BulletinsManager({
                     return (
                       <td
                         key={`rk-${m}`}
-                        className={`p-0 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-900 ${
+                        className={`p-0 text-center text-[10.5px] print:text-[8px] font-extrabold text-[#15803D] ${
                           idx === 2 || idx === 5
                             ? 'border-r-[1.5px] border-slate-900'
                             : idx < 8
@@ -1119,10 +1162,10 @@ export function BulletinsManager({
                             placeholder={autoRank || ''}
                             value={currentRank}
                             onChange={e => setLocalPrimRanks({ ...localPrimRanks, [m]: e.target.value })}
-                            className="w-full h-6 print:h-[18px] text-center bg-transparent outline-none focus:bg-white font-extrabold text-[10.5px] print:text-[8px] text-slate-900 print-input"
+                            className="w-full h-6 print:h-[18px] text-center bg-transparent outline-none focus:bg-white font-extrabold text-[10.5px] print:text-[8px] text-[#15803D] print-input"
                           />
                         ) : (
-                          <span>{currentRank}</span>
+                          <span className="text-[#15803D] font-extrabold">{currentRank}</span>
                         )}
                       </td>
                     )
@@ -1158,10 +1201,10 @@ export function BulletinsManager({
                   value={curExtras.annualRank !== undefined && curExtras.annualRank !== '' ? curExtras.annualRank : autoAnnualRank}
                   placeholder={autoAnnualRank || ''}
                   onChange={e => updateExtras({ annualRank: e.target.value })}
-                  className="w-full text-center font-extrabold text-slate-950 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
+                  className="w-full text-center font-extrabold text-[#15803D] bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
                 />
               ) : (
-                <span className="w-full text-center font-extrabold text-slate-950 border-b border-dotted border-slate-500">
+                <span className="w-full text-center font-extrabold text-[#15803D] border-b border-dotted border-slate-500">
                   {curExtras.annualRank || autoAnnualRank}
                 </span>
               )}
@@ -1174,25 +1217,30 @@ export function BulletinsManager({
             <div className="space-y-2 print:space-y-1">
               <div>
                 <p className="font-extrabold text-slate-900 mb-0.5">Observations générales du Directeur :</p>
-                {[0, 1, 2].map(i => (
-                  <div key={`do-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
-                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
-                    {isCurrent ? (
-                      <input
-                        type="text"
-                        value={dirObs[i]}
-                        onChange={e => {
-                          const next: [string, string, string] = [dirObs[0], dirObs[1], dirObs[2]]
-                          next[i] = e.target.value
-                          updateExtras({ dirObs: next })
-                        }}
-                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
-                      />
-                    ) : (
-                      <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{dirObs[i]}</span>
-                    )}
-                  </div>
-                ))}
+                {[0, 1, 2].map(i => {
+                  const val = effectiveDirObs[i]
+                  const positive = isObservationPositive(val, obsByTrim[i]?.isPassing)
+                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-bold' : 'text-[#DC2626] font-bold') : 'text-slate-900'
+                  return (
+                    <div key={`do-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
+                      <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                      {isCurrent ? (
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={e => {
+                            const next: [string, string, string] = [rawDirObs[0], rawDirObs[1], rawDirObs[2]]
+                            next[i] = e.target.value
+                            updateExtras({ dirObs: next })
+                          }}
+                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input ${obsColorClass}`}
+                        />
+                      ) : (
+                        <span className={`w-full border-b border-dotted border-slate-500 min-h-[13px] ${obsColorClass}`}>{val}</span>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
 
               <div>
@@ -1223,25 +1271,30 @@ export function BulletinsManager({
             <div className="flex flex-col justify-between">
               <div>
                 <p className="font-extrabold text-slate-900 mb-0.5">Observations générales du Maître :</p>
-                {[0, 1, 2].map(i => (
-                  <div key={`mo-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
-                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
-                    {isCurrent ? (
-                      <input
-                        type="text"
-                        value={masterObs[i]}
-                        onChange={e => {
-                          const next: [string, string, string] = [masterObs[0], masterObs[1], masterObs[2]]
-                          next[i] = e.target.value
-                          updateExtras({ masterObs: next })
-                        }}
-                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
-                      />
-                    ) : (
-                      <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{masterObs[i]}</span>
-                    )}
-                  </div>
-                ))}
+                {[0, 1, 2].map(i => {
+                  const val = effectiveMasterObs[i]
+                  const positive = isObservationPositive(val, obsByTrim[i]?.isPassing)
+                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-bold' : 'text-[#DC2626] font-bold') : 'text-slate-900'
+                  return (
+                    <div key={`mo-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
+                      <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                      {isCurrent ? (
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={e => {
+                            const next: [string, string, string] = [rawMasterObs[0], rawMasterObs[1], rawMasterObs[2]]
+                            next[i] = e.target.value
+                            updateExtras({ masterObs: next })
+                          }}
+                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input ${obsColorClass}`}
+                        />
+                      ) : (
+                        <span className={`w-full border-b border-dotted border-slate-500 min-h-[13px] ${obsColorClass}`}>{val}</span>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
 
               {/* Encadré ADMIS oui / non + cachet optionnel */}
@@ -1261,23 +1314,37 @@ export function BulletinsManager({
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
-                      onClick={() => isCurrent && updateExtras({ admis: admis === 'oui' ? '' : 'oui' })}
+                      onClick={() => isCurrent && updateExtras({ admis: admis === 'oui' ? 'non' : 'oui' })}
                       className="flex flex-col items-center cursor-pointer"
                     >
-                      <span className="w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] bg-white flex items-center justify-center font-black text-xs text-slate-950">
+                      <span
+                        className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] flex items-center justify-center font-black text-sm leading-none ${
+                          admis === 'oui'
+                            ? 'border-[#15803D] bg-emerald-50 text-[#15803D]'
+                            : 'border-[#DC2626] bg-white text-slate-950'
+                        }`}
+                      >
                         {admis === 'oui' ? '✓' : ''}
                       </span>
-                      <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
+                      <span
+                        className={`text-xs print:text-[10px] font-extrabold leading-tight ${
+                          admis === 'oui' ? 'text-[#15803D]' : 'text-[#DC2626]'
+                        }`}
+                      >
                         oui
                       </span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => isCurrent && updateExtras({ admis: admis === 'non' ? '' : 'non' })}
+                      onClick={() => isCurrent && updateExtras({ admis: admis === 'non' ? 'oui' : 'non' })}
                       className="flex flex-col items-center cursor-pointer"
                     >
-                      <span className="w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] bg-white flex items-center justify-center font-black text-xs text-slate-950">
-                        {admis === 'non' ? '✓' : ''}
+                      <span
+                        className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] flex items-center justify-center font-black text-sm leading-none ${
+                          admis === 'non' ? 'bg-red-50 text-[#DC2626]' : 'bg-white text-slate-950'
+                        }`}
+                      >
+                        {admis === 'non' ? '✗' : ''}
                       </span>
                       <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
                         non

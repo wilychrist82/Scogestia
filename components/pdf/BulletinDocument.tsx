@@ -1,9 +1,10 @@
 import React from 'react'
 import { Document, Page, Text, View, StyleSheet, Svg, Path } from '@react-pdf/renderer'
-import type { PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
+import { isObservationPositive, type PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
 
 const ROYAL_BLUE = '#1D4ED8'
 const CRIMSON_RED = '#DC2626'
+const FOREST_GREEN = '#15803D'
 const DARK_INK = '#111827'
 const GRID_BORDER = '#64748B'
 const SOFT_BG = '#F1F6FD'
@@ -873,7 +874,7 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 </View>
                 {months.map((m, mIdx) => (
                   <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
-                    <Text style={styles.primSummaryValText}>{data.monthRanks?.[m] || ''}</Text>
+                    <Text style={[styles.primSummaryValText, { color: FOREST_GREEN }]}>{data.monthRanks?.[m] || ''}</Text>
                   </View>
                 ))}
               </View>
@@ -889,7 +890,7 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
               </View>
               <View style={styles.primAnnualHalf}>
                 <Text style={styles.primAnnualLabel}>Rang Annuel :</Text>
-                <Text style={styles.primAnnualValue}>{annualRankDisplay}</Text>
+                <Text style={[styles.primAnnualValue, { color: FOREST_GREEN }]}>{annualRankDisplay}</Text>
               </View>
             </View>
 
@@ -897,12 +898,23 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
               {/* Colonne Gauche : Directeur & Signatures Parents */}
               <View style={styles.primFooterCol}>
                 <Text style={styles.primObsTitle}>Observations générales du Directeur :</Text>
-                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
-                  <View key={lbl} style={styles.primObsRow}>
-                    <Text style={styles.primObsTerm}>{lbl}</Text>
-                    <Text style={styles.primObsDotted}>{dirObs[i] || ''}</Text>
-                  </View>
-                ))}
+                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => {
+                  const val = dirObs[i] || ''
+                  const pos = val ? isObservationPositive(val, true) : true
+                  return (
+                    <View key={lbl} style={styles.primObsRow}>
+                      <Text style={styles.primObsTerm}>{lbl}</Text>
+                      <Text
+                        style={[
+                          styles.primObsDotted,
+                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED, fontFamily: 'Helvetica-Bold' } : {},
+                        ]}
+                      >
+                        {val}
+                      </Text>
+                    </View>
+                  )
+                })}
 
                 <Text style={[styles.primObsTitle, { marginTop: 4 }]}>Signatures du parent :</Text>
                 {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
@@ -916,25 +928,69 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
               {/* Colonne Droite : Maître & ADMIS */}
               <View style={styles.primFooterCol}>
                 <Text style={styles.primObsTitle}>Observations générales du Maître :</Text>
-                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
-                  <View key={`mo-${lbl}`} style={styles.primObsRow}>
-                    <Text style={styles.primObsTerm}>{lbl}</Text>
-                    <Text style={styles.primObsDotted}>{masterObs[i] || ''}</Text>
-                  </View>
-                ))}
+                {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => {
+                  const val = masterObs[i] || ''
+                  const pos = val ? isObservationPositive(val, true) : true
+                  return (
+                    <View key={`mo-${lbl}`} style={styles.primObsRow}>
+                      <Text style={styles.primObsTerm}>{lbl}</Text>
+                      <Text
+                        style={[
+                          styles.primObsDotted,
+                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED, fontFamily: 'Helvetica-Bold' } : {},
+                        ]}
+                      >
+                        {val}
+                      </Text>
+                    </View>
+                  )
+                })}
 
                 <View style={styles.primAdmisOuter}>
                   <Text style={styles.primAdmisTitle}>ADMIS</Text>
                   <View style={styles.primAdmisChoiceWrap}>
                     <View style={styles.primAdmisChoice}>
-                      <View style={styles.primAdmisBox}>
-                        <Text style={styles.primAdmisBoxTick}>{admis === 'oui' ? 'X' : ''}</Text>
+                      <View
+                        style={[
+                          styles.primAdmisBox,
+                          admis === 'oui' ? { borderColor: FOREST_GREEN, backgroundColor: '#F0FDF4' } : {},
+                        ]}
+                      >
+                        {admis === 'oui' && (
+                          <Svg width="14" height="12" viewBox="0 0 14 12">
+                            <Path
+                              d="M 2 6 L 5.5 9.5 L 12 2.5"
+                              stroke={FOREST_GREEN}
+                              strokeWidth="2.2"
+                              fill="none"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </Svg>
+                        )}
                       </View>
-                      <Text style={styles.primAdmisChoiceLabel}>oui</Text>
+                      <Text style={[styles.primAdmisChoiceLabel, admis === 'oui' ? { color: FOREST_GREEN } : {}]}>
+                        oui
+                      </Text>
                     </View>
                     <View style={styles.primAdmisChoice}>
-                      <View style={styles.primAdmisBox}>
-                        <Text style={styles.primAdmisBoxTick}>{admis === 'non' ? 'X' : ''}</Text>
+                      <View
+                        style={[
+                          styles.primAdmisBox,
+                          admis === 'non' ? { borderColor: CRIMSON_RED, backgroundColor: '#FEF2F2' } : {},
+                        ]}
+                      >
+                        {admis === 'non' && (
+                          <Svg width="12" height="12" viewBox="0 0 12 12">
+                            <Path
+                              d="M 2.5 2.5 L 9.5 9.5 M 9.5 2.5 L 2.5 9.5"
+                              stroke={CRIMSON_RED}
+                              strokeWidth="2.2"
+                              fill="none"
+                              strokeLinecap="round"
+                            />
+                          </Svg>
+                        )}
                       </View>
                       <Text style={styles.primAdmisChoiceLabel}>non</Text>
                     </View>

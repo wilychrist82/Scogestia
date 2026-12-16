@@ -422,6 +422,17 @@ export async function saveClassMonthPrimaryGrades(
     const academicYear = getDynamicAcademicYear();
     const upsertMap = new Map<string, any>();
 
+    // Vérifier par matière si le mois est manifestement noté sur /10 (3+ élèves tous <= 10)
+    const maxObservedPerSubj = new Map<string, { count: number; maxVal: number }>();
+    for (const item of payload.upserts) {
+      if (!studentMap.has(item.studentId)) continue;
+      const sid = resolveSubjectId(item.subjectId);
+      const val = Number(item.score);
+      if (!Number.isFinite(val)) continue;
+      const prev = maxObservedPerSubj.get(sid) || { count: 0, maxVal: 0 };
+      maxObservedPerSubj.set(sid, { count: prev.count + 1, maxVal: Math.max(prev.maxVal, val) });
+    }
+
     for (const item of payload.upserts) {
       if (!studentMap.has(item.studentId)) continue;
       const subjectId = resolveSubjectId(item.subjectId);
@@ -433,7 +444,11 @@ export async function saveClassMonthPrimaryGrades(
         return { error: `Note invalide détectée pour ${studentMap.get(item.studentId)} (${subjName}).` };
       }
 
+      const subjStats = maxObservedPerSubj.get(subjectId);
       const officialMax = getPrimarySubjectMaxScore(subjName, clsData.name, clsData.level);
+      const savedMaxScore =
+        subjStats && subjStats.count >= 3 && subjStats.maxVal <= 10 ? 10 : officialMax;
+
       if (score < 0 || score > officialMax) {
         return {
           error: `La note de ${subjName} (${score}) pour ${studentMap.get(item.studentId)} doit être comprise entre 0 et ${officialMax}.`,
@@ -447,7 +462,7 @@ export async function saveClassMonthPrimaryGrades(
         subject_id: subjectId,
         month_number: monthNumber,
         score,
-        max_score: officialMax,
+        max_score: savedMaxScore,
         academic_year: academicYear,
         entered_by: user.id,
       });

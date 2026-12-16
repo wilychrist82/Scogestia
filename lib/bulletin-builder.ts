@@ -11,6 +11,7 @@ import {
 } from '@/lib/academic-curriculum'
 import { getDynamicAcademicYear } from '@/lib/academic-year'
 import {
+  getPrimaryTrimesterObservations,
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
   type PrimaryBulletinExtras,
@@ -371,8 +372,8 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
 
     const monthTotals: Record<string, string> = {}
     const monthAvgs: Record<string, string> = {}
+    const monthAvgNums: Record<number, number | null> = {}
     const monthRanks: Record<string, string> = {}
-    const validMonthAvgs: number[] = []
 
     for (const m of months) {
       let mTotal = 0
@@ -399,9 +400,10 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       if (maxPossible > 0) {
         const avgNum = (mTotal / maxPossible) * effectiveScale
         monthAvgs[m] = avgNum.toFixed(2)
-        validMonthAvgs.push(avgNum)
+        monthAvgNums[m] = avgNum
       } else {
         monthAvgs[m] = ''
+        monthAvgNums[m] = null
       }
 
       const autoRank = computedPrimaryRanks[m]?.[studentId]?.rankText || ''
@@ -413,57 +415,103 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       }
     }
 
-    const computedAnnualAvg =
-      validMonthAvgs.length > 0
-        ? (validMonthAvgs.reduce((a, b) => a + b, 0) / validMonthAvgs.length).toFixed(2)
-        : ''
+    // Moyennes par trimestre (T1: M1..M3, T2: M4..M6, T3: M7..M9)
+    const trimesterAvgs: [number | null, number | null, number | null] = [0, 1, 2].map((tIdx) => {
+      const mList = [tIdx * 3 + 1, tIdx * 3 + 2, tIdx * 3 + 3]
+      const vals = mList.map((m) => monthAvgNums[m]).filter((v): v is number => v !== null)
+      return vals.length > 0 ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)) : null
+    }) as [number | null, number | null, number | null]
 
-    // Rang annuel calculé automatiquement sur la classe si l'élève a des notes
-    const classAnnualEntries = students
-      .filter((s) => s.class_id === cl.id)
-      .map((s) => {
-        const mAvgs: number[] = []
-        for (const m of months) {
-          let tot = 0
-          let maxP = 0
-          for (const sub of primarySubjects) {
-            const valStr =
-              s.id === selectedStudentId && localPrimGrades[`${sub.id}_${m}`] !== undefined
-                ? localPrimGrades[`${sub.id}_${m}`]
-                : primaryGrades.find((g) => g.student_id === s.id && g.subject_id === sub.id && g.month_number === m)?.score?.toString() || ''
-            const val = parseFloat(valStr.replace(',', '.'))
-            if (!isNaN(val)) {
-              const monthSubGrades = primaryGrades.filter(
-                (g) => g.subject_id === sub.id && g.month_number === m && classStudentIds.has(g.student_id)
-              )
-              tot += val
-              maxP += resolvePrimarySubjectMaxScore({
-                subjectName: sub.name,
-                className: cl.name,
-                classLevel: cl.level,
-                subjectGrades: monthSubGrades,
-              })
+    const hasT3Grades = trimesterAvgs[2] !== null
+    const composedTrimesters = trimesterAvgs.filter((v): v is number => v !== null)
+
+    // Moyenne annuelle & Rang annuel calculés UNIQUEMENT au 3e trimestre (fin d'année)
+    const computedAnnualAvg = hasT3Grades
+      ? (composedTrimesters.reduce((a, b) => a + b, 0) / composedTrimesters.length).toFixed(2)
+      : ''
+
+    // Rang annuel calculé automatiquement sur la classe uniquement au 3e trimestre
+    let autoAnnualRank = ''
+    if (hasT3Grades) {
+      const classAnnualEntries = students
+        .filter((s) => s.class_id === cl.id)
+        .map((s) => {
+          const trimAvgs: number[] = []
+          for (let tIdx = 0; tIdx < 3; tIdx++) {
+            const mVals: number[] = []
+            for (let m = tIdx * 3 + 1; m <= tIdx * 3 + 3; m++) {
+              let tot = 0
+              let maxP = 0
+              for (const sub of primarySubjects) {
+                const valStr =
+                  s.id === selectedStudentId && localPrimGrades[`${sub.id}_${m}`] !== undefined
+                    ? localPrimGrades[`${sub.id}_${m}`]
+                    : primaryGrades.find((g) => g.student_id === s.id && g.subject_id === sub.id && g.month_number === m)?.score?.toString() || ''
+                const val = parseFloat(valStr.replace(',', '.'))
+                if (!isNaN(val)) {
+                  const monthSubGrades = primaryGrades.filter(
+                    (g) => g.subject_id === sub.id && g.month_number === m && classStudentIds.has(g.student_id)
+                  )
+                  tot += val
+                  maxP += resolvePrimarySubjectMaxScore({
+                    subjectName: sub.name,
+                    className: cl.name,
+                    classLevel: cl.level,
+                    subjectGrades: monthSubGrades,
+                  })
+                }
+              }
+              if (maxP > 0) mVals.push((tot / maxP) * effectiveScale)
+            }
+            if (mVals.length > 0) {
+              trimAvgs.push(Number((mVals.reduce((a, b) => a + b, 0) / mVals.length).toFixed(2)))
             }
           }
-          if (maxP > 0) mAvgs.push((tot / maxP) * effectiveScale)
-        }
-        return {
-          studentId: s.id,
-          fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
-          annualAvg: mAvgs.length > 0 ? Number((mAvgs.reduce((a, b) => a + b, 0) / mAvgs.length).toFixed(2)) : null,
-        }
-      })
-      .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
-      .sort((a, b) => {
-        if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
-        return compareStudentNamesAlpha(a.fullName, b.fullName)
-      })
+          return {
+            studentId: s.id,
+            fullName: `${(s.last_name || '').toUpperCase()} ${s.first_name || ''}`.trim(),
+            annualAvg: trimAvgs.length > 0 ? Number((trimAvgs.reduce((a, b) => a + b, 0) / trimAvgs.length).toFixed(2)) : null,
+          }
+        })
+        .filter((e): e is { studentId: string; fullName: string; annualAvg: number } => e.annualAvg !== null)
+        .sort((a, b) => {
+          if (b.annualAvg !== a.annualAvg) return b.annualAvg - a.annualAvg
+          return compareStudentNamesAlpha(a.fullName, b.fullName)
+        })
 
-    const annualRanked = assignAlphabeticalTieRanks(
-      classAnnualEntries,
-      (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
-    )
-    const autoAnnualRank = annualRanked.find((r) => r.item.studentId === studentId)?.rankText || ''
+      const annualRanked = assignAlphabeticalTieRanks(
+        classAnnualEntries,
+        (a, b) => Math.abs(a.annualAvg - b.annualAvg) < 0.001
+      )
+      autoAnnualRank = annualRanked.find((r) => r.item.studentId === studentId)?.rankText || ''
+    }
+
+    // Observations automatiques par trimestre composé (Directeur & Maître)
+    const obsByTrim = trimesterAvgs.map((tAvg) => getPrimaryTrimesterObservations(tAvg, effectiveScale))
+    const resolvedDirObs: [string, string, string] = [0, 1, 2].map((i) => {
+      const manual = activeExtras.dirObs?.[i]?.trim()
+      return manual || obsByTrim[i]?.directorObs || ''
+    }) as [string, string, string]
+    const resolvedMasterObs: [string, string, string] = [0, 1, 2].map((i) => {
+      const manual = activeExtras.masterObs?.[i]?.trim()
+      return manual || obsByTrim[i]?.masterObs || ''
+    }) as [string, string, string]
+
+    // Décision ADMIS oui / non automatique (sur annuelle au T3, sinon sur le trimestre le plus récent composé)
+    const refAvgForAdmis = hasT3Grades
+      ? parseFloat(computedAnnualAvg)
+      : composedTrimesters.length > 0
+        ? composedTrimesters[composedTrimesters.length - 1]
+        : null
+    const passThreshold = effectiveScale === 10 ? 5 : 10
+    const autoAdmis: 'oui' | 'non' | '' =
+      refAvgForAdmis !== null && !isNaN(refAvgForAdmis)
+        ? refAvgForAdmis >= passThreshold
+          ? 'oui'
+          : 'non'
+        : ''
+    const resolvedAdmis: 'oui' | 'non' | '' =
+      activeExtras.admis === 'oui' || activeExtras.admis === 'non' ? activeExtras.admis : autoAdmis
 
     const formattedEnrollmentDate = stu.enrollment_date
       ? (() => {
@@ -495,6 +543,9 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       effectif: activeExtras.effectif || classStudentIds.size.toString(),
       annualAvg: activeExtras.annualAvg || computedAnnualAvg,
       annualRank: activeExtras.annualRank || autoAnnualRank,
+      dirObs: resolvedDirObs,
+      masterObs: resolvedMasterObs,
+      admis: resolvedAdmis,
     }
     baseData.footerInfo = isSelected
       ? { appreciation: localPrimInfo.appreciation, decision: localPrimInfo.decision }

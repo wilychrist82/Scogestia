@@ -8,6 +8,8 @@ import {
 } from '../lib/bulletin-builder'
 import { computePrimaryMonthClassRanks, computeSecondaryClassRanks } from '../lib/academic-curriculum'
 import {
+  getPrimaryTrimesterObservations,
+  isObservationPositive,
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
   serializePrimaryBulletinInfoRecord,
@@ -93,6 +95,86 @@ describe('bulletin-builder helpers', () => {
       expect(dataStu2?.monthTotals?.['1']).toBe('9.00')
       expect(dataStu2?.primaryRows).toHaveLength(17)
       expect(dataStu2?.footerInfo).toEqual({ appreciation: 'Très bien', decision: 'Encouragements' })
+      // Au 1er trimestre (sans notes au T3), Moy. Annuelle et Rang Annuel restent vides
+      expect(dataStu2?.annualAvg).toBe('')
+      expect(dataStu2?.annualRank).toBe('')
+    })
+
+    it('auto-computes annual avg/rank ONLY in 3rd term, fills trimester observations & ADMIS, and assigns teacher name', () => {
+      const t1Only = buildStudentBulletinData({
+        studentId: 'stu-2',
+        selectedStudentId: 'stu-1',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-cm1',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPL LE ROI',
+        academicYear: '2026-2027',
+        students,
+        classes,
+        subjects,
+        primaryGrades: [
+          { student_id: 'stu-1', subject_id: 'sub-calc', month_number: 1, score: 4 }, // 8/20 (<10 => non)
+          { student_id: 'stu-2', subject_id: 'sub-calc', month_number: 1, score: 9 }, // 18/20 (>=10 => oui)
+        ],
+        secondaryGrades: [],
+        computedPrimaryRanks: {},
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+        teacherByClassId: { 'cls-cm1': 'M. AGBO Kossi' },
+      })
+
+      expect(t1Only?.teacherName).toBe('M. AGBO Kossi')
+      expect(t1Only?.annualAvg).toBe('')
+      expect(t1Only?.annualRank).toBe('')
+      expect(t1Only?.primaryExtras?.dirObs?.[0]).toBe('Travail excellent')
+      expect(t1Only?.primaryExtras?.dirObs?.[1]).toBe('')
+      expect(t1Only?.primaryExtras?.admis).toBe('oui')
+
+      const t1Fail = buildStudentBulletinData({
+        studentId: 'stu-1',
+        selectedStudentId: 'stu-2',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-cm1',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPL LE ROI',
+        academicYear: '2026-2027',
+        students,
+        classes,
+        subjects,
+        primaryGrades: [
+          { student_id: 'stu-1', subject_id: 'sub-calc', month_number: 1, score: 4 }, // 8/20
+          { student_id: 'stu-2', subject_id: 'sub-calc', month_number: 1, score: 9 },
+        ],
+        secondaryGrades: [],
+        computedPrimaryRanks: {},
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+      })
+      expect(t1Fail?.primaryExtras?.dirObs?.[0]).toBe('Travail médiocre')
+      expect(isObservationPositive(t1Fail?.primaryExtras?.dirObs?.[0] || '')).toBe(false)
+      expect(t1Fail?.primaryExtras?.admis).toBe('non')
+
+      const withT3 = buildStudentBulletinData({
+        studentId: 'stu-2',
+        selectedStudentId: 'stu-1',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-cm1',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPL LE ROI',
+        academicYear: '2026-2027',
+        students,
+        classes,
+        subjects,
+        primaryGrades: [
+          { student_id: 'stu-2', subject_id: 'sub-calc', month_number: 1, score: 8 }, // T1: 16
+          { student_id: 'stu-2', subject_id: 'sub-calc', month_number: 4, score: 9 }, // T2: 18
+          { student_id: 'stu-2', subject_id: 'sub-calc', month_number: 7, score: 10 }, // T3: 20 => Annual: (16+18+20)/3 = 18.00
+        ],
+        secondaryGrades: [],
+        computedPrimaryRanks: {},
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+      })
+      expect(withT3?.annualAvg).toBe('18.00')
+      expect(withT3?.annualRank).toBe('1er')
+      expect(getPrimaryTrimesterObservations(15, 20)?.isPassing).toBe(true)
     })
 
     it('renders all 17 rows on the official primary template (leaving ungraded disciplines blank) and round-trips editable bulletin extras', () => {

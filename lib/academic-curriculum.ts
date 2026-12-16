@@ -487,12 +487,16 @@ export function resolvePrimarySubjectMaxScore(params: {
   let hasOver10 = false;
   let hasSavedMax = false;
   let allSavedMaxLe10 = true;
+  let validScoreCount = 0;
 
   for (const g of subjectGrades) {
     const score = g.score !== null && g.score !== undefined ? Number(g.score) : NaN;
-    if (!isNaN(score) && score > 10) {
-      hasOver10 = true;
-      break;
+    if (!isNaN(score)) {
+      validScoreCount++;
+      if (score > 10) {
+        hasOver10 = true;
+        break;
+      }
     }
     if (g.max_score !== null && g.max_score !== undefined && !isNaN(Number(g.max_score))) {
       hasSavedMax = true;
@@ -505,6 +509,9 @@ export function resolvePrimarySubjectMaxScore(params: {
   }
 
   if (hasOver10) return Math.max(officialMax, 20);
+  // Si 3 élèves ou plus de la classe ont une note et aucune note ne dépasse 10,
+  // la matière a été évaluée sur /10 (même si une ancienne importation avait écrit max_score=20).
+  if (validScoreCount >= 3 && !hasOver10) return 10;
   if (hasSavedMax && allSavedMaxLe10) return 10;
   return officialMax;
 }

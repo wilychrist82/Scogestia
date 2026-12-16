@@ -113,7 +113,7 @@ describe('Academic Curriculum Rules (Official Togo & West African Standards)', (
       expect(isPrimarySubjectAllowedForClass('Je sais parler (langage)', 'CM1')).toBe(true);
     });
 
-    it('resolves effective maxScore /10 when grades were imported /10 in CE (fixing 7.5 vs 7 divisor)', () => {
+    it('resolves effective maxScore /10 when grades were imported /10 in CE (even with stale DB max_score=20)', () => {
       expect(
         resolvePrimarySubjectMaxScore({
           subjectName: 'Problème',
@@ -121,6 +121,19 @@ describe('Academic Curriculum Rules (Official Togo & West African Standards)', (
           subjectGrades: [
             { score: 8, max_score: 10 },
             { score: 10, max_score: 10 },
+          ],
+        })
+      ).toBe(10);
+
+      // Même si une ancienne importation a stocké max_score=20, 3+ notes toutes <= 10 => /10 (diviseur 7)
+      expect(
+        resolvePrimarySubjectMaxScore({
+          subjectName: 'Problème',
+          className: 'CE1',
+          subjectGrades: [
+            { score: 10, max_score: 20 },
+            { score: 7, max_score: 20 },
+            { score: 9, max_score: 20 },
           ],
         })
       ).toBe(10);

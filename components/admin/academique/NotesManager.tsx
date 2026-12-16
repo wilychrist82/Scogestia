@@ -646,7 +646,15 @@ export function NotesManager({
     const stats: Record<string, { sum: number; count: number; maxScore: number; avgOnScale: string | null; avgOutOf10: string | null }> = {}
 
     filteredPrimarySubjects.forEach(s => {
-      const maxScore = getPrimarySubjectMaxScore(s.name, selectedClassObj?.name, selectedClassObj?.level)
+      const classSubGrades = allPrimaryGrades.filter(
+        pg => pg.subject_id === s.id && filteredStudents.some(fs => fs.id === pg.student_id)
+      )
+      const maxScore = resolvePrimarySubjectMaxScore({
+        subjectName: s.name,
+        className: selectedClassObj?.name,
+        classLevel: selectedClassObj?.level,
+        subjectGrades: classSubGrades,
+      })
       let sum = 0
       let count = 0
       for (let m = 1; m <= 9; m++) {

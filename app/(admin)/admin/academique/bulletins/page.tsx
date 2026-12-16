@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import { BulletinsManager } from '@/components/admin/academique/BulletinsManager'
 import { sortClasses } from '@/lib/classes'
@@ -47,6 +48,8 @@ export default async function BulletinsPage() {
     director_name?: string | null
   } | null
 
+  const serviceAdmin = createServiceRoleClient()
+
   const [
     { data: classes },
     { data: students },
@@ -54,24 +57,32 @@ export default async function BulletinsPage() {
     { data: primaryGrades },
     { data: secondaryGrades },
     { data: teacherAssignments },
-    { data: teachersRoles },
+    { data: staffRoles },
   ] = await Promise.all([
-    supabase.from('classes').select('id, name, level').eq('school_id', schoolId).order('name'),
+    supabase.from('classes').select('id, name, level, main_teacher_id').eq('school_id', schoolId).order('name'),
     supabase.from('students').select('id, matricule, last_name, first_name, class_id, enrollment_date').eq('school_id', schoolId).order('last_name'),
     supabase.from('subjects').select('*').eq('school_id', schoolId),
     supabase.from('primary_grades').select('*').eq('school_id', schoolId),
     supabase.from('secondary_grades').select('*').eq('school_id', schoolId),
-    supabase.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
-    supabase.from('user_school_roles').select('user_id, full_name').eq('school_id', schoolId).eq('role', 'enseignant'),
+    serviceAdmin.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
+    serviceAdmin.from('user_school_roles').select('user_id, full_name, role').eq('school_id', schoolId).neq('role', 'parent'),
   ])
 
   const teacherNameByUserId = new Map<string, string>()
-  for (const t of teachersRoles ?? []) {
-    if (t.user_id && t.full_name) {
-      teacherNameByUserId.set(t.user_id, t.full_name)
+  for (const t of staffRoles ?? []) {
+    if (t.user_id && t.full_name && t.full_name.trim() !== '') {
+      teacherNameByUserId.set(t.user_id, t.full_name.trim())
     }
   }
   const teacherByClassId: Record<string, string> = {}
+  // 1. Priorité au titulaire principal défini directement sur la classe (`classes.main_teacher_id`)
+  for (const clsRow of classes ?? []) {
+    if (clsRow.main_teacher_id) {
+      const name = teacherNameByUserId.get(clsRow.main_teacher_id)
+      if (name) teacherByClassId[clsRow.id] = name
+    }
+  }
+  // 2. Sinon, repli sur l'enseignant affecté dans `teacher_class_subjects`
   for (const assign of teacherAssignments ?? []) {
     if (assign.class_id && assign.teacher_id && !teacherByClassId[assign.class_id]) {
       const name = teacherNameByUserId.get(assign.teacher_id)

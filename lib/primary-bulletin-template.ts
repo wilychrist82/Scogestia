@@ -387,3 +387,110 @@ export function resolveVirtualPrimarySubjectDefaults(subjectId: string): { name:
     category: found.defaultCategory,
   }
 }
+
+export interface PrimaryTrimesterObservationResult {
+  directorObs: string
+  masterObs: string
+  isPassing: boolean
+}
+
+/**
+ * Génère automatiquement les observations du Directeur et du Maître pour un trimestre donné
+ * à partir de la moyenne de l'élève sur ce trimestre.
+ * - Moyenne >= seuil (10/20 ou 5/10) => isPassing: true (affichage en vert)
+ * - Moyenne < seuil => isPassing: false (affichage en rouge)
+ */
+export function getPrimaryTrimesterObservations(
+  avgOnScale: number | null,
+  scale: 10 | 20 = 20,
+): PrimaryTrimesterObservationResult | null {
+  if (avgOnScale === null || isNaN(avgOnScale)) return null
+  const avg20 = scale === 10 ? avgOnScale * 2 : avgOnScale
+
+  if (avg20 >= 18) {
+    return {
+      directorObs: 'Travail excellent',
+      masterObs: 'Excellent travail, continue ainsi !',
+      isPassing: true,
+    }
+  }
+  if (avg20 >= 16) {
+    return {
+      directorObs: 'Très bon travail',
+      masterObs: 'Très bien, il faut bien continuer comme ça',
+      isPassing: true,
+    }
+  }
+  if (avg20 >= 14) {
+    return {
+      directorObs: 'Bon travail',
+      masterObs: 'Bon élève, il faut bien continuer comme ça',
+      isPassing: true,
+    }
+  }
+  if (avg20 >= 12) {
+    return {
+      directorObs: 'Assez bon travail',
+      masterObs: 'Assez bien, peut encore mieux faire',
+      isPassing: true,
+    }
+  }
+  if (avg20 >= 10) {
+    return {
+      directorObs: 'Passable',
+      masterObs: "Passable, il faut redoubler d'efforts",
+      isPassing: true,
+    }
+  }
+  if (avg20 >= 7) {
+    return {
+      directorObs: 'Travail médiocre',
+      masterObs: "Doit se ressaisir et fournir plus d'efforts",
+      isPassing: false,
+    }
+  }
+  return {
+    directorObs: 'Travail très insuffisant',
+    masterObs: "Doit travailler avec plus d'indulgence et d'application",
+    isPassing: false,
+  }
+}
+
+/**
+ * Détermine si un libellé d'observation doit s'afficher en rouge (travail insuffisant/médiocre)
+ * ou en vert (satisfaisant/passable).
+ */
+export function isObservationPositive(text: string, fallbackPassing?: boolean | null): boolean {
+  const norm = (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+  if (!norm) return fallbackPassing !== false
+  if (
+    norm.includes('mediocre') ||
+    norm.includes('insuffisant') ||
+    norm.includes('faible') ||
+    norm.includes('ressaisir') ||
+    norm.includes('indulgence') ||
+    norm.includes('redouble la') ||
+    norm.includes('non admis')
+  ) {
+    return false
+  }
+  if (
+    norm.includes('excellent') ||
+    norm.includes('tres bien') ||
+    norm.includes('bon travail') ||
+    norm.includes('assez bon') ||
+    norm.includes('assez bien') ||
+    norm.includes('passable') ||
+    norm.includes('continuer') ||
+    norm.includes('felicitation') ||
+    norm.includes('encouragement') ||
+    norm.includes('admis')
+  ) {
+    return true
+  }
+  return fallbackPassing !== false
+}
