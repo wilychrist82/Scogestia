@@ -1,7 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import { PersonnelManager } from '@/components/admin/PersonnelManager'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
+import { sortClasses } from '@/lib/classes'
+import {
+  formatStaffFullName,
+  formatStaffRoleLabel,
+  normalizeStaffGender,
+  splitStaffFullName,
+  type StaffMemberRecord,
+} from '@/lib/staff-profiles'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +33,7 @@ export default async function PersonnelPage() {
 
   const { data: roleData } = await supabase
     .from('user_school_roles')
-    .select('school_id, role')
+    .select('school_id, role, school:schools(name)')
     .eq('user_id', user.id)
     .limit(1)
     .maybeSingle()
@@ -48,16 +57,36 @@ export default async function PersonnelPage() {
   }
 
   const schoolId = roleData.school_id
+  const schoolName = ((roleData.school as { name?: string | null } | null)?.name || 'Établissement Scolaire').trim()
+  const serviceAdmin = createServiceRoleClient()
 
-  // Fetch all staff members for this school (excluding parents)
-  const { data: staffList, error } = await supabase
-    .from('user_school_roles')
-    .select('id, full_name, role, phone, is_active, user_id')
-    .eq('school_id', schoolId)
-    .in('role', STAFF_ROLES)
-    .order('created_at', { ascending: false })
+  const [
+    { data: staffRoles, error: rolesError },
+    { data: profilesData },
+    { data: classesData },
+    { data: assignmentsData },
+  ] = await Promise.all([
+    supabase
+      .from('user_school_roles')
+      .select('id, full_name, role, phone, is_active, user_id')
+      .eq('school_id', schoolId)
+      .in('role', STAFF_ROLES)
+      .order('created_at', { ascending: false }),
+    serviceAdmin
+      .from('staff_profiles')
+      .select('*')
+      .eq('school_id', schoolId),
+    supabase
+      .from('classes')
+      .select('id, name, level, main_teacher_id')
+      .eq('school_id', schoolId),
+    serviceAdmin
+      .from('teacher_class_subjects')
+      .select('teacher_id, class_id')
+      .eq('school_id', schoolId),
+  ])
 
-  if (error) {
+  if (rolesError) {
     return (
       <DataErrorCard
         title="Erreur de chargement"
@@ -66,5 +95,119 @@ export default async function PersonnelPage() {
     )
   }
 
-  return <PersonnelManager staffList={staffList || []} />
+  const sortedClasses = sortClasses(classesData || [])
+  const classNameById = new Map(sortedClasses.map(c => [c.id, c.name]))
+  const teacherClassesMap = new Map<string, string[]>()
+
+  for (const c of sortedClasses) {
+    if (c.main_teacher_id) {
+      const list = teacherClassesMap.get(c.main_teacher_id) || []
+      if (!list.includes(c.name)) list.push(c.name)
+      teacherClassesMap.set(c.main_teacher_id, list)
+    }
+  }
+  for (const a of assignmentsData || []) {
+    if (a.teacher_id && a.class_id) {
+      const clsName = classNameById.get(a.class_id)
+      if (clsName) {
+        const list = teacherClassesMap.get(a.teacher_id) || []
+        if (!list.includes(clsName)) list.push(clsName)
+        teacherClassesMap.set(a.teacher_id, list)
+      }
+    }
+  }
+
+  const profiles = (profilesData || []) as Array<Record<string, any>>
+  const profileByRoleId = new Map<string, Record<string, any>>()
+  const standaloneProfiles: Array<Record<string, any>> = []
+
+  for (const p of profiles) {
+    if (p.user_school_role_id) {
+      profileByRoleId.set(p.user_school_role_id, p)
+    } else {
+      standaloneProfiles.push(p)
+    }
+  }
+
+  const mergedStaff: StaffMemberRecord[] = []
+
+  for (const sr of staffRoles || []) {
+    const p = profileByRoleId.get(sr.id)
+    const fallbackSplit = splitStaffFullName(sr.full_name)
+    const lastName = (p?.last_name || fallbackSplit.last_name || '').trim().toUpperCase()
+    const firstName = (p?.first_name || fallbackSplit.first_name || '').trim()
+    const inferredClasses = sr.user_id ? (teacherClassesMap.get(sr.user_id) || []).join(', ') : ''
+
+    mergedStaff.push({
+      profile_id: p?.id || null,
+      user_school_role_id: sr.id,
+      user_id: sr.user_id,
+      full_name: formatStaffFullName(lastName, firstName, sr.full_name),
+      role: sr.role,
+      is_active: sr.is_active,
+      has_account: true,
+      last_name: lastName,
+      first_name: firstName,
+      gender: normalizeStaffGender(p?.gender),
+      matricule: p?.matricule || '',
+      assigned_class: p?.assigned_class || inferredClasses,
+      date_of_birth: p?.date_of_birth || '',
+      academic_diploma: p?.academic_diploma || '',
+      academic_diploma_year: p?.academic_diploma_year || '',
+      professional_diploma: p?.professional_diploma || '',
+      professional_diploma_year: p?.professional_diploma_year || '',
+      first_service_date: p?.first_service_date || '',
+      first_post: p?.first_post || '',
+      first_post_year: p?.first_post_year || '',
+      current_post: p?.current_post || '',
+      job_function: p?.job_function || formatStaffRoleLabel(sr.role),
+      phone: p?.phone || sr.phone || '',
+      emergency_contact: p?.emergency_contact || '',
+      bank_name: p?.bank_name || '',
+      bank_account_number: p?.bank_account_number || '',
+    })
+  }
+
+  for (const p of standaloneProfiles) {
+    const lastName = (p.last_name || '').trim().toUpperCase()
+    const firstName = (p.first_name || '').trim()
+    mergedStaff.push({
+      profile_id: p.id,
+      user_school_role_id: null,
+      user_id: p.user_id || null,
+      full_name: formatStaffFullName(lastName, firstName),
+      role: p.role || 'enseignant',
+      is_active: p.is_active ?? true,
+      has_account: false,
+      last_name: lastName,
+      first_name: firstName,
+      gender: normalizeStaffGender(p.gender),
+      matricule: p.matricule || '',
+      assigned_class: p.assigned_class || '',
+      date_of_birth: p.date_of_birth || '',
+      academic_diploma: p.academic_diploma || '',
+      academic_diploma_year: p.academic_diploma_year || '',
+      professional_diploma: p.professional_diploma || '',
+      professional_diploma_year: p.professional_diploma_year || '',
+      first_service_date: p.first_service_date || '',
+      first_post: p.first_post || '',
+      first_post_year: p.first_post_year || '',
+      current_post: p.current_post || '',
+      job_function: p.job_function || formatStaffRoleLabel(p.role || 'enseignant'),
+      phone: p.phone || '',
+      emergency_contact: p.emergency_contact || '',
+      bank_name: p.bank_name || '',
+      bank_account_number: p.bank_account_number || '',
+    })
+  }
+
+  mergedStaff.sort((a, b) => a.full_name.localeCompare(b.full_name, 'fr', { sensitivity: 'base' }))
+
+  return (
+    <PersonnelManager
+      staffList={mergedStaff}
+      schoolName={schoolName}
+      availableClasses={sortedClasses.map(c => c.name)}
+    />
+  )
 }

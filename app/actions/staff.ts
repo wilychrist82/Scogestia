@@ -5,6 +5,13 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { sortClasses } from '@/lib/classes'
 import { assertSchoolWritable } from '@/lib/subscription'
+import {
+  formatStaffFullName,
+  normalizeStaffGender,
+  normalizeStaffText,
+  type ParsedStaffImportRow,
+  type StaffProfileFields,
+} from '@/lib/staff-profiles'
 
 export type ActionState = {
   error?: string;
@@ -207,6 +214,12 @@ export async function deleteStaff(staffId: string): Promise<ActionState> {
       return { error: `Erreur lors de la suppression : ${error.message}` };
     }
 
+    await serviceClient
+      .from('staff_profiles')
+      .delete()
+      .eq('user_school_role_id', staffId)
+      .eq('school_id', school_id);
+
     revalidatePath('/admin/personnel');
     return { success: true };
   } catch (err: any) {
@@ -363,5 +376,263 @@ export async function getSchoolClassesAndSubjects() {
   } catch (err: any) {
     console.error(err);
     return { classes: [], subjects: [] };
+  }
+}
+
+export async function saveStaffProfile(
+  payload: {
+    profileId?: string | null;
+    userSchoolRoleId?: string | null;
+    role: string;
+  } & StaffProfileFields
+): Promise<{ error?: string; success?: boolean; profileId?: string }> {
+  const lastName = (payload.last_name || '').trim().toUpperCase();
+  const firstName = (payload.first_name || '').trim();
+  if (!lastName && !firstName) {
+    return { error: 'Le nom ou le prénom est obligatoire.' };
+  }
+
+  try {
+    const school_id = await getActiveSchoolId();
+    const serviceClient = createServiceRoleClient();
+    const fullName = formatStaffFullName(lastName, firstName);
+    const cleanRole = (payload.role || 'enseignant').trim() || 'enseignant';
+
+    let userId: string | null = null;
+    if (payload.userSchoolRoleId) {
+      const { data: roleRow } = await serviceClient
+        .from('user_school_roles')
+        .select('id, user_id')
+        .eq('id', payload.userSchoolRoleId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (roleRow) {
+        userId = roleRow.user_id;
+        await serviceClient
+          .from('user_school_roles')
+          .update({
+            full_name: fullName,
+            role: cleanRole,
+            phone: payload.phone?.trim() || null,
+          })
+          .eq('id', roleRow.id)
+          .eq('school_id', school_id);
+      }
+    }
+
+    const dbPayload = {
+      school_id,
+      user_school_role_id: payload.userSchoolRoleId || null,
+      user_id: userId,
+      role: cleanRole,
+      last_name: lastName,
+      first_name: firstName,
+      gender: normalizeStaffGender(payload.gender) || null,
+      matricule: payload.matricule?.trim() || null,
+      assigned_class: payload.assigned_class?.trim() || null,
+      date_of_birth: payload.date_of_birth?.trim() || null,
+      academic_diploma: payload.academic_diploma?.trim() || null,
+      academic_diploma_year: payload.academic_diploma_year?.trim() || null,
+      professional_diploma: payload.professional_diploma?.trim() || null,
+      professional_diploma_year: payload.professional_diploma_year?.trim() || null,
+      first_service_date: payload.first_service_date?.trim() || null,
+      first_post: payload.first_post?.trim() || null,
+      first_post_year: payload.first_post_year?.trim() || null,
+      current_post: payload.current_post?.trim() || null,
+      job_function: payload.job_function?.trim() || null,
+      phone: payload.phone?.trim() || null,
+      emergency_contact: payload.emergency_contact?.trim() || null,
+      bank_name: payload.bank_name?.trim() || null,
+      bank_account_number: payload.bank_account_number?.trim() || null,
+    };
+
+    let savedId = payload.profileId || undefined;
+
+    if (payload.profileId) {
+      const { data: updated, error } = await serviceClient
+        .from('staff_profiles')
+        .update(dbPayload)
+        .eq('id', payload.profileId)
+        .eq('school_id', school_id)
+        .select('id')
+        .maybeSingle();
+      if (error) return { error: `Erreur d'enregistrement : ${error.message}` };
+      savedId = updated?.id || payload.profileId;
+    } else if (payload.userSchoolRoleId) {
+      const { data: existing } = await serviceClient
+        .from('staff_profiles')
+        .select('id')
+        .eq('user_school_role_id', payload.userSchoolRoleId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (existing?.id) {
+        const { error } = await serviceClient
+          .from('staff_profiles')
+          .update(dbPayload)
+          .eq('id', existing.id)
+          .eq('school_id', school_id);
+        if (error) return { error: `Erreur de mise à jour : ${error.message}` };
+        savedId = existing.id;
+      } else {
+        const { data: inserted, error } = await serviceClient
+          .from('staff_profiles')
+          .insert(dbPayload)
+          .select('id')
+          .single();
+        if (error) return { error: `Erreur de création du dossier : ${error.message}` };
+        savedId = inserted?.id;
+      }
+    } else {
+      const { data: inserted, error } = await serviceClient
+        .from('staff_profiles')
+        .insert(dbPayload)
+        .select('id')
+        .single();
+      if (error) return { error: `Erreur de création du dossier : ${error.message}` };
+      savedId = inserted?.id;
+    }
+
+    revalidatePath('/admin/personnel');
+    return { success: true, profileId: savedId };
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur inattendue lors de la sauvegarde du dossier.' };
+  }
+}
+
+export async function deleteStaffProfileOnly(profileId: string): Promise<ActionState> {
+  try {
+    const school_id = await getActiveSchoolId();
+    const serviceClient = createServiceRoleClient();
+    const { error } = await serviceClient
+      .from('staff_profiles')
+      .delete()
+      .eq('id', profileId)
+      .eq('school_id', school_id);
+
+    if (error) return { error: `Erreur lors de la suppression : ${error.message}` };
+    revalidatePath('/admin/personnel');
+    return { success: true };
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors de la suppression.' };
+  }
+}
+
+export async function importStaffProfiles(
+  rows: ParsedStaffImportRow[]
+): Promise<{ error?: string; success?: boolean; createdCount?: number; updatedCount?: number }> {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { error: 'Aucune ligne du personnel à importer.' };
+  }
+
+  try {
+    const school_id = await getActiveSchoolId();
+    const serviceClient = createServiceRoleClient();
+
+    const [{ data: existingProfiles }, { data: existingRoles }] = await Promise.all([
+      serviceClient.from('staff_profiles').select('*').eq('school_id', school_id),
+      serviceClient
+        .from('user_school_roles')
+        .select('id, user_id, full_name, role, phone, is_active')
+        .eq('school_id', school_id)
+        .neq('role', 'parent'),
+    ]);
+
+    const profiles = existingProfiles || [];
+    const roles = existingRoles || [];
+    const normalizePhone = (p?: string | null) => (p || '').replace(/\D+/g, '');
+
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const row of rows) {
+      const lastName = (row.last_name || '').trim().toUpperCase();
+      const firstName = (row.first_name || '').trim();
+      const fullName = formatStaffFullName(lastName, firstName);
+      const normFull = normalizeStaffText(`${lastName} ${firstName}`);
+      const normReversed = normalizeStaffText(`${firstName} ${lastName}`);
+      const rowMat = normalizeStaffText(row.matricule);
+      const rowPhone = normalizePhone(row.phone);
+
+      const matchedProfile = profiles.find((p) => {
+        if (rowMat && normalizeStaffText(p.matricule) === rowMat) return true;
+        if (rowPhone.length >= 6 && normalizePhone(p.phone) === rowPhone) return true;
+        const pNorm = normalizeStaffText(`${p.last_name} ${p.first_name}`);
+        return Boolean(normFull && (pNorm === normFull || pNorm === normReversed));
+      });
+
+      const matchedRole =
+        (matchedProfile?.user_school_role_id
+          ? roles.find((r) => r.id === matchedProfile.user_school_role_id)
+          : undefined) ||
+        roles.find((r) => {
+          if (rowPhone.length >= 6 && normalizePhone(r.phone) === rowPhone) return true;
+          const rNorm = normalizeStaffText(r.full_name);
+          return Boolean(normFull && (rNorm === normFull || rNorm === normReversed));
+        });
+
+      const recordData = {
+        school_id,
+        user_school_role_id: matchedRole?.id || matchedProfile?.user_school_role_id || null,
+        user_id: matchedRole?.user_id || matchedProfile?.user_id || null,
+        role: matchedRole?.role || row.role || matchedProfile?.role || 'enseignant',
+        is_active: matchedRole?.is_active ?? matchedProfile?.is_active ?? true,
+        last_name: lastName || matchedProfile?.last_name || '',
+        first_name: firstName || matchedProfile?.first_name || '',
+        gender: normalizeStaffGender(row.gender) || matchedProfile?.gender || null,
+        matricule: row.matricule?.trim() || matchedProfile?.matricule || null,
+        assigned_class: row.assigned_class?.trim() || matchedProfile?.assigned_class || null,
+        date_of_birth: row.date_of_birth?.trim() || matchedProfile?.date_of_birth || null,
+        academic_diploma: row.academic_diploma?.trim() || matchedProfile?.academic_diploma || null,
+        academic_diploma_year: row.academic_diploma_year?.trim() || matchedProfile?.academic_diploma_year || null,
+        professional_diploma: row.professional_diploma?.trim() || matchedProfile?.professional_diploma || null,
+        professional_diploma_year: row.professional_diploma_year?.trim() || matchedProfile?.professional_diploma_year || null,
+        first_service_date: row.first_service_date?.trim() || matchedProfile?.first_service_date || null,
+        first_post: row.first_post?.trim() || matchedProfile?.first_post || null,
+        first_post_year: row.first_post_year?.trim() || matchedProfile?.first_post_year || null,
+        current_post: row.current_post?.trim() || matchedProfile?.current_post || null,
+        job_function: row.job_function?.trim() || matchedProfile?.job_function || null,
+        phone: row.phone?.trim() || matchedProfile?.phone || matchedRole?.phone || null,
+        emergency_contact: row.emergency_contact?.trim() || matchedProfile?.emergency_contact || null,
+        bank_name: row.bank_name?.trim() || matchedProfile?.bank_name || null,
+        bank_account_number: row.bank_account_number?.trim() || matchedProfile?.bank_account_number || null,
+      };
+
+      if (matchedProfile) {
+        const { error } = await serviceClient
+          .from('staff_profiles')
+          .update(recordData)
+          .eq('id', matchedProfile.id)
+          .eq('school_id', school_id);
+        if (error) return { error: `Erreur mise à jour (${fullName}) : ${error.message}` };
+        updatedCount++;
+      } else {
+        const { data: inserted, error } = await serviceClient
+          .from('staff_profiles')
+          .insert(recordData)
+          .select('*')
+          .single();
+        if (error) return { error: `Erreur insertion (${fullName}) : ${error.message}` };
+        if (inserted) profiles.push(inserted);
+        createdCount++;
+      }
+
+      if (matchedRole) {
+        await serviceClient
+          .from('user_school_roles')
+          .update({
+            full_name: fullName,
+            phone: recordData.phone,
+          })
+          .eq('id', matchedRole.id)
+          .eq('school_id', school_id);
+      }
+    }
+
+    revalidatePath('/admin/personnel');
+    return { success: true, createdCount, updatedCount };
+  } catch (err: any) {
+    return { error: err?.message || "Erreur inattendue lors de l'importation du personnel." };
   }
 }
