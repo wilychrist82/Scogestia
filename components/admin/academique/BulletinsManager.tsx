@@ -14,6 +14,7 @@ import {
   detectClassSeriesKey,
   LYCEE_SERIES_CONFIG,
   getPrimarySubjectMaxScore,
+  isPrimarySubjectAllowedForClass,
   resolvePrimarySubjectMaxScore,
   calculateCollegeAnnualAverage,
   calculateLyceeAnnualAverage,
@@ -531,11 +532,21 @@ export function BulletinsManager({
       return val
     }
 
-    // Construire la liste des matières à sommer (DB primaires + éventuelles virtuelles saisies sur le relevé)
+    // Construire la liste des matières autorisées pour cette classe à sommer (ex: pas de Langage oral au CE, pas de Sciences au CP)
     const activePrimSubjectsForTotals = [
-      ...subjects.filter(s => !s.cycle || s.cycle === 'primaire' || s.cycle === 'maternelle'),
+      ...subjects.filter(
+        s =>
+          (!s.cycle || s.cycle === 'primaire' || s.cycle === 'maternelle') &&
+          isPrimarySubjectAllowedForClass(s.name, cls.name, cls.level)
+      ),
       ...templateRows
-        .filter(tr => !tr.dbSubject && months.some(m => getScoreVal(tr.effectiveSubjectId, m).trim() !== ''))
+        .filter(
+          tr =>
+            !tr.dbSubject &&
+            (tr.template.isOther ||
+              isPrimarySubjectAllowedForClass(tr.template.defaultCreateName, cls.name, cls.level)) &&
+            months.some(m => getScoreVal(tr.effectiveSubjectId, m).trim() !== '')
+        )
         .map(tr => ({
           id: tr.effectiveSubjectId,
           name: tr.template.defaultCreateName,
@@ -707,6 +718,10 @@ export function BulletinsManager({
 
     const totalPrimaryCoef = sumPrimaryBulletinCoefs(
       templateRows.map(tr => {
+        const subjectLabelForCheck = tr.dbSubject?.name || tr.template.defaultCreateName
+        if (!tr.template.isOther && !isPrimarySubjectAllowedForClass(subjectLabelForCheck, cls.name, cls.level)) {
+          return ''
+        }
         const subClassGrades = primaryGrades.filter(
           pg => pg.subject_id === tr.effectiveSubjectId && classStuIds.has(pg.student_id)
         )
@@ -727,7 +742,32 @@ export function BulletinsManager({
     const defaultSignatory = schoolDirector || defaultTeacher || ''
     const signatoryNameValue = curExtras.signatoryName ?? defaultSignatory
 
-    const renderScoreCells = (rowKey: string, subjectId: string, maxS: number, isBlankDefault: boolean) => {
+    const renderScoreCells = (
+      rowKey: string,
+      subjectId: string,
+      maxS: number,
+      isBlankDefault: boolean,
+      isExcludedForClass: boolean = false
+    ) => {
+      if (isExcludedForClass) {
+        return (
+          <>
+            <td className="border-r-[1.5px] border-slate-900 border-b border-slate-500 p-0 text-center w-[5%] bg-[#F8FBFF]/60" />
+            {months.map((m, mIdx) => (
+              <td
+                key={m}
+                className={`border-b border-slate-500 p-0 text-center w-[5%] bg-[#F8FBFF]/60 ${
+                  mIdx === 2 || mIdx === 5
+                    ? 'border-r-[1.5px] border-slate-900'
+                    : mIdx < 8
+                      ? 'border-r border-slate-400'
+                      : ''
+                }`}
+              />
+            ))}
+          </>
+        )
+      }
       const hasAnyRowScore = months.some(m => getScoreVal(subjectId, m).trim() !== '')
       const customCoef = curExtras.coefs?.[rowKey]
       const autoCoef = hasAnyRowScore ? (maxS >= 20 ? '2' : '1') : ''
@@ -1103,6 +1143,14 @@ export function BulletinsManager({
                     )
                   }
 
+                  const isExcludedForClass =
+                    !template.isOther &&
+                    !isPrimarySubjectAllowedForClass(
+                      dbSubject?.name || template.defaultCreateName,
+                      cls.name,
+                      cls.level
+                    )
+
                   return (
                     <tr key={template.key}>
                       <td
@@ -1111,7 +1159,7 @@ export function BulletinsManager({
                       >
                         {template.label}
                       </td>
-                      {renderScoreCells(template.key, effectiveSubjectId, maxS, false)}
+                      {renderScoreCells(template.key, effectiveSubjectId, maxS, false, isExcludedForClass)}
                     </tr>
                   )
                 })}

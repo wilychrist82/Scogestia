@@ -781,8 +781,12 @@ export function computePrimaryMonthClassRanks(params: {
 }): Record<number, Record<string, StudentRankResult>> {
   const { students, primaryGrades, subjects, className, classLevel, localScoresOverride, activeStudentId } = params;
 
-  // Filtrer les matières du primaire dédoublées
-  const list = subjects.filter(s => !s.cycle || s.cycle === 'primaire' || s.cycle === 'maternelle');
+  // Filtrer les matières du primaire dédoublées et autorisées pour le niveau (ex: pas de Langage oral au CE, pas de Sciences au CP)
+  const list = subjects.filter(
+    s =>
+      (!s.cycle || s.cycle === 'primaire' || s.cycle === 'maternelle') &&
+      isPrimarySubjectAllowedForClass(s.name, className, classLevel)
+  );
   const seen = new Set<string>();
   const primarySubjects: typeof list = [];
   for (const sub of list) {

@@ -247,6 +247,54 @@ describe('bulletin-builder helpers', () => {
       expect(bulletin?.schoolDirector).toBe('M. AMEGANDJE')
       expect(bulletin?.primaryExtras?.signatoryName).toBe('M. AMEGANDJE')
     })
+
+    it('strictly ignores stale Langage oral grades on CE1 bulletins, coef sum, totals, and class ranks', () => {
+      const ce1Students: BulletinStudentItem[] = [
+        { id: 'stu-1', first_name: 'Jeanne', last_name: 'AGLO', matricule: '1022', class_id: 'cls-ce1' },
+      ]
+      const ce1Subjects: BulletinSubjectItem[] = [
+        { id: 'sub-lec', name: 'Lecture', cycle: 'primaire', category: 'Français', coefficient: 1 },
+        { id: 'sub-lang', name: 'Je sais parler (langage)', cycle: 'primaire', category: 'Français', coefficient: 1 },
+      ]
+      const ce1Grades = [
+        { student_id: 'stu-1', subject_id: 'sub-lec', month_number: 3, score: 8 },
+        { student_id: 'stu-1', subject_id: 'sub-lang', month_number: 3, score: 6 }, // Ancienne note résiduelle en base
+      ]
+
+      const ranks = computePrimaryMonthClassRanks({
+        students: ce1Students,
+        primaryGrades: ce1Grades,
+        subjects: ce1Subjects,
+        className: 'CE1',
+        classLevel: 'Primaire',
+      })
+      // Seule Lecture (8/10) est comptée, jamais Langage oral (6/10)
+      expect(ranks[3]['stu-1'].totalPoints).toBe(8)
+      expect(ranks[3]['stu-1'].maxPossible).toBe(10)
+
+      const bulletin = buildStudentBulletinData({
+        studentId: 'stu-1',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-ce1',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPL LE ROI',
+        academicYear: '2026-2027',
+        students: ce1Students,
+        classes: [{ id: 'cls-ce1', name: 'CE1', level: 'Primaire' }],
+        subjects: ce1Subjects,
+        primaryGrades: ce1Grades,
+        secondaryGrades: [],
+        computedPrimaryRanks: ranks,
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+      })
+
+      const langageRow = bulletin?.primaryRows?.find((r) => r.key === 'langage')
+      expect(langageRow?.coef).toBe('')
+      expect(langageRow?.monthScores['3']).toBe('')
+      expect(bulletin?.primaryTotalCoef).toBe('1')
+      expect(bulletin?.monthTotals?.['3']).toBe('8.00')
+      expect(bulletin?.monthAvgs?.['3']).toBe('16.00')
+    })
   })
 
   describe('buildStudentBulletinData - Secondaire batch isolation', () => {

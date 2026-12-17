@@ -4,6 +4,7 @@ import {
   compareStudentNamesAlpha,
   getCoefficientForSubject,
   getPrimarySubjectMaxScore,
+  isPrimarySubjectAllowedForClass,
 } from '@/lib/academic-curriculum'
 import {
   AverageScale,
@@ -969,7 +970,10 @@ export function suggestSubjectMappings(
 ): SubjectMappingItem[] {
   const candidateSubjects = dbSubjects.filter(s => {
     const cyc = (s.cycle || '').toLowerCase()
-    if (isPrimary) return !cyc || cyc === 'primaire' || cyc === 'maternelle'
+    if (isPrimary) {
+      if (cyc && cyc !== 'primaire' && cyc !== 'maternelle') return false
+      return isPrimarySubjectAllowedForClass(s.name, classItem?.name, classItem?.level || undefined)
+    }
     return cyc === 'secondaire'
   })
 

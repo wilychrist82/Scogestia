@@ -5,6 +5,7 @@ import {
   getCoefficientForSubject,
   getPrimarySubjectMaxScore,
   getPrimarySubjectOrder,
+  isPrimarySubjectAllowedForClass,
   resolvePrimarySubjectMaxScore,
   type SecondaryClassRankResult,
   type StudentRankResult,
@@ -269,7 +270,9 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
   }
 
   if (isPrimary) {
-    const primarySubjects = preparePrimarySubjects(subjects)
+    const primarySubjects = preparePrimarySubjects(subjects).filter((s) =>
+      isPrimarySubjectAllowedForClass(s.name, cl.name, cl.level)
+    )
     const months = Array.from({ length: 9 }, (_, i) => i + 1)
     const groupedSubjects: NonNullable<BulletinData['primaryCategories']> = {}
     const classStudentIds = new Set(students.filter((s) => s.class_id === cl.id).map((s) => s.id))
@@ -333,12 +336,25 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     })
 
     const primaryRows: NonNullable<BulletinData['primaryRows']> = templateRows.map((row) => {
+      const subjectLabelForCheck = row.dbSubject?.name || row.template.defaultCreateName
+      const isAllowedForClass = row.template.isOther
+        ? true
+        : isPrimarySubjectAllowedForClass(subjectLabelForCheck, cl.name, cl.level)
       const monthScores: Record<string, string> = {}
       let hasAny = false
       for (const m of months) {
-        const v = readPrimaryScore(row.effectiveSubjectId, m)
+        const v = isAllowedForClass ? readPrimaryScore(row.effectiveSubjectId, m) : ''
         monthScores[m] = v
         if (v.trim() !== '') hasAny = true
+      }
+      if (!isAllowedForClass) {
+        return {
+          key: row.template.key,
+          label: row.template.label,
+          mathGroup: row.template.mathGroup,
+          coef: '',
+          monthScores,
+        }
       }
       const subClassGrades = primaryGrades.filter(
         (g) => g.subject_id === row.effectiveSubjectId && classStudentIds.has(g.student_id)
@@ -365,12 +381,18 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       }
     })
 
-    // Pour le calcul des totaux & moyennes mensuels, inclure toutes les matières DB primaires
-    // ainsi que les éventuelles matières virtuelles remplies dans localPrimGrades
+    // Pour le calcul des totaux & moyennes mensuels, inclure uniquement les matières autorisées pour cette classe
+    // ainsi que les éventuelles matières virtuelles autorisées remplies dans localPrimGrades
     const subjectsForTotals = [
       ...primarySubjects,
       ...templateRows
-        .filter((tr) => !tr.dbSubject && months.some((m) => readPrimaryScore(tr.effectiveSubjectId, m).trim() !== ''))
+        .filter(
+          (tr) =>
+            !tr.dbSubject &&
+            (tr.template.isOther ||
+              isPrimarySubjectAllowedForClass(tr.template.defaultCreateName, cl.name, cl.level)) &&
+            months.some((m) => readPrimaryScore(tr.effectiveSubjectId, m).trim() !== '')
+        )
         .map((tr) => ({
           id: tr.effectiveSubjectId,
           name: tr.template.defaultCreateName,
