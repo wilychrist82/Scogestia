@@ -536,8 +536,8 @@ function BirthDateSelect({
   }
 
   const selectClass = compact
-    ? 'rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800 focus:border-indigo-600 outline-none'
-    : 'rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 focus:border-indigo-600 outline-none'
+    ? 'rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800 focus:border-blue-700 outline-none'
+    : 'rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 focus:border-blue-700 outline-none'
 
   return (
     <div className="flex items-center gap-1.5">
@@ -599,6 +599,50 @@ function sortStudentsAlphabetically(list: StudioStudentItem[]): StudioStudentIte
       sensitivity: 'base',
     })
   })
+}
+
+/**
+ * Scène d'aperçu : adapte automatiquement la taille de la carte à la largeur disponible
+ * (jusqu'à ×1,9) afin que l'aperçu soit toujours grand, net et entièrement visible.
+ */
+function CardStage({
+  designWidth,
+  zoom,
+  children,
+}: {
+  designWidth: number
+  zoom: number
+  children: React.ReactNode
+}) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [hostWidth, setHostWidth] = useState(0)
+
+  useEffect(() => {
+    const el = hostRef.current
+    if (!el) return
+    const update = () => setHostWidth(el.clientWidth)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const fit = hostWidth > 0 ? Math.max(0.6, Math.min(1.9, (hostWidth - 48) / designWidth)) : 1
+  const scale = Number((fit * zoom).toFixed(3))
+
+  return (
+    <div
+      ref={hostRef}
+      className="overflow-x-auto rounded-xl border border-slate-200 bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%)] bg-[length:20px_20px] bg-[position:0_0,10px_10px] bg-slate-50 p-6"
+    >
+      <div
+        className="mx-auto drop-shadow-[0_10px_24px_rgba(15,23,42,0.22)]"
+        style={{ width: designWidth, zoom: scale }}
+      >
+        {children}
+      </div>
+    </div>
+  )
 }
 
 export function SchoolIdCardStudioModal({
@@ -1877,15 +1921,15 @@ export function SchoolIdCardStudioModal({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white">
+                  <h2 className="text-base sm:text-lg font-semibold tracking-tight text-white">
                     Studio Officiel — Cartes d&apos;Identité Scolaires
                   </h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-200 ring-1 ring-emerald-300/30">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-300/30">
                     <Sparkles className="h-3 w-3" />
                     10 Cartes / Page A4 • Recto Seul • Ordre Alphabétique
                   </span>
                 </div>
-                <p className="text-xs text-indigo-100/90 mt-0.5">
+                <p className="text-xs text-blue-100/90 mt-0.5">
                   Classe : <strong className="text-white">{className}</strong> • Polices, tailles, gras, italique, souligné, couleurs, thèmes, logo, cachet & signature 100% personnalisables.
                 </p>
               </div>
@@ -1941,7 +1985,7 @@ export function SchoolIdCardStudioModal({
               persistHeaderConfig({ cardTemplate: tpl })
               toast.success(
                 tpl === 'togo_iepp'
-                  ? "Modèle 2 (Officiel IEPP / Centre d'écrit) sélectionné !"
+                  ? "Modèle 2 (Carte Pro) sélectionné !"
                   : 'Modèle 1 (Classique Studio / Thèmes) sélectionné !'
               )
             }}
@@ -2072,7 +2116,7 @@ export function SchoolIdCardStudioModal({
               }
               renderCard={(st) => renderCardForStudent(st, 'paper')}
               templateLabel={
-                cardTemplate === 'togo_iepp' ? 'Modèle 2 : Officiel IEPP' : 'Modèle 1 : Classique'
+                cardTemplate === 'togo_iepp' ? 'Modèle 2 : Carte Pro' : 'Modèle 1 : Classique'
               }
               showCropMarks={showCropMarks}
               onShowCropMarksChange={setShowCropMarks}
@@ -2111,46 +2155,36 @@ export function SchoolIdCardStudioModal({
           ) : (
           /* ESPACE DE TRAVAIL INFOGRAPHIQUE : CANVAS HAUTE PRÉCISION (GAUCHE) + FICHE ÉLÈVE ACTIF (DROITE) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* ZONE GAUCHE (7 cols) : Atelier Canvas avec Aperçu Temps Réel */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_28px_-14px_rgba(15,23,42,0.1)] space-y-4">
-              {/* Barre supérieure de l'atelier Canvas + Navigation Élève A-Z */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Eye className="h-4 w-4 text-indigo-600" />
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-950">
-                    Atelier Canvas ({activeIndex + 1} / {localStudents.length})
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      cardTemplate === 'togo_iepp'
-                        ? 'bg-rose-100 text-[#9E053F]'
-                        : 'bg-indigo-100 text-indigo-800'
-                    }`}
-                  >
-                    {cardTemplate === 'togo_iepp' ? 'Modèle 2 : Officiel IEPP' : 'Modèle 1 : Classique'}
+            {/* ZONE GAUCHE : aperçu de la carte */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h3 className="text-sm font-semibold text-slate-900">Aperçu de la carte</h3>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    Élève {activeIndex + 1} sur {localStudents.length}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={activeIndex <= 0}
                     onClick={handlePrevStudent}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition-all flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none"
+                    className="flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
                     title="Revenir à l'élève précédent (←)"
                   >
-                    <ChevronLeft className="h-3.5 w-3.5 text-slate-600" />
+                    <ChevronLeft className="h-3.5 w-3.5" />
                     Précédent
                   </button>
 
                   <select
                     value={activeStudent.id}
                     onChange={(e) => selectStudentById(e.target.value)}
-                    className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1.5 text-xs font-extrabold text-indigo-950 outline-none max-w-[220px] cursor-pointer"
+                    className="h-8 max-w-[240px] cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                   >
                     {localStudents.map((s, idx) => (
                       <option key={s.id} value={s.id}>
-                        Élève {idx + 1}/{localStudents.length} — {s.last_name.toUpperCase()} {s.first_name}
+                        {idx + 1}/{localStudents.length} — {s.last_name.toUpperCase()} {s.first_name}
                       </option>
                     ))}
                   </select>
@@ -2159,7 +2193,7 @@ export function SchoolIdCardStudioModal({
                     type="button"
                     disabled={activeIndex >= localStudents.length - 1}
                     onClick={handleNextStudent}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white shadow-2xs transition-all flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none"
+                    className="flex h-8 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-medium text-white shadow-sm transition-colors hover:bg-slate-800 disabled:pointer-events-none disabled:opacity-40"
                     title="Passer à l'élève suivant (→)"
                   >
                     Suivant
@@ -2170,14 +2204,14 @@ export function SchoolIdCardStudioModal({
 
               {/* Barre de thème rapide (Modèle 1 uniquement) */}
               {cardTemplate === 'classic' && (
-                <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                   <div className="flex items-center gap-2">
-                    <Palette className="h-4 w-4 text-indigo-600" />
-                    <span className="text-xs font-bold text-slate-800">
+                    <Palette className="h-4 w-4 text-slate-500" />
+                    <span className="text-xs font-medium text-slate-800">
                       Thème : {activeTheme.name}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-400">
-                      ({activeThemeIndex + 1} / {allThemes.length})
+                    <span className="text-xs text-slate-400">
+                      ({activeThemeIndex + 1}/{allThemes.length})
                     </span>
                   </div>
 
@@ -2186,21 +2220,21 @@ export function SchoolIdCardStudioModal({
                       type="button"
                       disabled={activeThemeIndex <= 0}
                       onClick={handlePrevTheme}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800 flex items-center gap-1 disabled:opacity-40"
+                      className="flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5 text-indigo-600" />
+                      <ChevronLeft className="h-3.5 w-3.5" />
                       Précédent
                     </button>
                     <button
                       type="button"
                       disabled={activeThemeIndex >= allThemes.length - 1}
                       onClick={handleNextTheme}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-800 flex items-center gap-1 disabled:opacity-40"
+                      className="flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                     >
                       Suivant
-                      <ChevronRight className="h-3.5 w-3.5 text-indigo-600" />
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </button>
-                    <label className="cursor-pointer px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800 flex items-center gap-1">
+                    <label className="flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
                       <input
                         type="file"
                         accept="image/*"
@@ -2208,32 +2242,26 @@ export function SchoolIdCardStudioModal({
                         onChange={(e) => handleUploadCustomTheme(e.target.files?.[0])}
                       />
                       <Upload className="h-3 w-3" />
-                      + Fond
+                      Ajouter un fond
                     </label>
                   </div>
                 </div>
               )}
 
-              {/* Surface de travail Infographie (grille micro-points + zoom fluide) */}
-              <div className="rounded-2xl border border-slate-200/90 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:16px_16px] bg-slate-100/75 p-4 sm:p-6 overflow-x-auto flex items-center justify-center min-h-[330px]">
-                <div
-                  className="w-full transition-transform duration-200"
-                  style={{
-                    transform: `scale(${previewZoom})`,
-                    transformOrigin: 'center center',
-                  }}
-                >
-                  {renderCardForStudent(activeStudent, 'studio')}
-                </div>
-              </div>
+              {/* Scène : la carte est agrandie automatiquement pour occuper toute la largeur disponible */}
+              <CardStage
+                designWidth={cardTemplate === 'togo_iepp' ? TOGO_CARD_DESIGN_WIDTH : CLASSIC_CARD_DESIGN_WIDTH}
+                zoom={previewZoom}
+              >
+                {renderCardForStudent(activeStudent, 'studio')}
+              </CardStage>
 
-              {/* Pied du Canvas Atelier */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
-                <span>Format PVC Standard / Planche 10 cartes A4 (94 × 53,5 mm)</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>Format carte PVC 94 × 53,5 mm · planche de 10 cartes A4</span>
                 <button
                   type="button"
                   onClick={() => photoInputRef.current?.click()}
-                  className="font-bold text-indigo-700 hover:text-indigo-900 flex items-center gap-1"
+                  className="flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-900"
                 >
                   <Camera className="h-3.5 w-3.5" />
                   {activeStudent.avatar_url
@@ -2244,21 +2272,21 @@ export function SchoolIdCardStudioModal({
             </div>
 
             {/* ZONE DROITE (5 cols) : Fiche Rapide Élève Actif & Boutons Enregistrer */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_28px_-14px_rgba(15,23,42,0.1)] space-y-4">
+            <div className="lg:col-span-5 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               {/* FORMULAIRE DE SAISIE RAPIDE DE L'ÉLÈVE ACTIF + BOUTONS « ENREGISTRER » & « SUIVANT » */}
-              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 space-y-3">
+              <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-white text-xs font-extrabold">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-700 text-white text-xs font-semibold">
                       {activeIndex + 1}
                     </span>
-                    <span className="text-xs font-extrabold text-indigo-950">
+                    <span className="text-xs font-semibold text-slate-900">
                       Élève actif : {activeStudent.last_name.toUpperCase()}{' '}
                       {activeStudent.first_name}
                     </span>
                   </div>
 
-                  <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-white border border-indigo-200 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-50 shadow-2xs transition-colors">
+                  <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
                     <input
                       ref={photoInputRef}
                       type="file"
@@ -2272,7 +2300,7 @@ export function SchoolIdCardStudioModal({
                     {uploadingId === activeStudent.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Camera className="h-3.5 w-3.5 text-indigo-600" />
+                      <Camera className="h-3.5 w-3.5 text-blue-700" />
                     )}
                     {activeStudent.avatar_url
                       ? 'Remplacer la photo de cet élève'
@@ -2282,7 +2310,7 @@ export function SchoolIdCardStudioModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <div className="sm:col-span-4">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Nom de l&apos;élève (MAJUSCULE)
                     </label>
                     <input
@@ -2291,12 +2319,12 @@ export function SchoolIdCardStudioModal({
                       onChange={(e) =>
                         handleFieldChange(activeStudent.id, 'last_name', e.target.value)
                       }
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold uppercase text-red-800 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Prénoms de l&apos;élève
                     </label>
                     <input
@@ -2305,12 +2333,12 @@ export function SchoolIdCardStudioModal({
                       onChange={(e) =>
                         handleFieldChange(activeStudent.id, 'first_name', e.target.value)
                       }
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Sexe
                     </label>
                     <select
@@ -2318,7 +2346,7 @@ export function SchoolIdCardStudioModal({
                       onChange={(e) =>
                         handleFieldChange(activeStudent.id, 'gender', e.target.value)
                       }
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-extrabold text-indigo-950 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     >
                       <option value="">—</option>
                       <option value="F">F (Fille)</option>
@@ -2327,20 +2355,20 @@ export function SchoolIdCardStudioModal({
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Classe
                     </label>
                     <input
                       type="text"
                       value={classNameOverride}
                       onChange={(e) => setClassNameOverride(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold text-indigo-950 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   {/* Sélecteur Jour / Mois / Année */}
                   <div className="sm:col-span-7">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Date de naissance (Jour / Mois / Année)
                     </label>
                     <BirthDateSelect
@@ -2352,7 +2380,7 @@ export function SchoolIdCardStudioModal({
                   </div>
 
                   <div className="sm:col-span-5">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
                       Lieu de naissance (à ...)
                     </label>
                     <input
@@ -2362,19 +2390,19 @@ export function SchoolIdCardStudioModal({
                         handleFieldChange(activeStudent.id, 'birth_place', e.target.value)
                       }
                       placeholder={schoolInfo?.city || 'Ex: Lomé'}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-900 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
                 </div>
 
                 {/* Boutons d'action : Précédent / Enregistrer / Suivant / Enregistrer & Élève Suivant (Sans retour au début sur le dernier) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-indigo-200/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       disabled={activeIndex <= 0}
                       onClick={handlePrevStudent}
-                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none"
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
                       title="Revenir à la carte de l'élève précédent"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
@@ -2389,7 +2417,7 @@ export function SchoolIdCardStudioModal({
                       type="button"
                       disabled={activeIndex >= localStudents.length - 1}
                       onClick={handleNextStudent}
-                      className="px-2.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-900 text-xs font-bold transition-all flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none"
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
                       title="Passer à la carte de l'élève suivant"
                     >
                       Suivant
@@ -2408,10 +2436,10 @@ export function SchoolIdCardStudioModal({
                           { centerSingleCard: true }
                         )
                       }
-                      className="px-3 py-2 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-900 text-xs font-extrabold transition-colors flex items-center gap-1.5"
+                      className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
                       title="Générer uniquement la carte de cet élève en PDF"
                     >
-                      <Printer className="h-3.5 w-3.5 text-indigo-600" />
+                      <Printer className="h-3.5 w-3.5 text-blue-700" />
                       Carte PDF
                     </button>
 
@@ -2423,7 +2451,7 @@ export function SchoolIdCardStudioModal({
                         const ok = await saveStudentToDb(activeStudent.id)
                         if (ok) toast.success('Carte de l’élève enregistrée !')
                       }}
-                      className="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-extrabold transition-colors flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold transition-colors flex items-center gap-1.5"
                     >
                       {isSavingCurrent ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2437,7 +2465,7 @@ export function SchoolIdCardStudioModal({
                       type="button"
                       disabled={isSavingCurrent}
                       onClick={handleSaveAndNextStudent}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition-all flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5"
                       title={
                         activeIndex < localStudents.length - 1
                           ? "Enregistrer cette carte et passer immédiatement à l'élève suivant"
@@ -2477,7 +2505,7 @@ export function SchoolIdCardStudioModal({
                 <button
                   type="button"
                   onClick={() => setShowStudentList((prev) => !prev)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-2xs transition-all flex items-center gap-2"
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition-all flex items-center gap-2"
                 >
                   <Layers className="h-3.5 w-3.5 text-amber-300" />
                   <span>
@@ -2535,7 +2563,7 @@ export function SchoolIdCardStudioModal({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Rechercher un élève..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl outline-none focus:border-indigo-600"
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-700"
                     />
                   </div>
 
@@ -2544,7 +2572,7 @@ export function SchoolIdCardStudioModal({
                       type="button"
                       onClick={() => setFilterMode('all')}
                       className={`px-2.5 py-1 rounded-lg transition-all ${
-                        filterMode === 'all' ? 'bg-white text-indigo-950 shadow-2xs' : 'text-slate-600'
+                        filterMode === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                       }`}
                     >
                       Tous ({localStudents.length})
@@ -2565,7 +2593,7 @@ export function SchoolIdCardStudioModal({
                       onClick={() => setFilterMode('missing_info')}
                       className={`px-2.5 py-1 rounded-lg transition-all ${
                         filterMode === 'missing_info'
-                          ? 'bg-white text-indigo-950 shadow-2xs'
+                          ? 'bg-white text-slate-900 shadow-2xs'
                           : 'text-slate-600'
                       }`}
                     >
@@ -2579,13 +2607,13 @@ export function SchoolIdCardStudioModal({
             {showStudentList && (
               <div className="overflow-x-auto max-h-[260px] overflow-y-auto border-t border-slate-200">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                  <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase">
                     <tr>
                       <th className="py-2 px-3 w-10 text-center">
                         <button
                           type="button"
                           onClick={toggleSelectAll}
-                          className="inline-flex items-center justify-center text-indigo-700"
+                          className="inline-flex items-center justify-center text-blue-700"
                           title="Tout sélectionner / désélectionner"
                         >
                           {selectedIds.size === filteredStudents.length &&
@@ -2617,7 +2645,7 @@ export function SchoolIdCardStudioModal({
                           onClick={() => selectStudentById(st.id)}
                           className={`transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-indigo-50/80 ring-1 ring-inset ring-indigo-300'
+                              ? 'bg-blue-50/80 ring-1 ring-inset ring-blue-300'
                               : isSelected
                                 ? 'hover:bg-slate-50'
                                 : 'opacity-60 bg-slate-50/40'
@@ -2631,7 +2659,7 @@ export function SchoolIdCardStudioModal({
                             }}
                           >
                             {isSelected ? (
-                              <CheckSquare className="h-4 w-4 text-indigo-600 inline" />
+                              <CheckSquare className="h-4 w-4 text-blue-700 inline" />
                             ) : (
                               <Square className="h-4 w-4 text-slate-400 inline" />
                             )}
@@ -2669,7 +2697,7 @@ export function SchoolIdCardStudioModal({
                                 className={`px-2 py-0.5 rounded-md font-bold text-[10.5px] ${
                                   st.avatar_url
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
                                 }`}
                               >
                                 {st.avatar_url ? 'Photo OK' : '+ Photo'}
@@ -2677,7 +2705,7 @@ export function SchoolIdCardStudioModal({
                             </label>
                           </td>
 
-                          <td className="py-2 px-3 font-extrabold uppercase text-red-800">
+                          <td className="py-2 px-3 font-semibold uppercase text-red-800">
                             {st.last_name}
                           </td>
 
@@ -2703,7 +2731,7 @@ export function SchoolIdCardStudioModal({
                                 handleFieldChange(st.id, 'birth_place', e.target.value)
                               }
                               placeholder={schoolInfo?.city || 'Ex: Lomé'}
-                              className="w-full max-w-[120px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-600 outline-none"
+                              className="w-full max-w-[120px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:border-blue-700 outline-none"
                             />
                           </td>
 
@@ -2713,7 +2741,7 @@ export function SchoolIdCardStudioModal({
                               onChange={(e) =>
                                 handleFieldChange(st.id, 'gender', e.target.value)
                               }
-                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-extrabold text-indigo-950 focus:border-indigo-600 outline-none"
+                              className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-900 focus:border-blue-700 outline-none"
                             >
                               <option value="">—</option>
                               <option value="F">F</option>
@@ -2733,9 +2761,9 @@ export function SchoolIdCardStudioModal({
         {/* Barre d'État Inférieure (Status Bar façon Word / Affinity Publisher) */}
         <div className="border-t border-slate-200 bg-slate-900 text-slate-200 px-4 py-2.5 flex flex-col lg:flex-row items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 flex-wrap text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-extrabold text-white">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
               <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-              {cardTemplate === 'togo_iepp' ? 'Modèle 2 : Officiel IEPP' : 'Modèle 1 : Classique'}
+              {cardTemplate === 'togo_iepp' ? 'Modèle 2 : Carte Pro' : 'Modèle 1 : Classique'}
             </span>
             <span className="text-slate-600">|</span>
             <span>
@@ -2822,7 +2850,7 @@ export function SchoolIdCardStudioModal({
               type="button"
               disabled={isGenerating || selectedCount === 0}
               onClick={() => handleGenerateSheets(printableStudents)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md hover:brightness-105 transition-all flex items-center gap-2 disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 text-xs sm:text-sm font-semibold shadow-md hover:brightness-105 transition-all flex items-center gap-2 disabled:opacity-50"
             >
               {isGenerating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

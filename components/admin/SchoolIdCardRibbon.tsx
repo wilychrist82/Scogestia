@@ -215,12 +215,12 @@ const RIBBON_TABS: {
   shortLabel: string
   icon: React.ComponentType<{ className?: string }>
 }[] = [
-  { id: 'accueil', label: 'Accueil & Données', shortLabel: 'Accueil', icon: IdCard },
-  { id: 'typo', label: 'Typographie', shortLabel: 'Typo', icon: Type },
-  { id: 'couleurs', label: 'Couleurs & Effets', shortLabel: 'Couleurs', icon: Palette },
-  { id: 'medias', label: 'Médias & Sécurité QR', shortLabel: 'Médias & QR', icon: ImageIcon },
-  { id: 'impression', label: 'Mise en page & Impression A4', shortLabel: 'Impression A4', icon: LayoutGrid },
-]
+    { id: 'accueil', label: 'Accueil & Données', shortLabel: 'Accueil', icon: IdCard },
+    { id: 'typo', label: 'Typographie', shortLabel: 'Typo', icon: Type },
+    { id: 'couleurs', label: 'Couleurs & Effets', shortLabel: 'Couleurs', icon: Palette },
+    { id: 'medias', label: 'Médias & Sécurité QR', shortLabel: 'Médias & QR', icon: ImageIcon },
+    { id: 'impression', label: 'Mise en page & Impression A4', shortLabel: 'Impression A4', icon: LayoutGrid },
+  ]
 
 const PALETTE_PRESETS: {
   id: PalettePresetId
@@ -228,25 +228,25 @@ const PALETTE_PRESETS: {
   desc: string
   swatches: string[]
 }[] = [
-  {
-    id: 'togo_official',
-    label: 'Officiel Togo IEPP',
-    desc: 'Rouge, Bleu, Vert & Bordeaux',
-    swatches: ['#9E053F', '#006B38', '#C8102E', '#1D4ED8'],
-  },
-  {
-    id: 'classic_institutional',
-    label: 'Classique Institutionnel',
-    desc: 'Marine, Rouge & Or',
-    swatches: ['#0F1D5F', '#B41218', '#122AB9', '#B45309'],
-  },
-  {
-    id: 'noir_or',
-    label: 'Sobre Noir & Or',
-    desc: 'Anthracite, Or & Émeraude',
-    swatches: ['#0F172A', '#B45309', '#334155', '#006B38'],
-  },
-]
+    {
+      id: 'togo_official',
+      label: 'Officiel Togo IEPP',
+      desc: 'Rouge, Bleu, Vert & Bordeaux',
+      swatches: ['#9E053F', '#006B38', '#C8102E', '#1D4ED8'],
+    },
+    {
+      id: 'classic_institutional',
+      label: 'Classique Institutionnel',
+      desc: 'Marine, Rouge & Or',
+      swatches: ['#0F1D5F', '#B41218', '#122AB9', '#B45309'],
+    },
+    {
+      id: 'noir_or',
+      label: 'Sobre Noir & Or',
+      desc: 'Anthracite, Or & Émeraude',
+      swatches: ['#0F172A', '#B45309', '#334155', '#006B38'],
+    },
+  ]
 
 function buildQrSvgPath(matrix: boolean[][]): string {
   const parts: string[] = []
@@ -276,10 +276,10 @@ function RibbonGroup({
 }) {
   return (
     <div
-      className={`flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white/90 px-3 pt-2.5 pb-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${className}`}
+      className={`flex flex-col border-t border-slate-200 pt-4 first:border-t-0 first:pt-0 xl:border-l xl:border-t-0 xl:pl-5 xl:pr-1 xl:pt-0 xl:first:border-l-0 xl:first:pl-0 ${className}`}
     >
       <div className="flex-1">{children}</div>
-      <div className="mt-2 pt-1 border-t border-slate-100 text-center text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
+      <div className="mt-3 text-center text-xs font-medium tracking-wide text-slate-500">
         {title}
       </div>
     </div>
@@ -398,78 +398,74 @@ export function SchoolIdCardRibbon({
   )
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_16px_-6px_rgba(15,23,42,0.12)] overflow-hidden">
-      {/* A. BARRE D'ACCÈS RAPIDE (QUICK ACCESS TOOLBAR — STYLE OFFICE / AFFINITY) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0B1120] px-3.5 py-2 text-white border-b border-white/10">
-        {/* Gauche : Badge modèle actif + statut enregistrement */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10.5px] font-extrabold ring-1 ${
-              cardTemplate === 'togo_iepp'
-                ? 'bg-rose-500/15 text-rose-200 ring-rose-400/30'
-                : 'bg-indigo-500/20 text-indigo-200 ring-indigo-400/30'
-            }`}
-          >
-            <IdCard className="h-3.5 w-3.5" />
-            {cardTemplate === 'togo_iepp' ? 'Modèle 2 : Officiel IEPP' : 'Modèle 1 : Classique'}
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_8px_24px_-12px_rgba(15,23,42,0.12)]">
+      {/* A. BARRE DE TITRE & ACTIONS RAPIDES */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-100">
+            <IdCard className="h-[18px] w-[18px]" />
           </span>
-
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-sm font-semibold text-slate-900">
+              Studio de cartes scolaires
+            </div>
+            <div className="truncate text-xs text-slate-500">
+              {cardTemplate === 'togo_iepp' ? 'Modèle 2 · Carte Pro' : 'Modèle 1 · Classique'}
+            </div>
+          </div>
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-              hasUnsavedChanges
-                ? 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-400/30'
-                : 'bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/30'
-            }`}
+            className={`ml-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${hasUnsavedChanges
+                ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+              }`}
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                hasUnsavedChanges ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
-              }`}
+              className={`h-1.5 w-1.5 rounded-full ${hasUnsavedChanges ? 'animate-pulse bg-amber-500' : 'bg-emerald-500'
+                }`}
             />
             {hasUnsavedChanges ? 'Modifications non enregistrées' : 'Enregistré'}
           </span>
         </div>
 
-        {/* Droite : Bascule Édition / Papier A4 + Actions rapides */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="flex items-center rounded-lg bg-white/10 p-0.5 ring-1 ring-white/15">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg bg-slate-100 p-0.5 ring-1 ring-slate-200">
             <button
               type="button"
               onClick={() => onViewModeChange('edit')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1 transition-all ${
-                viewMode === 'edit'
-                  ? 'bg-white text-slate-950 shadow-xs'
-                  : 'text-slate-200 hover:text-white'
-              }`}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${viewMode === 'edit'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>Édition Carte</span>
+              <span>Édition de la carte</span>
             </button>
             <button
               type="button"
               onClick={() => onViewModeChange('paper')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1 transition-all ${
-                viewMode === 'paper'
-                  ? 'bg-amber-300 text-slate-950 shadow-xs'
-                  : 'text-slate-200 hover:text-white'
-              }`}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${viewMode === 'paper'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span>Aperçu Papier A4</span>
+              <span>Aperçu planche A4</span>
             </button>
           </div>
+
+          <span className="hidden h-6 w-px bg-slate-200 md:block" />
 
           <button
             type="button"
             disabled={isSaving}
             onClick={onQuickSave}
-            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white flex items-center gap-1 transition-colors disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
             title="Enregistrer les réglages et l'élève actif (Ctrl+S)"
           >
             {isSaving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
             ) : (
-              <Save className="h-3.5 w-3.5 text-emerald-300" />
+              <Save className="h-3.5 w-3.5 text-slate-500" />
             )}
             <span className="hidden md:inline">Enregistrer</span>
           </button>
@@ -479,20 +475,31 @@ export function SchoolIdCardRibbon({
               type="button"
               disabled={isGenerating}
               onClick={onQuickExportSingle}
-              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white flex items-center gap-1 transition-colors disabled:opacity-50"
+              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
               title="Exporter uniquement la carte de l'élève actif en PDF"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-sky-300" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-slate-500" />
               <span className="hidden lg:inline">Carte PDF</span>
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={selectedCount === 0}
+            onClick={onQuickPrint}
+            className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
+            title="Imprimer directement la planche A4"
+          >
+            <Printer className="h-3.5 w-3.5 text-slate-500" />
+            <span className="hidden sm:inline">Imprimer</span>
+          </button>
 
           {onQuickExportBatch && (
             <button
               type="button"
               disabled={isGenerating || selectedCount === 0}
               onClick={onQuickExportBatch}
-              className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[11px] font-extrabold text-slate-950 flex items-center gap-1 transition-colors disabled:opacity-50"
+              className="flex h-8 items-center gap-1.5 rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 disabled:opacity-50"
               title="Générer la planche PDF A4 (10 cartes/page)"
             >
               {isGenerating ? (
@@ -503,23 +510,12 @@ export function SchoolIdCardRibbon({
               <span>Planche A4 ({selectedCount})</span>
             </button>
           )}
-
-          <button
-            type="button"
-            disabled={selectedCount === 0}
-            onClick={onQuickPrint}
-            className="px-2.5 py-1 rounded-lg bg-indigo-500/80 hover:bg-indigo-500 text-[11px] font-bold text-white flex items-center gap-1 transition-colors disabled:opacity-50"
-            title="Imprimer directement la planche A4"
-          >
-            <Printer className="h-3.5 w-3.5 text-amber-200" />
-            <span className="hidden sm:inline">Imprimer</span>
-          </button>
         </div>
       </div>
 
-      {/* B. BARRE D'ONGLETS DU RUBAN (5 ONGLETS STRUCTURÉS) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#131C31] via-[#1E293B] to-[#2E2A6E] px-3 pt-1.5 text-white">
-        <div className="flex items-end gap-1 overflow-x-auto no-scrollbar">
+      {/* B. ONGLETS DU RUBAN */}
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 pt-2">
+        <div className="no-scrollbar flex items-end gap-0.5 overflow-x-auto">
           {RIBBON_TABS.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id && !collapsed
@@ -537,13 +533,12 @@ export function SchoolIdCardRibbon({
                 }}
                 onDoubleClick={onToggleCollapse}
                 title="Cliquer pour ouvrir • Double-cliquer pour réduire/déplier le ruban"
-                className={`px-3.5 py-2 rounded-t-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                  isActive
-                    ? 'bg-slate-50 text-indigo-950 shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
-                }`}
+                className={`-mb-px flex items-center gap-2 whitespace-nowrap rounded-t-lg border border-b-0 px-4 py-2 text-[13px] font-medium transition-colors ${isActive
+                    ? 'border-slate-200 bg-white text-blue-700 shadow-[0_-1px_0_0_#1d4ed8_inset]'
+                    : 'border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
               >
-                <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-indigo-600' : 'text-amber-300'}`} />
+                <Icon className={`h-4 w-4 ${isActive ? 'text-blue-700' : 'text-slate-400'}`} />
                 <span className="hidden sm:inline">{tab.label}</span>
                 <span className="sm:hidden">{tab.shortLabel}</span>
               </button>
@@ -551,25 +546,24 @@ export function SchoolIdCardRibbon({
           })}
         </div>
 
-        {/* Contrôles Zoom rapide & Réduire le ruban */}
-        <div className="flex items-center gap-1.5 pb-1">
+        <div className="flex items-center gap-2 pb-1.5">
           {viewMode === 'edit' && (
-            <div className="hidden sm:flex items-center gap-0.5 rounded-lg bg-white/10 px-1.5 py-0.5 ring-1 ring-white/15">
+            <div className="hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 py-0.5 shadow-sm sm:flex">
               <button
                 type="button"
                 onClick={() => onZoomChange(Math.max(0.75, Number((previewZoom - 0.1).toFixed(2))))}
-                className="p-1 text-slate-200 hover:text-white rounded"
+                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 title="Dézoomer l'aperçu"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
               </button>
-              <span className="text-[10.5px] font-mono font-bold px-1 min-w-[38px] text-center text-amber-200">
+              <span className="min-w-[44px] text-center text-xs font-medium tabular-nums text-slate-700">
                 {Math.round(previewZoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => onZoomChange(Math.min(1.3, Number((previewZoom + 0.1).toFixed(2))))}
-                className="p-1 text-slate-200 hover:text-white rounded"
+                className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 title="Zoomer l'aperçu"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
@@ -580,8 +574,8 @@ export function SchoolIdCardRibbon({
           <button
             type="button"
             onClick={onToggleCollapse}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition-colors"
-            title={collapsed ? 'Déplier le ruban outils' : 'Réduire le ruban outils'}
+            className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
+            title={collapsed ? 'Déplier le ruban' : 'Réduire le ruban'}
           >
             {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
           </button>
@@ -590,20 +584,19 @@ export function SchoolIdCardRibbon({
 
       {/* C. CORPS DU RUBAN ACTIF */}
       {!collapsed && (
-        <div className="bg-slate-50/95 border-t border-slate-200/80 px-3 py-3">
+        <div className="bg-white px-4 py-4">
           {/* ONGLET 1 : ACCUEIL & DONNÉES */}
           {activeTab === 'accueil' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-stretch">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-y-4 items-stretch">
               <RibbonGroup title="Modèle de carte (2 au choix)" className="xl:col-span-3">
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => onSelectTemplate('classic')}
-                    className={`rounded-xl border p-2 text-left transition-all flex flex-col gap-1.5 ${
-                      cardTemplate === 'classic'
-                        ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20'
+                    className={`rounded-xl border p-2 text-left transition-all flex flex-col gap-1.5 ${cardTemplate === 'classic'
+                        ? 'border-blue-700 bg-blue-50/70 ring-2 ring-blue-700/20'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="w-full h-9 rounded p-[2px] bg-[#007A33] overflow-hidden">
                       <div className="h-full w-full rounded-[2px] border border-[#FFCE00] bg-[#EEF4FA] p-1 flex flex-col justify-between">
@@ -612,11 +605,11 @@ export function SchoolIdCardRibbon({
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-extrabold text-slate-900 truncate">
+                      <span className="text-xs font-semibold text-slate-900 truncate">
                         1. Classique
                       </span>
                       {cardTemplate === 'classic' && (
-                        <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" />
+                        <span className="h-2 w-2 rounded-full bg-blue-700 shrink-0" />
                       )}
                     </div>
                   </button>
@@ -624,11 +617,10 @@ export function SchoolIdCardRibbon({
                   <button
                     type="button"
                     onClick={() => onSelectTemplate('togo_iepp')}
-                    className={`rounded-xl border p-2 text-left transition-all flex flex-col gap-1.5 ${
-                      cardTemplate === 'togo_iepp'
-                        ? 'border-[#9E053F] bg-rose-50/60 ring-2 ring-[#9E053F]/20'
+                    className={`rounded-xl border p-2 text-left transition-all flex flex-col gap-1.5 ${cardTemplate === 'togo_iepp'
+                        ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="w-full h-9 rounded border border-slate-300 bg-[#FFFDF9] p-1 flex flex-col justify-between relative overflow-hidden">
                       <div className="flex items-center justify-between">
@@ -639,11 +631,11 @@ export function SchoolIdCardRibbon({
                       <span className="h-1 w-10 mx-auto rounded-full bg-[#006B38]" />
                     </div>
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-extrabold text-slate-900 truncate">
-                        2. Officiel IEPP
+                      <span className="text-xs font-semibold text-slate-900 truncate">
+                        2. Carte Pro
                       </span>
                       {cardTemplate === 'togo_iepp' && (
-                        <span className="h-2 w-2 rounded-full bg-[#9E053F] shrink-0" />
+                        <span className="h-2 w-2 rounded-full bg-blue-600 shrink-0" />
                       )}
                     </div>
                   </button>
@@ -654,14 +646,14 @@ export function SchoolIdCardRibbon({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <div className="flex items-center justify-between mb-0.5">
-                      <label className="block text-[10.5px] font-bold text-slate-700">
+                      <label className="block text-xs font-medium text-slate-600">
                         {cardTemplate === 'togo_iepp' ? "Nom de l'IEPP" : 'Inspection / IEPP'}
                       </label>
                       {inspectionName.trim() && (
                         <button
                           type="button"
                           onClick={() => onInspectionNameChange('')}
-                          className="text-[9.5px] font-bold text-slate-500 hover:text-red-600"
+                          className="text-xs font-bold text-slate-500 hover:text-red-600"
                         >
                           Effacer
                         </button>
@@ -678,20 +670,20 @@ export function SchoolIdCardRibbon({
                         )
                       }
                       placeholder="Ex : IEPP LACS-OUEST"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold text-[#0E1B52] focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between mb-0.5">
-                      <label className="block text-[10.5px] font-bold text-slate-700">
+                      <label className="block text-xs font-medium text-slate-600">
                         Centre d&apos;Écrit
                       </label>
                       {examCenter.trim() && (
                         <button
                           type="button"
                           onClick={() => onExamCenterChange('')}
-                          className="text-[9.5px] font-bold text-amber-700 hover:underline"
+                          className="text-xs font-bold text-amber-700 hover:underline"
                           title="Afficher des pointillés à compléter plus tard"
                         >
                           Pointillés
@@ -703,12 +695,12 @@ export function SchoolIdCardRibbon({
                       value={examCenter}
                       onChange={(e) => onExamCenterChange(e.target.value)}
                       placeholder="Vide = .... (à compléter)"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-blue-950 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                    <label className="block text-xs font-medium text-slate-600 mb-0.5">
                       Nom de l&apos;Établissement
                     </label>
                     <input
@@ -716,7 +708,7 @@ export function SchoolIdCardRibbon({
                       value={schoolName}
                       onChange={(e) => onSchoolNameChange(e.target.value)}
                       placeholder="Nom officiel de l'école"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold uppercase text-[#9E053F] focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
                 </div>
@@ -725,7 +717,7 @@ export function SchoolIdCardRibbon({
               <RibbonGroup title="Direction & Contacts QR" className="xl:col-span-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                    <label className="block text-xs font-medium text-slate-600 mb-0.5">
                       Année Scolaire
                     </label>
                     <input
@@ -733,12 +725,12 @@ export function SchoolIdCardRibbon({
                       value={academicYear}
                       onChange={(e) => onAcademicYearChange(e.target.value)}
                       placeholder="2026-2027"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-red-800 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                    <label className="block text-xs font-medium text-slate-600 mb-0.5">
                       Chef d&apos;établissement (Directeur)
                     </label>
                     <input
@@ -746,12 +738,12 @@ export function SchoolIdCardRibbon({
                       value={directorName}
                       onChange={(e) => onDirectorNameChange(e.target.value)}
                       placeholder="Nom du Directeur"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#99121C] focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-1 text-[10.5px] font-bold text-slate-700 mb-0.5">
+                    <label className="flex items-center gap-1 text-xs font-medium text-slate-600 mb-0.5">
                       <Phone className="h-3 w-3 text-emerald-600" />
                       Tél. École (QR)
                     </label>
@@ -760,13 +752,13 @@ export function SchoolIdCardRibbon({
                       value={schoolPhone}
                       onChange={(e) => onSchoolPhoneChange(e.target.value)}
                       placeholder="+228 90 00 00 00"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-1 text-[10.5px] font-bold text-slate-700 mb-0.5">
-                      <Phone className="h-3 w-3 text-indigo-600" />
+                    <label className="flex items-center gap-1 text-xs font-medium text-slate-600 mb-0.5">
+                      <Phone className="h-3 w-3 text-blue-700" />
                       Tél. Directeur (QR)
                     </label>
                     <input
@@ -774,12 +766,12 @@ export function SchoolIdCardRibbon({
                       value={directorPhone}
                       onChange={(e) => onDirectorPhoneChange(e.target.value)}
                       placeholder="+228 91 00 00 00"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10.5px] font-bold text-slate-700 mb-0.5">
+                    <label className="block text-xs font-medium text-slate-600 mb-0.5">
                       Titre de la Carte
                     </label>
                     <input
@@ -787,7 +779,7 @@ export function SchoolIdCardRibbon({
                       value={cardBannerTitle}
                       onChange={(e) => onCardBannerTitleChange(e.target.value)}
                       placeholder="CARTE D'IDENTITÉ SCOLAIRE"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-blue-950 focus:border-indigo-600 outline-none"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     />
                   </div>
                 </div>
@@ -799,21 +791,21 @@ export function SchoolIdCardRibbon({
                       value={ministryAcronym}
                       onChange={(e) => onMinistryAcronymChange(e.target.value)}
                       placeholder="Sigle (MEPST)"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-800 outline-none focus:bg-white focus:border-indigo-600"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-700"
                     />
                     <input
                       type="text"
                       value={republicTitle}
                       onChange={(e) => onRepublicTitleChange(e.target.value)}
                       placeholder="REPUBLIQUE TOGOLAISE"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-800 outline-none focus:bg-white focus:border-indigo-600"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-700"
                     />
                     <input
                       type="text"
                       value={republicMotto}
                       onChange={(e) => onRepublicMottoChange(e.target.value)}
                       placeholder="Travail-Liberté-Patrie"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-800 outline-none focus:bg-white focus:border-indigo-600"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:bg-white focus:border-blue-700"
                     />
                   </div>
                 )}
@@ -823,7 +815,7 @@ export function SchoolIdCardRibbon({
 
           {/* ONGLET 2 : TYPOGRAPHIE */}
           {activeTab === 'typo' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-stretch">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-y-4 items-stretch">
               <RibbonGroup title={`Élément ciblé (${currentZoneMeta.label})`} className="xl:col-span-4">
                 <div className="flex flex-wrap gap-1.5">
                   {zoneTabs.map((tab) => {
@@ -837,11 +829,10 @@ export function SchoolIdCardRibbon({
                         key={tab.key}
                         type="button"
                         onClick={() => onActiveTypoZoneChange(tab.key)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all ${
-                          active
-                            ? 'bg-indigo-600 text-white shadow-2xs'
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${active
+                            ? 'bg-blue-700 text-white shadow-2xs'
                             : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
+                          }`}
                       >
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/20 shrink-0"
@@ -867,7 +858,7 @@ export function SchoolIdCardRibbon({
                           fontFamily: e.target.value as CardFontFamily,
                         })
                       }
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-600"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                     >
                       {fontOptions.map((f) => (
                         <option key={f.value} value={f.value}>
@@ -877,13 +868,13 @@ export function SchoolIdCardRibbon({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-indigo-800 mb-0.5">
+                    <label className="block text-[10px] font-bold text-blue-800 mb-0.5">
                       Appliquer à toute la carte :
                     </label>
                     <select
                       value={currentZoneStyle.fontFamily}
                       onChange={(e) => onApplyFontFamilyToAll(e.target.value as CardFontFamily)}
-                      className="w-full rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1 text-[11px] font-extrabold text-indigo-950 outline-none"
+                      className="w-full rounded-lg border border-blue-200 bg-blue-50/60 px-2.5 py-1 text-xs font-semibold text-slate-900 outline-none"
                     >
                       {fontOptions.map((f) => (
                         <option key={f.value} value={f.value}>
@@ -897,7 +888,7 @@ export function SchoolIdCardRibbon({
 
               <RibbonGroup title="Corps & Taille" className="xl:col-span-2">
                 <div className="space-y-2 pt-1">
-                  <div className="text-center text-xs font-extrabold text-indigo-950">
+                  <div className="text-center text-xs font-semibold text-slate-900">
                     {(currentZoneMeta.basePt * currentZoneStyle.sizeScale).toFixed(1)} pt{' '}
                     <span className="text-slate-400 font-semibold">
                       ({Math.round(currentZoneStyle.sizeScale * 100)}%)
@@ -930,7 +921,7 @@ export function SchoolIdCardRibbon({
                           sizeScale: parseFloat(e.target.value),
                         })
                       }
-                      className="flex-1 accent-indigo-600 cursor-pointer"
+                      className="flex-1 accent-blue-700 cursor-pointer"
                     />
                     <button
                       type="button"
@@ -958,11 +949,10 @@ export function SchoolIdCardRibbon({
                     onClick={() =>
                       onUpdateZoneTypography(activeTypoZone, { bold: !currentZoneStyle.bold })
                     }
-                    className={`h-9 px-3 rounded-lg border text-xs font-black flex items-center gap-1 transition-all ${
-                      currentZoneStyle.bold
-                        ? 'bg-indigo-950 text-white border-indigo-950'
+                    className={`h-9 px-3 rounded-lg border text-xs font-bold flex items-center gap-1 transition-all ${currentZoneStyle.bold
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                      }`}
                     title="Gras"
                   >
                     <Bold className="h-3.5 w-3.5" />G
@@ -972,11 +962,10 @@ export function SchoolIdCardRibbon({
                     onClick={() =>
                       onUpdateZoneTypography(activeTypoZone, { italic: !currentZoneStyle.italic })
                     }
-                    className={`h-9 px-3 rounded-lg border text-xs italic font-bold flex items-center gap-1 transition-all ${
-                      currentZoneStyle.italic
-                        ? 'bg-indigo-950 text-white border-indigo-950'
+                    className={`h-9 px-3 rounded-lg border text-xs italic font-bold flex items-center gap-1 transition-all ${currentZoneStyle.italic
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                      }`}
                     title="Italique"
                   >
                     <Italic className="h-3.5 w-3.5" />I
@@ -988,11 +977,10 @@ export function SchoolIdCardRibbon({
                         underline: !currentZoneStyle.underline,
                       })
                     }
-                    className={`h-9 px-3 rounded-lg border text-xs underline font-bold flex items-center gap-1 transition-all ${
-                      currentZoneStyle.underline
-                        ? 'bg-indigo-950 text-white border-indigo-950'
+                    className={`h-9 px-3 rounded-lg border text-xs underline font-bold flex items-center gap-1 transition-all ${currentZoneStyle.underline
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                      }`}
                     title="Souligné"
                   >
                     <Underline className="h-3.5 w-3.5" />S
@@ -1004,11 +992,10 @@ export function SchoolIdCardRibbon({
                         uppercase: !currentZoneStyle.uppercase,
                       })
                     }
-                    className={`h-9 px-3 rounded-lg border text-xs font-extrabold transition-all ${
-                      currentZoneStyle.uppercase
-                        ? 'bg-indigo-950 text-white border-indigo-950'
+                    className={`h-9 px-3 rounded-lg border text-xs font-semibold transition-all ${currentZoneStyle.uppercase
+                        ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
+                      }`}
                     title="Majuscules"
                   >
                     AA
@@ -1016,7 +1003,7 @@ export function SchoolIdCardRibbon({
                   <button
                     type="button"
                     onClick={onResetTypography}
-                    className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 flex items-center gap-1"
+                    className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1"
                     title="Réinitialiser la typographie par défaut"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -1029,7 +1016,7 @@ export function SchoolIdCardRibbon({
 
           {/* ONGLET 3 : COULEURS & EFFETS */}
           {activeTab === 'couleurs' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-stretch">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-y-4 items-stretch">
               <RibbonGroup title="Couleur de zone" className="xl:col-span-4">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1038,7 +1025,7 @@ export function SchoolIdCardRibbon({
                       onChange={(e) =>
                         onActiveTypoZoneChange(e.target.value as RibbonTypographyZoneKey)
                       }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-extrabold text-indigo-950 outline-none"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-900 outline-none"
                     >
                       {zoneTabs.map((z) => (
                         <option key={z.key} value={z.key}>
@@ -1055,7 +1042,7 @@ export function SchoolIdCardRibbon({
                         }
                         className="h-5 w-5 border-0 cursor-pointer bg-transparent"
                       />
-                      <span className="text-[10.5px] font-mono font-bold text-slate-700 uppercase">
+                      <span className="text-xs font-mono font-bold text-slate-700 uppercase">
                         {currentZoneStyle.color}
                       </span>
                     </label>
@@ -1067,11 +1054,10 @@ export function SchoolIdCardRibbon({
                         key={c.hex}
                         type="button"
                         onClick={() => onUpdateZoneTypography(activeTypoZone, { color: c.hex })}
-                        className={`h-6 w-6 rounded-full border transition-transform ${
-                          currentZoneStyle.color.toUpperCase() === c.hex.toUpperCase()
-                            ? 'scale-115 ring-2 ring-indigo-600 border-white'
+                        className={`h-6 w-6 rounded-full border transition-transform ${currentZoneStyle.color.toUpperCase() === c.hex.toUpperCase()
+                            ? 'scale-115 ring-2 ring-blue-700 border-white'
                             : 'border-slate-300 hover:scale-110'
-                        }`}
+                          }`}
                         style={{ backgroundColor: c.hex }}
                         title={c.name}
                       />
@@ -1086,11 +1072,10 @@ export function SchoolIdCardRibbon({
                           key={bg.hex}
                           type="button"
                           onClick={() => onSetBannerBgColor(bg.hex)}
-                          className={`h-5 px-2 rounded border text-[9.5px] font-bold ${
-                            typographyConfig.bannerBgColor.toUpperCase() === bg.hex.toUpperCase()
-                              ? 'ring-2 ring-indigo-600 border-indigo-600'
+                          className={`h-5 px-2 rounded border text-xs font-bold ${typographyConfig.bannerBgColor.toUpperCase() === bg.hex.toUpperCase()
+                              ? 'ring-2 ring-blue-700 border-blue-700'
                               : 'border-slate-300'
-                          }`}
+                            }`}
                           style={{ backgroundColor: bg.hex }}
                         >
                           {bg.name}
@@ -1134,7 +1119,7 @@ export function SchoolIdCardRibbon({
                     <button
                       type="button"
                       onClick={() => onResetFieldLetterColors(letterColorField)}
-                      className="text-[10.5px] font-bold text-slate-600 hover:text-indigo-700 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200"
+                      className="text-xs font-bold text-slate-600 hover:text-blue-700 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200"
                     >
                       Réinitialiser
                     </button>
@@ -1151,11 +1136,10 @@ export function SchoolIdCardRibbon({
                               key={idx}
                               type="button"
                               onClick={() => onSelectLetterIndex(idx)}
-                              className={`min-w-[22px] h-6 px-1 rounded border text-xs font-black transition-all flex items-center justify-center ${
-                                isSel
-                                  ? 'ring-2 ring-indigo-600 border-indigo-600 bg-white scale-110'
+                              className={`min-w-[22px] h-6 px-1 rounded border text-xs font-bold transition-all flex items-center justify-center ${isSel
+                                  ? 'ring-2 ring-blue-700 border-blue-700 bg-white scale-110'
                                   : 'border-slate-200 bg-white/80 hover:bg-white'
-                              }`}
+                                }`}
                               style={{ color: charColor }}
                             >
                               {ch === ' ' ? '␣' : ch}
@@ -1164,8 +1148,8 @@ export function SchoolIdCardRibbon({
                         })}
                       </div>
 
-                      <div className="flex items-center gap-1 bg-indigo-50/70 px-2 py-1 rounded-xl border border-indigo-100">
-                        <span className="text-[10px] font-extrabold text-indigo-950 mr-0.5">
+                      <div className="flex items-center gap-1 bg-blue-50/70 px-2 py-1 rounded-xl border border-blue-100">
+                        <span className="text-[10px] font-semibold text-slate-900 mr-0.5">
                           « {selectedChar === ' ' ? '␣' : selectedChar} »
                         </span>
                         {['#0F172A', '#DC2626', '#F59E0B', '#1D4ED8', '#007A33', '#99121C'].map(
@@ -1174,11 +1158,10 @@ export function SchoolIdCardRibbon({
                               key={hex}
                               type="button"
                               onClick={() => onSetLetterColor(hex)}
-                              className={`h-4 w-4 rounded-full border ${
-                                selectedCharColor.toUpperCase() === hex.toUpperCase()
-                                  ? 'scale-125 ring-2 ring-indigo-600 border-white'
+                              className={`h-4 w-4 rounded-full border ${selectedCharColor.toUpperCase() === hex.toUpperCase()
+                                  ? 'scale-125 ring-2 ring-blue-700 border-white'
                                   : 'border-slate-300'
-                              }`}
+                                }`}
                               style={{ backgroundColor: hex }}
                             />
                           )
@@ -1193,7 +1176,7 @@ export function SchoolIdCardRibbon({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-[11px] text-slate-400 italic">
+                    <p className="text-xs text-slate-400 italic">
                       Renseignez ce champ dans l&apos;onglet Accueil pour colorer ses lettres.
                     </p>
                   )}
@@ -1207,13 +1190,13 @@ export function SchoolIdCardRibbon({
                       key={p.id}
                       type="button"
                       onClick={() => onApplyPalettePreset(p.id)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-indigo-50 hover:border-indigo-300 px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-blue-50 hover:border-blue-300 px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors"
                     >
                       <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold text-slate-900 truncate">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
                           {p.label}
                         </div>
-                        <div className="text-[9.5px] text-slate-500 truncate">{p.desc}</div>
+                        <div className="text-xs text-slate-500 truncate">{p.desc}</div>
                       </div>
                       <div className="flex items-center -space-x-1 shrink-0">
                         {p.swatches.map((hex) => (
@@ -1233,7 +1216,7 @@ export function SchoolIdCardRibbon({
 
           {/* ONGLET 4 : MÉDIAS & SÉCURITÉ QR */}
           {activeTab === 'medias' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-stretch">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-y-4 items-stretch">
               <RibbonGroup title="Identité visuelle officielle" className="xl:col-span-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {/* Logo */}
@@ -1247,11 +1230,11 @@ export function SchoolIdCardRibbon({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold text-slate-800 truncate">
+                        <div className="text-xs font-semibold text-slate-800 truncate">
                           Logo École
                         </div>
                         {!logoUrl && (
-                          <label className="flex items-center gap-1 text-[9.5px] text-slate-600 cursor-pointer">
+                          <label className="flex items-center gap-1 text-xs text-slate-600 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={showVectorEmblemIfNoLogo}
@@ -1263,7 +1246,7 @@ export function SchoolIdCardRibbon({
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <label className="flex-1 cursor-pointer rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 flex items-center justify-center gap-1">
+                      <label className="flex-1 cursor-pointer rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 text-[10px] font-bold text-blue-800 flex items-center justify-center gap-1">
                         <input
                           type="file"
                           accept="image/*"
@@ -1306,11 +1289,11 @@ export function SchoolIdCardRibbon({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold text-slate-800 truncate">
+                        <div className="text-xs font-semibold text-slate-800 truncate">
                           Cachet
                         </div>
                         {!stampUrl && (
-                          <label className="flex items-center gap-1 text-[9.5px] text-slate-600 cursor-pointer">
+                          <label className="flex items-center gap-1 text-xs text-slate-600 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={showVectorStampAuto}
@@ -1322,7 +1305,7 @@ export function SchoolIdCardRibbon({
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <label className="flex-1 cursor-pointer rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 flex items-center justify-center gap-1">
+                      <label className="flex-1 cursor-pointer rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 text-[10px] font-bold text-blue-800 flex items-center justify-center gap-1">
                         <input
                           type="file"
                           accept="image/*"
@@ -1369,16 +1352,16 @@ export function SchoolIdCardRibbon({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold text-slate-800 truncate">
+                        <div className="text-xs font-semibold text-slate-800 truncate">
                           Signature
                         </div>
-                        <span className="block text-[9px] text-emerald-700 font-semibold truncate">
+                        <span className="block text-[10px] text-emerald-700 font-semibold truncate">
                           Sync Paramètres
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <label className="flex-1 cursor-pointer rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 flex items-center justify-center gap-1">
+                      <label className="flex-1 cursor-pointer rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-1 text-[10px] font-bold text-blue-800 flex items-center justify-center gap-1">
                         <input
                           type="file"
                           accept="image/*"
@@ -1415,7 +1398,7 @@ export function SchoolIdCardRibbon({
               <RibbonGroup title="Arrière-plan de la carte" className="xl:col-span-3">
                 {cardTemplate === 'classic' ? (
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                       <span className="truncate">
                         {allThemes[activeThemeIndex]?.name || 'Thème'}
                       </span>
@@ -1428,7 +1411,7 @@ export function SchoolIdCardRibbon({
                         type="button"
                         disabled={activeThemeIndex <= 0}
                         onClick={onPrevTheme}
-                        className="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-800 flex items-center justify-center gap-1 disabled:opacity-40"
+                        className="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 flex items-center justify-center gap-1 disabled:opacity-40"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                         Préc.
@@ -1437,12 +1420,12 @@ export function SchoolIdCardRibbon({
                         type="button"
                         disabled={activeThemeIndex >= allThemes.length - 1}
                         onClick={onNextTheme}
-                        className="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-800 flex items-center justify-center gap-1 disabled:opacity-40"
+                        className="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 flex items-center justify-center gap-1 disabled:opacity-40"
                       >
                         Suiv.
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
-                      <label className="cursor-pointer px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800 flex items-center gap-1">
+                      <label className="cursor-pointer px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800 flex items-center gap-1">
                         <input
                           type="file"
                           accept="image/*"
@@ -1454,10 +1437,10 @@ export function SchoolIdCardRibbon({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-rose-200/80 bg-rose-50/50 p-2.5 text-[10.5px] text-rose-950 font-semibold flex items-start gap-2">
-                    <Sparkles className="h-4 w-4 text-[#9E053F] shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/60 p-3 text-xs font-medium text-slate-700">
+                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
                     <span>
-                      Modèle 2 (Officiel IEPP) : fond filigrane Togo, drapeau vectoriel Bézier,
+                      Carte Pro : fond filigrane Togo, drapeau vectoriel,
                       ruban tricolore et QR Code haute netteté intégrés.
                     </span>
                   </div>
@@ -1477,7 +1460,7 @@ export function SchoolIdCardRibbon({
                     </svg>
                   </div>
                   <div className="flex-1 min-w-0 max-h-[82px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-900 px-2 py-1.5 text-[10px] font-mono text-emerald-200 leading-snug space-y-0.5">
-                    <div className="flex items-center gap-1 text-[9px] font-sans font-bold uppercase tracking-wider text-slate-400 pb-0.5 border-b border-white/10">
+                    <div className="flex items-center gap-1 text-[10px] font-sans font-bold uppercase tracking-wider text-slate-400 pb-0.5 border-b border-white/10">
                       <QrCode className="h-3 w-3 text-amber-300" />
                       Texte lu par smartphone
                     </div>
@@ -1494,7 +1477,7 @@ export function SchoolIdCardRibbon({
 
           {/* ONGLET 5 : MISE EN PAGE & IMPRESSION A4 */}
           {activeTab === 'impression' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-stretch">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-y-4 items-stretch">
               <RibbonGroup title="Mode d'affichage" className="xl:col-span-3">
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1503,15 +1486,14 @@ export function SchoolIdCardRibbon({
                       onPaperLayoutChange('single')
                       onViewModeChange('paper')
                     }}
-                    className={`rounded-xl border p-2.5 text-left transition-all ${
-                      viewMode === 'paper' && paperLayout === 'single'
-                        ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-600/20'
+                    className={`rounded-xl border p-2.5 text-left transition-all ${viewMode === 'paper' && paperLayout === 'single'
+                        ? 'border-blue-700 bg-blue-50 ring-2 ring-blue-700/20'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
-                    <IdCard className="h-4 w-4 text-indigo-600 mb-1" />
-                    <div className="text-[11px] font-extrabold text-slate-900">Carte unitaire</div>
-                    <div className="text-[9.5px] text-slate-500">1 carte centrée sur A4</div>
+                    <IdCard className="h-4 w-4 text-blue-700 mb-1" />
+                    <div className="text-xs font-semibold text-slate-900">Carte unitaire</div>
+                    <div className="text-xs text-slate-500">1 carte centrée sur A4</div>
                   </button>
 
                   <button
@@ -1520,15 +1502,14 @@ export function SchoolIdCardRibbon({
                       onPaperLayoutChange('sheet')
                       onViewModeChange('paper')
                     }}
-                    className={`rounded-xl border p-2.5 text-left transition-all ${
-                      viewMode === 'paper' && paperLayout === 'sheet'
-                        ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-600/20'
+                    className={`rounded-xl border p-2.5 text-left transition-all ${viewMode === 'paper' && paperLayout === 'sheet'
+                        ? 'border-blue-700 bg-blue-50 ring-2 ring-blue-700/20'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <LayoutGrid className="h-4 w-4 text-emerald-600 mb-1" />
-                    <div className="text-[11px] font-extrabold text-slate-900">Planche A4</div>
-                    <div className="text-[9.5px] text-slate-500">10 cartes / page (2×5)</div>
+                    <div className="text-xs font-semibold text-slate-900">Planche A4</div>
+                    <div className="text-xs text-slate-500">10 cartes / page (2×5)</div>
                   </button>
                 </div>
               </RibbonGroup>
@@ -1538,51 +1519,47 @@ export function SchoolIdCardRibbon({
                   <button
                     type="button"
                     onClick={() => onShowCropMarksChange(!showCropMarks)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                      showCropMarks
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+                    className={`rounded-lg border px-2 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors ${showCropMarks
+                        ? 'border-blue-300 bg-blue-50 text-slate-900'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                     title="Afficher et exporter les repères de découpe dans le PDF"
                   >
-                    <Scissors className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    <Scissors className="h-3.5 w-3.5 text-blue-700 shrink-0" />
                     <span className="truncate">Traits de coupe</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onShowSlotNumbersChange(!showSlotNumbers)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                      showSlotNumbers
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+                    className={`rounded-lg border px-2 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors ${showSlotNumbers
+                        ? 'border-blue-300 bg-blue-50 text-slate-900'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
-                    <Hash className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    <Hash className="h-3.5 w-3.5 text-blue-700 shrink-0" />
                     <span className="truncate">Numéros 1–10</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onShowMmGridChange(!showMmGrid)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                      showMmGrid
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-950'
+                    className={`rounded-lg border px-2 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors ${showMmGrid
+                        ? 'border-blue-300 bg-blue-50 text-slate-900'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
-                    <Grid3x3 className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    <Grid3x3 className="h-3.5 w-3.5 text-blue-700 shrink-0" />
                     <span className="truncate">Grille 10 mm</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onUseSampleCardOnSheetChange(!useSampleCardOnSheet)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                      useSampleCardOnSheet
+                    className={`rounded-lg border px-2 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors ${useSampleCardOnSheet
                         ? 'border-amber-300 bg-amber-50 text-amber-950'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                     title="Répéter la carte active sur les 10 emplacements pour tester le gabarit"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
@@ -1594,11 +1571,10 @@ export function SchoolIdCardRibbon({
                   <button
                     type="button"
                     onClick={() => onOnlyWithPhotoForPrintChange(!onlyWithPhotoForPrint)}
-                    className={`col-span-2 rounded-lg border px-2 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
-                      onlyWithPhotoForPrint
+                    className={`col-span-2 rounded-lg border px-2 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors ${onlyWithPhotoForPrint
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <Filter className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                     <span className="truncate">
@@ -1612,17 +1588,16 @@ export function SchoolIdCardRibbon({
 
               <RibbonGroup title="Contrôle qualité Pré-impression" className="xl:col-span-4">
                 <div className="space-y-1.5">
-                  <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-bold">
+                  <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
                     <div
-                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${
-                        preflight.photosReady === preflight.totalSelected &&
-                        preflight.totalSelected > 0
+                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${preflight.photosReady === preflight.totalSelected &&
+                          preflight.totalSelected > 0
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-amber-50 border-amber-200 text-amber-900'
-                      }`}
+                        }`}
                     >
                       {preflight.photosReady === preflight.totalSelected &&
-                      preflight.totalSelected > 0 ? (
+                        preflight.totalSelected > 0 ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       ) : (
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -1633,15 +1608,14 @@ export function SchoolIdCardRibbon({
                     </div>
 
                     <div
-                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${
-                        preflight.infoComplete === preflight.totalSelected &&
-                        preflight.totalSelected > 0
+                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${preflight.infoComplete === preflight.totalSelected &&
+                          preflight.totalSelected > 0
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-amber-50 border-amber-200 text-amber-900'
-                      }`}
+                        }`}
                     >
                       {preflight.infoComplete === preflight.totalSelected &&
-                      preflight.totalSelected > 0 ? (
+                        preflight.totalSelected > 0 ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       ) : (
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -1652,11 +1626,10 @@ export function SchoolIdCardRibbon({
                     </div>
 
                     <div
-                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${
-                        preflight.hasIeppAndCenter
+                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${preflight.hasIeppAndCenter
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-amber-50 border-amber-200 text-amber-900'
-                      }`}
+                        }`}
                     >
                       {preflight.hasIeppAndCenter ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -1667,11 +1640,10 @@ export function SchoolIdCardRibbon({
                     </div>
 
                     <div
-                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${
-                        preflight.hasStampOrSignature
+                      className={`rounded-lg px-2 py-1 border flex items-center gap-1.5 ${preflight.hasStampOrSignature
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                           : 'bg-amber-50 border-amber-200 text-amber-900'
-                      }`}
+                        }`}
                     >
                       {preflight.hasStampOrSignature ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -1686,7 +1658,7 @@ export function SchoolIdCardRibbon({
                     <button
                       type="button"
                       onClick={onShowIncompleteStudents}
-                      className="w-full rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 px-2.5 py-1 text-[10.5px] font-extrabold transition-colors"
+                      className="w-full rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
                       Filtrer les {preflight.incompleteStudentsCount} élève(s) incomplet(s) ↓
                     </button>

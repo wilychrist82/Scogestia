@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Camera, Loader2 } from 'lucide-react'
 import type {
   CardFontFamily,
@@ -127,13 +127,47 @@ export function SchoolIdCardClassicPreview({
 
   const formattedDob = formatCardDateFr(student.date_of_birth)
 
+  // Ajustement automatique : le contenu est réduit uniformément s'il dépasse la hauteur de la carte
+  // (aucune partie ne peut plus être coupée quelle que soit la typographie choisie) et étiré sinon.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const content = contentRef.current
+    const body = bodyRef.current
+    if (!box || !content || !body) return
+
+    const fit = () => {
+      content.style.transform = 'none'
+      content.style.width = '100%'
+      body.style.minHeight = '0px'
+      const boxH = box.clientHeight
+      const natural = content.offsetHeight
+      if (boxH <= 0 || natural <= 0) return
+      const scale = natural > boxH ? boxH / natural : 1
+      const bodyNatural = body.offsetHeight
+      const spare = boxH / scale - natural
+      body.style.minHeight = `${bodyNatural + Math.max(0, spare)}px`
+      content.style.width = `${100 / scale}%`
+      content.style.transform = scale < 1 ? `scale(${scale})` : 'none'
+    }
+
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(box)
+    void document.fonts?.ready.then(fit)
+    return () => observer.disconnect()
+  })
+
   const photoInner = (
     <>
       {student.avatar_url ? (
         <img
           src={student.avatar_url}
           alt={`${student.first_name} ${student.last_name}`}
-          className="w-full h-full object-cover object-top"
+          className="absolute inset-0 w-full h-full object-cover object-top"
         />
       ) : (
         <div className="flex flex-col items-center justify-center text-center p-2">
@@ -155,7 +189,7 @@ export function SchoolIdCardClassicPreview({
       }`}
     >
       <div className="flex-1 flex min-h-0 rounded-[2px] p-[4px] bg-[#FFCE00]">
-        <div className="relative flex-1 flex flex-col min-h-0 bg-[#EEF4FA] text-slate-900 overflow-hidden">
+        <div className="relative flex-1 flex flex-col min-h-0 bg-[#EEF4FA] text-slate-900 overflow-hidden" ref={boxRef}>
           {/* Image du Thème en arrière-plan */}
           {themeUrl && (
             <div aria-hidden className="pointer-events-none absolute inset-0 z-0">
@@ -171,6 +205,7 @@ export function SchoolIdCardClassicPreview({
             </div>
           )}
 
+          <div ref={contentRef} className="absolute left-0 top-0 z-10 flex w-full origin-top-left flex-col">
           {/* En-tête */}
           <div className="px-2.5 pt-1.5 pb-1.5 relative z-10 min-h-[62px] shrink-0">
             <div className="flex items-start justify-between gap-2">
@@ -288,7 +323,8 @@ export function SchoolIdCardClassicPreview({
 
           {/* Corps : Photo + Infos */}
           <div
-            className={`relative z-10 grid grid-cols-12 flex-1 min-h-0 ${
+            ref={bodyRef}
+            className={`relative z-10 grid grid-cols-12 ${
               themeUrl ? 'bg-transparent' : 'bg-[#F8FAFC]'
             }`}
           >
@@ -315,7 +351,7 @@ export function SchoolIdCardClassicPreview({
                   </div>
                 </label>
               ) : (
-                <div className="w-full h-full border-2 border-[#C2410C] bg-sky-100 overflow-hidden flex flex-col items-center justify-center">
+                <div className="relative w-full h-full border-2 border-[#C2410C] bg-sky-100 overflow-hidden flex flex-col items-center justify-center">
                   {photoInner}
                 </div>
               )}
@@ -424,6 +460,7 @@ export function SchoolIdCardClassicPreview({
                 </div>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>

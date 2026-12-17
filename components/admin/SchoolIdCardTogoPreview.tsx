@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useId, useMemo } from 'react'
+import React, { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   DEFAULT_CARD_TYPOGRAPHY,
   type CardFontFamily,
@@ -250,6 +250,31 @@ export function SchoolIdCardTogoPreview({
   )
   const qrPath = useMemo(() => buildQrPath(qrMatrix), [qrMatrix])
 
+  // Garde-fou d'affichage : si le contenu dépasse la hauteur de la carte (typographie agrandie,
+  // nom d'école long...), il est réduit uniformément pour que rien ne soit coupé.
+  const layerRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = layerRef.current
+    if (!el) return
+    const fit = () => {
+      el.style.transform = 'none'
+      el.style.width = '100%'
+      el.style.height = '100%'
+      const boxH = el.clientHeight
+      const need = el.scrollHeight
+      if (boxH <= 0 || need <= boxH + 1) return
+      const s = boxH / need
+      el.style.width = `${100 / s}%`
+      el.style.height = `${100 / s}%`
+      el.style.transform = `scale(${s})`
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    if (el.parentElement) observer.observe(el.parentElement)
+    void document.fonts?.ready.then(fit)
+    return () => observer.disconnect()
+  })
+
   return (
     <div
       className={`mx-auto w-full max-w-[500px] aspect-[94/53.5] relative rounded-xl overflow-hidden bg-[#FFFDF9] border border-slate-300 select-none text-slate-900 ${
@@ -394,7 +419,10 @@ export function SchoolIdCardTogoPreview({
       </div>
 
       {/* CONTENU STRUCTURÉ DE LA CARTE */}
-      <div className="relative z-10 h-full w-full flex flex-col justify-between px-[3.5%] pt-[1.2%] pb-[1.5%]">
+      <div
+        ref={layerRef}
+        className="relative z-10 flex h-full w-full origin-top-left flex-col justify-between px-[3.5%] pt-[1.2%] pb-[1.5%]"
+      >
         {/* 1. EN-TÊTE */}
         <div className="flex flex-col">
           <div className="flex items-start gap-1.5">
