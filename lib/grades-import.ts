@@ -65,7 +65,7 @@ export interface StudentMatchResult {
   excelRowIndex: number
   excelFullName: string
   matchedStudentId: string | null
-  matchMethod: 'matricule' | 'exact_name' | 'reversed_name' | 'token_name' | 'fuzzy_name' | 'unmatched'
+  matchMethod: 'matricule' | 'exact_name' | 'reversed_name' | 'token_name' | 'fuzzy_name' | 'unique_surname' | 'unmatched'
 }
 
 export interface SubjectMappingItem {
@@ -1339,6 +1339,82 @@ export function matchStudentsToClass(
       assign(idx, bestCandidate, 'fuzzy_name')
     }
   })
+
+  // Passe 5 : repli sûr sur nom de famille strictement unique dans la classe
+  // (ex: "KLUGA David" dans Excel ↔ "KLUGA Coffi Fortune" dans Scogestia lorsqu'il n'y a qu'un seul KLUGA dans la classe).
+  // N'associe jamais si le nom de famille est partagé par plusieurs élèves de la classe (évite toute confusion frères/sœurs).
+  const surnameUsageCount = new Map<string, number>()
+  const dbSurnameTokensById = new Map<string, string[]>()
+  for (const s of classStudents) {
+    const lTokens = normalizeImportText(s.last_name).split(' ').filter(t => t.length >= 3)
+    dbSurnameTokensById.set(s.id, lTokens)
+    for (const tok of new Set(lTokens)) {
+      surnameUsageCount.set(tok, (surnameUsageCount.get(tok) || 0) + 1)
+    }
+  }
+
+  const isUniqueClassSurname = (stu: ExportStudentItem): boolean => {
+    const lTokens = dbSurnameTokensById.get(stu.id) || []
+    if (lTokens.length === 0) return false
+    // Vérifier qu'aucun autre élève de la classe ne partage un jeton de nom de famille proche
+    return lTokens.some(tok => {
+      if ((surnameUsageCount.get(tok) || 0) !== 1) return false
+      return !classStudents.some(
+        other =>
+          other.id !== stu.id &&
+          (dbSurnameTokensById.get(other.id) || []).some(oTok => tokenMatchStrength(tok, oTok) >= 0.78)
+      )
+    })
+  }
+
+  const uniqueCandidatesByRow = new Map<number, { student: ExportStudentItem; strength: number }>()
+  const rowClaimsByStudentId = new Map<string, number[]>()
+
+  excelRows.forEach((row, idx) => {
+    if (results[idx].matchedStudentId) return
+    const excelTokens = normalizeImportText(row.fullName).split(' ').filter(t => t.length >= 3)
+    if (excelTokens.length === 0) return
+
+    let bestStu: ExportStudentItem | null = null
+    let bestStrength = 0
+    let secondBestStrength = 0
+
+    for (const s of classStudents) {
+      if (usedIds.has(s.id)) continue
+      if (!isUniqueClassSurname(s)) continue
+      const dbLastTokens = dbSurnameTokensById.get(s.id) || []
+      let maxPair = 0
+      for (const dLast of dbLastTokens) {
+        for (const eTok of excelTokens) {
+          const w = tokenMatchStrength(eTok, dLast)
+          if (w > maxPair) maxPair = w
+        }
+      }
+      if (maxPair >= 0.78) {
+        if (maxPair > bestStrength) {
+          secondBestStrength = bestStrength
+          bestStrength = maxPair
+          bestStu = s
+        } else if (maxPair > secondBestStrength) {
+          secondBestStrength = maxPair
+        }
+      }
+    }
+
+    if (bestStu && bestStrength - secondBestStrength >= 0.08) {
+      uniqueCandidatesByRow.set(idx, { student: bestStu, strength: bestStrength })
+      const claims = rowClaimsByStudentId.get(bestStu.id) || []
+      claims.push(idx)
+      rowClaimsByStudentId.set(bestStu.id, claims)
+    }
+  })
+
+  for (const [idx, cand] of uniqueCandidatesByRow.entries()) {
+    const claims = rowClaimsByStudentId.get(cand.student.id) || []
+    if (claims.length === 1 && !usedIds.has(cand.student.id)) {
+      assign(idx, cand.student, 'unique_surname')
+    }
+  }
 
   return results
 }

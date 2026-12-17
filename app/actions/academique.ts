@@ -9,6 +9,8 @@ import { resolveVirtualPrimarySubjectDefaults, serializePrimaryBulletinInfoRecor
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
 import { assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
 import { ACADEMIC_MANAGEMENT_ROLES } from "@/lib/roles";
+import { chunkArray } from "@/lib/collections";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 
 async function getActiveSchoolId(options: { writable?: boolean } = { writable: true }) {
   const supabase = await createClient();
@@ -470,13 +472,15 @@ export async function saveClassMonthPrimaryGrades(
 
     const records = Array.from(upsertMap.values());
     if (records.length > 0) {
-      const { error: upErr } = await admin
-        .from("primary_grades")
-        .upsert(records, {
-          onConflict: "student_id, subject_id, month_number, academic_year",
-        });
-      if (upErr) {
-        return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+      for (const batch of chunkArray(records, 500)) {
+        const { error: upErr } = await admin
+          .from("primary_grades")
+          .upsert(batch, {
+            onConflict: "student_id, subject_id, month_number, academic_year",
+          });
+        if (upErr) {
+          return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+        }
       }
     }
 
@@ -1360,10 +1364,14 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         };
       }
 
-      const { data: allMats } = await admin
-        .from("students")
-        .select("matricule")
-        .eq("school_id", school_id);
+      const allMats = await fetchAllRows((from, to) =>
+        admin
+          .from("students")
+          .select("matricule")
+          .eq("school_id", school_id)
+          .order("id")
+          .range(from, to)
+      );
 
       const existingMatSet = new Set((allMats || []).map(m => (m.matricule || "").trim()));
       const numericMats = (allMats || [])
@@ -1470,14 +1478,16 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         };
       }
 
-      const { error: upErr } = await admin
-        .from("primary_grades")
-        .upsert(records, {
-          onConflict: "student_id, subject_id, month_number, academic_year",
-        });
+      for (const batch of chunkArray(records, 500)) {
+        const { error: upErr } = await admin
+          .from("primary_grades")
+          .upsert(batch, {
+            onConflict: "student_id, subject_id, month_number, academic_year",
+          });
 
-      if (upErr) {
-        return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+        if (upErr) {
+          return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+        }
       }
 
       revalidatePath("/admin/academique/notes");
@@ -1535,14 +1545,16 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         };
       }
 
-      const { error: upErr } = await admin
-        .from("secondary_grades")
-        .upsert(records, {
-          onConflict: "student_id, subject_id, term, academic_year",
-        });
+      for (const batch of chunkArray(records, 500)) {
+        const { error: upErr } = await admin
+          .from("secondary_grades")
+          .upsert(batch, {
+            onConflict: "student_id, subject_id, term, academic_year",
+          });
 
-      if (upErr) {
-        return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+        if (upErr) {
+          return { error: `Erreur lors de l'enregistrement des notes : ${upErr.message}` };
+        }
       }
 
       revalidatePath("/admin/academique/notes");

@@ -13,6 +13,7 @@ import {
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
   serializePrimaryBulletinInfoRecord,
+  sumPrimaryBulletinCoefs,
 } from '../lib/primary-bulletin-template'
 
 describe('bulletin-builder helpers', () => {
@@ -207,6 +208,44 @@ describe('bulletin-builder helpers', () => {
       expect(unpacked.extras.dirObs?.[0]).toBe('Bon trimestre')
       expect(unpacked.extras.admis).toBe('oui')
       expect(unpacked.extras.scale).toBe(20)
+    })
+
+    it('sums primary coefficients automatically and propagates stamp, signature and director signatory into PDF payload', () => {
+      expect(sumPrimaryBulletinCoefs(['1', '1', '2', '', '1', '1.5'])).toBe('6,5')
+      expect(sumPrimaryBulletinCoefs(['', undefined, null])).toBe('')
+
+      const bulletin = buildStudentBulletinData({
+        studentId: 'stu-1',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-ce1',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPL LE ROI',
+        schoolStamp: 'https://cdn.example.com/stamp.png',
+        schoolSignature: 'https://cdn.example.com/sig.png',
+        schoolDirector: 'M. AMEGANDJE',
+        academicYear: '2026-2027',
+        students: [
+          { id: 'stu-1', first_name: 'Jeanne', last_name: 'AGLO', matricule: '1022', class_id: 'cls-ce1' },
+        ],
+        classes: [{ id: 'cls-ce1', name: 'CE1', level: 'Primaire' }],
+        subjects: [
+          { id: 'sub-lec', name: 'Lecture', cycle: 'primaire', category: 'Français', coefficient: 1 },
+          { id: 'sub-dic', name: 'Je sais écrire les mots (dictée, questions)', cycle: 'primaire', category: 'Français', coefficient: 1 },
+        ],
+        primaryGrades: [
+          { student_id: 'stu-1', subject_id: 'sub-lec', month_number: 3, score: 8 },
+          { student_id: 'stu-1', subject_id: 'sub-dic', month_number: 3, score: 15 },
+        ],
+        secondaryGrades: [],
+        computedPrimaryRanks: {},
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+      })
+
+      expect(bulletin?.primaryTotalCoef).toBe('3')
+      expect(bulletin?.schoolStamp).toBe('https://cdn.example.com/stamp.png')
+      expect(bulletin?.schoolSignature).toBe('https://cdn.example.com/sig.png')
+      expect(bulletin?.schoolDirector).toBe('M. AMEGANDJE')
+      expect(bulletin?.primaryExtras?.signatoryName).toBe('M. AMEGANDJE')
     })
   })
 

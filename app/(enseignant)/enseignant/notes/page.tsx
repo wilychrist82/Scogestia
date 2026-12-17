@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { TeacherNotesWrapper } from '@/components/enseignant/TeacherNotesWrapper'
 import { sortClasses } from '@/lib/classes'
 import { getPrimarySubjectOrder } from '@/lib/academic-curriculum'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 export const dynamic = 'force-dynamic'
 
@@ -113,25 +114,38 @@ export default async function EnseignantNotesPage() {
 
   const classIds = classes.map(c => c.id)
 
-  // 2. Récupérer les élèves des classes assignées
-  const { data: students } = await supabase
-    .from('students')
-    .select('id, last_name, first_name, matricule, class_id, gender')
-    .eq('school_id', schoolId)
-    .in('class_id', classIds)
-    .eq('status', 'actif')
-    .order('last_name', { ascending: true })
+  // 2. Récupérer les élèves des classes assignées (paginé)
+  const students = await fetchAllRows((from, to) =>
+    supabase
+      .from('students')
+      .select('id, last_name, first_name, matricule, class_id, gender')
+      .eq('school_id', schoolId)
+      .in('class_id', classIds)
+      .eq('status', 'actif')
+      .order('last_name', { ascending: true })
+      .order('id')
+      .range(from, to)
+  )
 
-  // 3. Récupérer les notes existantes
-  const { data: primaryGrades } = await supabase
-    .from('primary_grades')
-    .select('*')
-    .eq('school_id', schoolId)
-
-  const { data: secondaryGrades } = await supabase
-    .from('secondary_grades')
-    .select('*')
-    .eq('school_id', schoolId)
+  // 3. Récupérer toutes les notes existantes (paginé pour éviter la troncature PostgREST à 1 000 lignes)
+  const [primaryGrades, secondaryGrades] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from('primary_grades')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('secondary_grades')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('id')
+        .range(from, to)
+    ),
+  ])
 
   const schoolObj = (roleData as any)?.school
 

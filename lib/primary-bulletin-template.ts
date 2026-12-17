@@ -211,8 +211,30 @@ export interface PrimaryBulletinExtras {
   annualAvg?: string
   annualRank?: string
   admis?: 'oui' | 'non' | ''
+  /** Nom affiché dans l'encadré Visa / Signature & Cachet (Directeur ou Maître) */
+  signatoryName?: string
   /** Sur quelle échelle est affichée la ligne MOYENNE (/20 ou /10) */
   scale?: 10 | 20
+}
+
+/**
+ * Additionne les coefficients numériques d'un relevé primaire (ex: 14 matières à coef 1 -> "14",
+ * ou 13 matières coef 1 + 1 matière coef 2 -> "15"). Retourne "" si aucun coefficient n'est renseigné.
+ */
+export function sumPrimaryBulletinCoefs(coefs: Array<string | number | null | undefined>): string {
+  let sum = 0
+  let hasAny = false
+  for (const raw of coefs) {
+    if (raw === null || raw === undefined) continue
+    const num = typeof raw === 'number' ? raw : parseFloat(String(raw).trim().replace(',', '.'))
+    if (Number.isFinite(num) && num > 0) {
+      sum += num
+      hasAny = true
+    }
+  }
+  if (!hasAny) return ''
+  const rounded = Math.round(sum * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toString().replace('.', ',')
 }
 
 const META_PREFIX = '__SCOGESTIA_PRIM_META_V1__:'

@@ -1,6 +1,6 @@
 import React from 'react'
-import { Document, Page, Text, View, StyleSheet, Svg, Path } from '@react-pdf/renderer'
-import { isObservationPositive, type PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
+import { Document, Page, Text, View, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer'
+import { isObservationPositive, sumPrimaryBulletinCoefs, type PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
 
 const ROYAL_BLUE = '#1D4ED8'
 const CRIMSON_RED = '#DC2626'
@@ -427,17 +427,65 @@ const styles = StyleSheet.create({
     minHeight: 10,
   },
   primAdmisOuter: {
-    marginTop: 6,
+    marginTop: 4,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: ROYAL_BLUE,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#F8FBFF',
+  },
+  primVisaBox: {
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    backgroundColor: '#FFFFFF',
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  primVisaLeft: {
+    flex: 1,
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    paddingRight: 6,
+    minHeight: 38,
+  },
+  primVisaLabel: {
+    fontSize: 6.5,
+    fontFamily: 'Helvetica-Bold',
+    color: ROYAL_BLUE,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 2,
+  },
+  primVisaSignatureImg: {
+    width: 82,
+    height: 22,
+    objectFit: 'contain',
+    marginBottom: 2,
+  },
+  primVisaName: {
+    fontSize: 7.5,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+    borderTopWidth: 0.6,
+    borderTopStyle: 'dotted',
+    borderTopColor: '#94A3B8',
+    paddingTop: 2,
+  },
+  primVisaStampImg: {
+    width: 40,
+    height: 40,
+    objectFit: 'contain',
   },
   primAdmisTitle: {
     fontSize: 13,
@@ -481,6 +529,9 @@ export type BulletinData = {
   student: { first_name: string; last_name: string; matricule: string }
   cls: { name: string }
   schoolName: string
+  schoolStamp?: string | null
+  schoolSignature?: string | null
+  schoolDirector?: string | null
   academicYear: string
   termOrMonth: string
 
@@ -508,6 +559,7 @@ export type BulletinData = {
     monthScores: Record<string, string>
   }>
   primaryScale?: 10 | 20
+  primaryTotalCoef?: string
   primaryExtras?: PrimaryBulletinExtras
   effectif?: string
   teacherName?: string
@@ -639,6 +691,8 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
   const masterObs = extras.masterObs || ['', '', '']
   const parentSign = extras.parentSign || ['', '', '']
   const admis = extras.admis || ''
+  const totalCoefDisplay = data.primaryTotalCoef ?? sumPrimaryBulletinCoefs(rows.map(r => r.coef))
+  const signatoryNameDisplay = (extras.signatoryName ?? data.schoolDirector ?? teacherDisplay ?? '').trim()
 
   // Grouper les 3 lignes Mathématiques (calcul_mental, probleme, calcul_ecrit) ensemble
   const renderRows: React.ReactNode[] = []
@@ -840,7 +894,7 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                   <Text style={styles.primSummaryLabel}>TOTAL</Text>
                 </View>
                 <View style={styles.primCoefCell}>
-                  <Text style={styles.primSummaryValText}></Text>
+                  <Text style={styles.primSummaryValText}>{totalCoefDisplay}</Text>
                 </View>
                 {months.map((m, mIdx) => (
                   <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
@@ -945,6 +999,22 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                     </View>
                   )
                 })}
+
+                {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) */}
+                <View style={styles.primVisaBox}>
+                  <View style={styles.primVisaLeft}>
+                    <Text style={styles.primVisaLabel}>Visa / Signature</Text>
+                    {data.schoolSignature ? (
+                      <Image src={data.schoolSignature} style={styles.primVisaSignatureImg} />
+                    ) : (
+                      <View style={{ height: 18 }} />
+                    )}
+                    <Text style={styles.primVisaName}>{signatoryNameDisplay || ' '}</Text>
+                  </View>
+                  {data.schoolStamp ? (
+                    <Image src={data.schoolStamp} style={styles.primVisaStampImg} />
+                  ) : null}
+                </View>
 
                 <View style={styles.primAdmisOuter}>
                   <Text style={styles.primAdmisTitle}>ADMIS</Text>

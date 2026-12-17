@@ -34,6 +34,7 @@ import {
   isObservationPositive,
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
+  sumPrimaryBulletinCoefs,
   type PrimaryBulletinExtras,
 } from '@/lib/primary-bulletin-template'
 
@@ -320,6 +321,9 @@ export function BulletinsManager({
       selectedClassId: selectedClass,
       selectedTerm,
       schoolName,
+      schoolStamp,
+      schoolSignature,
+      schoolDirector,
       academicYear: currentAcademicYear,
       students,
       classes,
@@ -700,6 +704,28 @@ export function BulletinsManager({
 
     const mathGroupRows = templateRows.filter(tr => tr.template.mathGroup)
     const mathStartIndex = templateRows.findIndex(tr => tr.template.mathGroup === 'start')
+
+    const totalPrimaryCoef = sumPrimaryBulletinCoefs(
+      templateRows.map(tr => {
+        const subClassGrades = primaryGrades.filter(
+          pg => pg.subject_id === tr.effectiveSubjectId && classStuIds.has(pg.student_id)
+        )
+        const maxS = tr.dbSubject
+          ? resolvePrimarySubjectMaxScore({
+              subjectName: tr.dbSubject.name,
+              className: cls.name,
+              classLevel: cls.level,
+              subjectGrades: subClassGrades,
+            })
+          : getPrimarySubjectMaxScore(tr.template.defaultCreateName, cls.name, cls.level)
+        const hasAnyRowScore = months.some(m => getScoreVal(tr.effectiveSubjectId, m).trim() !== '')
+        const customCoef = curExtras.coefs?.[tr.template.key]
+        const autoCoef = hasAnyRowScore ? (maxS >= 20 ? '2' : '1') : ''
+        return customCoef !== undefined ? customCoef : autoCoef
+      })
+    )
+    const defaultSignatory = schoolDirector || defaultTeacher || ''
+    const signatoryNameValue = curExtras.signatoryName ?? defaultSignatory
 
     const renderScoreCells = (rowKey: string, subjectId: string, maxS: number, isBlankDefault: boolean) => {
       const hasAnyRowScore = months.some(m => getScoreVal(subjectId, m).trim() !== '')
@@ -1095,7 +1121,9 @@ export function BulletinsManager({
                   <td colSpan={2} className="border-r-[1.5px] border-b border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
                     TOTAL
                   </td>
-                  <td className="border-r-[1.5px] border-b border-slate-900"></td>
+                  <td className="border-r-[1.5px] border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-950">
+                    {totalPrimaryCoef}
+                  </td>
                   {months.map((m, idx) => (
                     <td
                       key={`tot-${m}`}
@@ -1297,17 +1325,48 @@ export function BulletinsManager({
                 })}
               </div>
 
-              {/* Encadré ADMIS oui / non + cachet optionnel */}
-              <div className="mt-2 flex items-center justify-between gap-2">
+              {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) */}
+              <div className="mt-1.5 mb-1.5 rounded-[8px] border border-slate-700 bg-white/85 px-2.5 py-1.5 print:py-1 flex items-center justify-between gap-2 min-h-[58px] print:min-h-[48px]">
+                <div className="flex-1 flex flex-col justify-between min-w-0">
+                  <span className="text-[9px] print:text-[7px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                    Visa / Signature &amp; Cachet
+                  </span>
+                  <div className="h-8 print:h-6 flex items-center">
+                    {schoolSignature ? (
+                      <img
+                        src={schoolSignature}
+                        alt="Signature"
+                        className="max-h-8 print:max-h-6 max-w-[110px] object-contain mix-blend-multiply"
+                        crossOrigin="anonymous"
+                      />
+                    ) : null}
+                  </div>
+                  {isCurrent ? (
+                    <input
+                      type="text"
+                      value={signatoryNameValue}
+                      placeholder="Nom du Directeur ou du Maître..."
+                      onChange={e => updateExtras({ signatoryName: e.target.value })}
+                      className="w-full text-[10.5px] print:text-[8px] font-bold text-slate-900 bg-transparent border-t border-dotted border-slate-400 pt-0.5 outline-none focus:bg-blue-50/70 print-input"
+                    />
+                  ) : (
+                    <span className="w-full text-[10.5px] print:text-[8px] font-bold text-slate-900 border-t border-dotted border-slate-400 pt-0.5 truncate">
+                      {signatoryNameValue || '\u00A0'}
+                    </span>
+                  )}
+                </div>
                 {schoolStamp && (
                   <img
                     src={schoolStamp}
-                    alt="Cachet"
-                    className="w-12 h-12 print:w-10 print:h-10 object-contain mix-blend-multiply opacity-90"
+                    alt="Cachet de l'établissement"
+                    className="w-14 h-14 print:w-12 print:h-12 object-contain mix-blend-multiply opacity-95 shrink-0"
                     crossOrigin="anonymous"
                   />
                 )}
-                <div className="flex-1 rounded-[12px] border-[1.8px] border-dashed border-[#1D4ED8] bg-white/80 px-3.5 py-2 print:py-1 flex items-center justify-between">
+              </div>
+
+              {/* Encadré ADMIS oui / non */}
+              <div className="rounded-[12px] border-[1.8px] border-dashed border-[#1D4ED8] bg-white/80 px-3.5 py-2 print:py-1 flex items-center justify-between">
                   <span className="text-base print:text-[13px] font-black tracking-wider text-slate-950">
                     ADMIS
                   </span>
@@ -1351,7 +1410,6 @@ export function BulletinsManager({
                       </span>
                     </button>
                   </div>
-                </div>
               </div>
             </div>
           </div>

@@ -14,6 +14,7 @@ import {
   getPrimaryTrimesterObservations,
   mapSubjectsToPrimaryBulletinTemplate,
   parsePrimaryBulletinInfoRecord,
+  sumPrimaryBulletinCoefs,
   type PrimaryBulletinExtras,
 } from '@/lib/primary-bulletin-template'
 
@@ -88,6 +89,9 @@ export type BuildStudentBulletinParams = {
   selectedClassId?: string
   selectedTerm: string
   schoolName: string
+  schoolStamp?: string | null
+  schoolSignature?: string | null
+  schoolDirector?: string | null
   academicYear?: string
   students: BulletinStudentItem[]
   classes: BulletinClassItem[]
@@ -214,6 +218,9 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     selectedClassId,
     selectedTerm,
     schoolName,
+    schoolStamp = null,
+    schoolSignature = null,
+    schoolDirector = null,
     academicYear = getDynamicAcademicYear('-'),
     students,
     classes,
@@ -254,6 +261,9 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     },
     cls: { name: cl.name },
     schoolName,
+    schoolStamp,
+    schoolSignature,
+    schoolDirector,
     academicYear,
     termOrMonth: selectedTerm,
   }
@@ -524,6 +534,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     baseData.primaryScale = effectiveScale
     baseData.primaryCategories = groupedSubjects
     baseData.primaryRows = primaryRows
+    baseData.primaryTotalCoef = sumPrimaryBulletinCoefs(primaryRows.map((r) => r.coef))
     baseData.monthTotals = monthTotals
     baseData.monthAvgs = monthAvgs
     baseData.monthRanks = monthRanks
@@ -546,6 +557,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       dirObs: resolvedDirObs,
       masterObs: resolvedMasterObs,
       admis: resolvedAdmis,
+      signatoryName: activeExtras.signatoryName ?? (schoolDirector || teacherByClassId[cl.id] || ''),
     }
     baseData.footerInfo = isSelected
       ? { appreciation: localPrimInfo.appreciation, decision: localPrimInfo.decision }

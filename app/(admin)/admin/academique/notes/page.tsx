@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { NotesManager } from '@/components/admin/academique/NotesManager'
 import { sortClasses } from '@/lib/classes'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,15 @@ export default async function NotesPage() {
     .maybeSingle()
 
   const { data: classes } = await supabase.from('classes').select('id, name, level').eq('school_id', schoolId).order('name')
-  const { data: students } = await supabase.from('students').select('id, first_name, last_name, matricule, class_id, gender').eq('school_id', schoolId).order('last_name')
+  const students = await fetchAllRows((from, to) =>
+    supabase
+      .from('students')
+      .select('id, first_name, last_name, matricule, class_id, gender')
+      .eq('school_id', schoolId)
+      .order('last_name')
+      .order('id')
+      .range(from, to)
+  )
   let { data: subjects } = await supabase.from('subjects').select('*').eq('school_id', schoolId).order('name')
   
   if (!subjects || subjects.length === 0) {
@@ -99,16 +108,32 @@ export default async function NotesPage() {
     }
   }
   
-  const { data: primaryGrades } = await supabase.from('primary_grades').select('*').eq('school_id', schoolId)
-  const { data: secondaryGrades } = await supabase.from('secondary_grades').select('*').eq('school_id', schoolId)
+  const [primaryGrades, secondaryGrades] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from('primary_grades')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('secondary_grades')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('id')
+        .range(from, to)
+    ),
+  ])
 
   return (
     <NotesManager 
       classes={sortClasses(classes || [])} 
       subjects={subjects || []} 
-      students={students || []} 
-      primaryGrades={primaryGrades || []}
-      secondaryGrades={secondaryGrades || []}
+      students={students} 
+      primaryGrades={primaryGrades}
+      secondaryGrades={secondaryGrades}
       schoolName={schoolInfo?.name || 'Établissement Scolaire'}
       academicYear={schoolInfo?.current_academic_year || undefined}
     />

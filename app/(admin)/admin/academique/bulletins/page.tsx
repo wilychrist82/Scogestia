@@ -7,6 +7,7 @@ import { DataErrorCard } from '@/components/shared/DataErrorCard'
 import { ADMIN_SPACE_ROLES } from '@/lib/roles'
 import { chunkArray } from '@/lib/collections'
 import { ensureDefaultSubjects } from '@/lib/default-subjects'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,18 +53,30 @@ export default async function BulletinsPage() {
 
   const [
     { data: classes },
-    { data: students },
+    students,
     { data: rawSubjects },
-    { data: primaryGrades },
-    { data: secondaryGrades },
+    primaryGrades,
+    secondaryGrades,
     { data: teacherAssignments },
     { data: staffRoles },
   ] = await Promise.all([
     supabase.from('classes').select('id, name, level, main_teacher_id').eq('school_id', schoolId).order('name'),
-    supabase.from('students').select('id, matricule, last_name, first_name, class_id, enrollment_date').eq('school_id', schoolId).order('last_name'),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('students')
+        .select('id, matricule, last_name, first_name, class_id, enrollment_date')
+        .eq('school_id', schoolId)
+        .order('last_name')
+        .order('id')
+        .range(from, to)
+    ),
     supabase.from('subjects').select('*').eq('school_id', schoolId),
-    supabase.from('primary_grades').select('*').eq('school_id', schoolId),
-    supabase.from('secondary_grades').select('*').eq('school_id', schoolId),
+    fetchAllRows((from, to) =>
+      supabase.from('primary_grades').select('*').eq('school_id', schoolId).order('id').range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase.from('secondary_grades').select('*').eq('school_id', schoolId).order('id').range(from, to)
+    ),
     serviceAdmin.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
     serviceAdmin.from('user_school_roles').select('user_id, full_name, role').eq('school_id', schoolId).neq('role', 'parent'),
   ])

@@ -554,5 +554,31 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
     expect(daSilveira.fullName).toBe('DA SILVEIRA Lakoélé Grace')
     expect(daSilveira.gender).toBe('F')
   })
+
+  it('matches unique class surnames safely (e.g. KLUGA David -> KLUGA Coffi Fortune) without confusing siblings', () => {
+    const dbStudents: ExportStudentItem[] = [
+      { id: 's_kluga', last_name: 'KLUGA', first_name: 'Coffi Fortune', matricule: 'M01', class_id: 'ce1', gender: 'M' },
+      { id: 's_sib1', last_name: 'KOUNYABOR', first_name: 'Cédric', matricule: 'M02', class_id: 'ce1', gender: 'M' },
+      { id: 's_sib2', last_name: 'KOUNYABOR', first_name: 'David', matricule: 'M03', class_id: 'ce1', gender: 'M' },
+    ]
+    const aoa: any[][] = [
+      ['Nom et Prénom', 'Lecture'],
+      ['KLUGA David', 8],
+      ['KOUNYABOR Cédric', 7],
+      ['KOUNYABOR Jean', 6],
+    ]
+    const buf = buildXlsxArrayBuffer({ Notes: aoa })
+    const parsed = parseExcelWorkbookGrades(buf, { className: 'CE1', classLevel: 'CE1' })
+    const matches = matchStudentsToClass(parsed.rows, dbStudents)
+
+    // Unique surname in class -> matched automatically
+    expect(matches[0].matchedStudentId).toBe('s_kluga')
+    expect(matches[0].matchMethod).toBe('unique_surname')
+    // Exact sibling -> matched
+    expect(matches[1].matchedStudentId).toBe('s_sib1')
+    // Unknown sibling sharing KOUNYABOR -> stays unmatched so siblings are never mixed up
+    expect(matches[2].matchedStudentId).toBeNull()
+    expect(matches[2].matchMethod).toBe('unmatched')
+  })
 })
 

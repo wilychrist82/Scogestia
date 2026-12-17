@@ -1235,6 +1235,32 @@ export function ImportGradesModal({
               </div>
             </div>
 
+            {unmatchedStudentsCount > 0 && !createMissingStudents && (
+              <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span className="truncate">
+                    <strong>{unmatchedStudentsCount} élève(s)</strong> du fichier Excel ne sont pas encore reliés à la classe ({studentMatches
+                      .filter(m => m.matchedStudentId === null)
+                      .slice(0, 4)
+                      .map(m => m.excelFullName)
+                      .join(', ')}
+                    {unmatchedStudentsCount > 4 ? '…' : ''}). Leurs notes ne seront pas enregistrées tant qu&apos;ils ne sont pas associés.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUnmatchedStudentsOnly(true)
+                    setActiveTab('mapping')
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  Associer maintenant ({unmatchedStudentsCount})
+                </button>
+              </div>
+            )}
+
             {saveMessage && (
               <div
                 className={`px-6 py-2.5 border-b text-xs font-semibold flex items-center gap-2 shrink-0 ${
