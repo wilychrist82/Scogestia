@@ -34,6 +34,10 @@ export interface StaffMemberRecord extends StaffProfileFields {
   user_school_role_id: string | null
   /** Identifiant `auth.users` (null si pas encore de compte activé) */
   user_id: string | null
+  /** Identifiant d'invitation en attente dans `staff_invitation_codes` */
+  invitation_id?: string | null
+  /** Code d'invitation en attente (6 caractères) */
+  invitation_code?: string | null
   full_name: string
   role: string
   is_active: boolean

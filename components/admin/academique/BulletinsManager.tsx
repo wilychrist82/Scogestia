@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useTransition, useMemo } from 'react'
 import { saveBulletinPrimaryGrades, saveBulletinSecondaryGrades } from '@/app/actions/academique'
+import { updateSchoolReentryDate } from '@/app/actions/parametres'
 import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import { createClient } from '@/lib/supabase/client'
@@ -23,7 +24,11 @@ import {
   assignAlphabeticalTieRanks,
   compareStudentNamesAlpha,
 } from '@/lib/academic-curriculum'
-import { formatAcademicYearDisplay, getDynamicAcademicYear } from '@/lib/academic-year'
+import {
+  formatAcademicYearDisplay,
+  getDefaultSchoolReentryDate,
+  getDynamicAcademicYear,
+} from '@/lib/academic-year'
 import {
   buildStudentBulletinData,
   computeStudentSecondaryTermAverage,
@@ -62,6 +67,7 @@ type Props = {
   schoolCity?: string | null
   schoolPhone?: string | null
   schoolId: string
+  schoolReentryDate?: string | null
   teacherByClassId?: Record<string, string>
 }
 
@@ -81,6 +87,7 @@ export function BulletinsManager({
   schoolCity,
   schoolPhone,
   schoolId,
+  schoolReentryDate,
   teacherByClassId = {},
 }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<string>('')
@@ -105,6 +112,33 @@ export function BulletinsManager({
   };
   const currentAcademicYear = getDynamicAcademicYear('-');
   const academicYearDisplay = formatAcademicYearDisplay(currentAcademicYear);
+
+  const [reentryDateValue, setReentryDateValue] = useState<string>(
+    () => (schoolReentryDate && schoolReentryDate.trim()) || getDefaultSchoolReentryDate(currentAcademicYear)
+  )
+  const [classTeacherOverrides, setClassTeacherOverrides] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !schoolId) return
+    const stored = window.localStorage.getItem(`scogestia_reentry_${schoolId}`)
+    if (stored && stored.trim() && (!schoolReentryDate || schoolReentryDate === getDefaultSchoolReentryDate(currentAcademicYear))) {
+      setReentryDateValue(stored.trim())
+    }
+  }, [schoolId, schoolReentryDate, currentAcademicYear])
+
+  const effectiveTeacherByClassId = useMemo(
+    () => ({ ...teacherByClassId, ...classTeacherOverrides }),
+    [teacherByClassId, classTeacherOverrides]
+  )
+
+  const handleGlobalReentryDateBlur = async (val: string) => {
+    const clean = val.trim() || getDefaultSchoolReentryDate(currentAcademicYear)
+    setReentryDateValue(clean)
+    if (typeof window !== 'undefined' && schoolId) {
+      window.localStorage.setItem(`scogestia_reentry_${schoolId}`, clean)
+    }
+    await updateSchoolReentryDate(clean)
+  }
 
   // Local state for interactive editing
   const [localPrimGrades, setLocalPrimGrades] = useState<Record<string, string>>({})
@@ -325,6 +359,7 @@ export function BulletinsManager({
       schoolStamp,
       schoolSignature,
       schoolDirector,
+      schoolReentryDate: reentryDateValue,
       academicYear: currentAcademicYear,
       students,
       classes,
@@ -345,7 +380,7 @@ export function BulletinsManager({
         },
       },
       primaryScale,
-      teacherByClassId,
+      teacherByClassId: effectiveTeacherByClassId,
       localSecGrades,
       secAppr,
       secRank,
@@ -669,19 +704,13 @@ export function BulletinsManager({
       autoAnnualRank = annualRanked.find(r => r.item.studentId === curStu.id)?.rankText || ''
     }
 
-    const formattedEnrollment = curStu.enrollment_date
-      ? (() => {
-          const d = new Date(curStu.enrollment_date)
-          return isNaN(d.getTime()) ? curStu.enrollment_date : d.toLocaleDateString('fr-FR')
-        })()
-      : ''
-
     const defaultSchoolLabel = schoolName
     const defaultYearLabel = academicYearDisplay.replace('-', ' / ')
     const defaultClassLabel = cls.name
     const defaultMatricule = curStu.matricule || ''
     const defaultEffectif = availableStudents.length.toString()
-    const defaultTeacher = teacherByClassId[cls.id] || ''
+    const defaultTeacher = effectiveTeacherByClassId[cls.id] || ''
+    const defaultEntryDate = reentryDateValue || getDefaultSchoolReentryDate(currentAcademicYear)
 
     const updateExtras = (patch: Partial<PrimaryBulletinExtras>) => {
       setLocalPrimExtras(prev => ({ ...prev, ...patch }))
@@ -928,14 +957,14 @@ export function BulletinsManager({
               {isCurrent ? (
                 <input
                   type="text"
-                  value={curExtras.entryDate ?? formattedEnrollment}
-                  placeholder="jj/mm/aaaa"
+                  value={curExtras.entryDate ?? defaultEntryDate}
+                  placeholder="14/09/2026"
                   onChange={e => updateExtras({ entryDate: e.target.value })}
                   className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
                 />
               ) : (
                 <span className="w-full font-semibold border-b border-dotted border-slate-500 min-h-[14px]">
-                  {curExtras.entryDate || formattedEnrollment}
+                  {curExtras.entryDate || defaultEntryDate}
                 </span>
               )}
             </div>
@@ -963,7 +992,11 @@ export function BulletinsManager({
                   type="text"
                   value={curExtras.teacherName ?? defaultTeacher}
                   placeholder="Nom et prénom du maître / de la maîtresse..."
-                  onChange={e => updateExtras({ teacherName: e.target.value })}
+                  onChange={e => {
+                    const val = e.target.value
+                    updateExtras({ teacherName: val })
+                    setClassTeacherOverrides(prev => ({ ...prev, [cls.id]: val }))
+                  }}
                   className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
                 />
               ) : (
@@ -1373,18 +1406,18 @@ export function BulletinsManager({
                 })}
               </div>
 
-              {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) */}
-              <div className="mt-1.5 mb-1.5 rounded-[8px] border border-slate-700 bg-white/85 px-2.5 py-1.5 print:py-1 flex items-center justify-between gap-2 min-h-[58px] print:min-h-[48px]">
-                <div className="flex-1 flex flex-col justify-between min-w-0">
-                  <span className="text-[9px] print:text-[7px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+              {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) — Cachet agrandi & net */}
+              <div className="mt-1.5 mb-1.5 rounded-[8px] border border-slate-700 bg-white/85 px-3 py-1.5 print:py-1 flex items-center justify-between gap-3 min-h-[88px] print:min-h-[76px]">
+                <div className="flex-1 flex flex-col justify-between min-w-0 self-stretch py-0.5">
+                  <span className="text-[9px] print:text-[7.5px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
                     Visa / Signature &amp; Cachet
                   </span>
-                  <div className="h-8 print:h-6 flex items-center">
+                  <div className="h-11 print:h-9 flex items-center my-0.5">
                     {schoolSignature ? (
                       <img
                         src={schoolSignature}
                         alt="Signature"
-                        className="max-h-8 print:max-h-6 max-w-[110px] object-contain mix-blend-multiply"
+                        className="max-h-11 print:max-h-9 max-w-[155px] object-contain mix-blend-multiply"
                         crossOrigin="anonymous"
                       />
                     ) : null}
@@ -1395,10 +1428,10 @@ export function BulletinsManager({
                       value={signatoryNameValue}
                       placeholder="Nom du Directeur ou du Maître..."
                       onChange={e => updateExtras({ signatoryName: e.target.value })}
-                      className="w-full text-[10.5px] print:text-[8px] font-bold text-slate-900 bg-transparent border-t border-dotted border-slate-400 pt-0.5 outline-none focus:bg-blue-50/70 print-input"
+                      className="w-full text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent border-t border-dotted border-slate-400 pt-0.5 outline-none focus:bg-blue-50/70 print-input"
                     />
                   ) : (
-                    <span className="w-full text-[10.5px] print:text-[8px] font-bold text-slate-900 border-t border-dotted border-slate-400 pt-0.5 truncate">
+                    <span className="w-full text-[11px] print:text-[8.5px] font-bold text-slate-900 border-t border-dotted border-slate-400 pt-0.5 truncate">
                       {signatoryNameValue || '\u00A0'}
                     </span>
                   )}
@@ -1407,7 +1440,7 @@ export function BulletinsManager({
                   <img
                     src={schoolStamp}
                     alt="Cachet de l'établissement"
-                    className="w-14 h-14 print:w-12 print:h-12 object-contain mix-blend-multiply opacity-95 shrink-0"
+                    className="w-28 h-28 print:w-24 print:h-24 -my-1.5 object-contain mix-blend-multiply opacity-100 shrink-0"
                     crossOrigin="anonymous"
                   />
                 )}
@@ -2139,27 +2172,41 @@ export function BulletinsManager({
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 {(selectedLevel === 'primaire' || selectedLevel === 'maternelle') && (
-                  <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-bold">
-                    <span className="px-2 text-slate-600">Moyenne :</span>
-                    <button
-                      type="button"
-                      onClick={() => setPrimaryScale(20)}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                        primaryScale === 20 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
-                      }`}
-                    >
-                      / 20
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPrimaryScale(10)}
-                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                        primaryScale === 10 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
-                      }`}
-                    >
-                      / 10
-                    </button>
-                  </div>
+                  <>
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700">
+                      <span className="text-slate-500 whitespace-nowrap">Rentrée :</span>
+                      <input
+                        type="text"
+                        value={reentryDateValue}
+                        onChange={e => setReentryDateValue(e.target.value)}
+                        onBlur={e => void handleGlobalReentryDateBlur(e.target.value)}
+                        placeholder="14/09/2026"
+                        title="Date de la rentrée scolaire (s'applique à tous les élèves)"
+                        className="w-24 bg-transparent font-extrabold text-[#1D4ED8] outline-none"
+                      />
+                    </div>
+                    <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-xs font-bold">
+                      <span className="px-2 text-slate-600">Moyenne :</span>
+                      <button
+                        type="button"
+                        onClick={() => setPrimaryScale(20)}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          primaryScale === 20 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                        }`}
+                      >
+                        / 20
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPrimaryScale(10)}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          primaryScale === 10 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                        }`}
+                      >
+                        / 10
+                      </button>
+                    </div>
+                  </>
                 )}
                 <button
                   onClick={handlePublishPDF}

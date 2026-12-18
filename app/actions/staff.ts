@@ -7,9 +7,11 @@ import { sortClasses } from '@/lib/classes'
 import { assertSchoolWritable } from '@/lib/subscription'
 import {
   formatStaffFullName,
+  formatStaffRoleLabel,
   inferCategoryFromDiploma,
   normalizeStaffGender,
   normalizeStaffText,
+  splitStaffFullName,
   type ParsedStaffImportRow,
   type StaffProfileFields,
 } from '@/lib/staff-profiles'
@@ -82,7 +84,7 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
       }
 
       // Add to user_school_roles
-      const { error: dbError } = await serviceClient
+      const { data: upsertedRole, error: dbError } = await serviceClient
         .from('user_school_roles')
         .upsert({
           user_id: newUser.user.id,
@@ -91,10 +93,33 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
           full_name: fullName,
           phone: phone || null,
           is_active: true
-        }, { onConflict: 'user_id, school_id, role' });
+        }, { onConflict: 'user_id, school_id, role' })
+        .select('id')
+        .maybeSingle();
 
       if (dbError) {
         return { error: `Erreur lors de l'attribution du rôle : ${dbError.message}` };
+      }
+
+      // Créer ou lier immédiatement la fiche staff_profiles pour qu'elle apparaisse complète
+      const split = splitStaffFullName(fullName);
+      if (upsertedRole?.id) {
+        await serviceClient
+          .from('staff_profiles')
+          .upsert(
+            {
+              school_id,
+              user_school_role_id: upsertedRole.id,
+              user_id: newUser.user.id,
+              role,
+              is_active: true,
+              last_name: split.last_name,
+              first_name: split.first_name,
+              phone: phone || null,
+              job_function: formatStaffRoleLabel(role),
+            },
+            { onConflict: 'user_school_role_id' }
+          );
       }
 
       revalidatePath('/admin/personnel');
@@ -102,7 +127,6 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
 
     } else {
       // OPTION B: Génération de lien d'invitation
-      // Générer un code alphanumérique unique de 6 caractères
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
       let code = '';
       let isUnique = false;
@@ -134,6 +158,30 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
 
       if (insertError) {
         return { error: `Erreur de génération du code : ${insertError.message}` };
+      }
+
+      // Enregistrer immédiatement dans staff_profiles afin que le personnel invité apparaisse tout de suite dans la liste !
+      const split = splitStaffFullName(fullName);
+      const normTarget = normalizeStaffText(fullName);
+      const { data: existingProfiles } = await serviceClient
+        .from('staff_profiles')
+        .select('id, last_name, first_name')
+        .eq('school_id', school_id);
+
+      const alreadyHasProfile = (existingProfiles || []).some(
+        (p) => normalizeStaffText(`${p.last_name} ${p.first_name}`) === normTarget
+      );
+
+      if (!alreadyHasProfile) {
+        await serviceClient.from('staff_profiles').insert({
+          school_id,
+          role,
+          is_active: false,
+          last_name: split.last_name,
+          first_name: split.first_name,
+          phone: phone || null,
+          job_function: formatStaffRoleLabel(role),
+        });
       }
 
       revalidatePath('/admin/personnel');
@@ -195,6 +243,38 @@ export async function activateStaffAccount(prevState: any, formData: FormData): 
 
   if (rpcError) {
     return { error: `Erreur d'activation: ${rpcError.message}` };
+  }
+
+  // Relier automatiquement la fiche staff_profiles créée lors de l'invitation au nouveau user_school_roles
+  const { data: createdRoleRow } = await adminClient
+    .from('user_school_roles')
+    .select('id')
+    .eq('user_id', staffUserId)
+    .eq('school_id', inv.school_id)
+    .limit(1)
+    .maybeSingle();
+
+  if (createdRoleRow?.id) {
+    const invNorm = normalizeStaffText(inv.full_name);
+    const { data: unlinkedProfiles } = await adminClient
+      .from('staff_profiles')
+      .select('id, last_name, first_name')
+      .eq('school_id', inv.school_id)
+      .is('user_school_role_id', null);
+
+    const matchedProf = (unlinkedProfiles || []).find(
+      (p) => normalizeStaffText(`${p.last_name} ${p.first_name}`) === invNorm
+    );
+    if (matchedProf) {
+      await adminClient
+        .from('staff_profiles')
+        .update({
+          user_school_role_id: createdRoleRow.id,
+          user_id: staffUserId,
+          is_active: true,
+        })
+        .eq('id', matchedProf.id);
+    }
   }
 
   return { success: true };
@@ -508,17 +588,31 @@ export async function saveStaffProfile(
   }
 }
 
-export async function deleteStaffProfileOnly(profileId: string): Promise<ActionState> {
+export async function deleteStaffProfileOnly(
+  profileId?: string | null,
+  invitationId?: string | null
+): Promise<ActionState> {
   try {
     const school_id = await getActiveSchoolId();
     const serviceClient = createServiceRoleClient();
-    const { error } = await serviceClient
-      .from('staff_profiles')
-      .delete()
-      .eq('id', profileId)
-      .eq('school_id', school_id);
 
-    if (error) return { error: `Erreur lors de la suppression : ${error.message}` };
+    if (profileId) {
+      const { error } = await serviceClient
+        .from('staff_profiles')
+        .delete()
+        .eq('id', profileId)
+        .eq('school_id', school_id);
+      if (error) return { error: `Erreur lors de la suppression : ${error.message}` };
+    }
+
+    if (invitationId) {
+      await serviceClient
+        .from('staff_invitation_codes')
+        .delete()
+        .eq('id', invitationId)
+        .eq('school_id', school_id);
+    }
+
     revalidatePath('/admin/personnel');
     return { success: true };
   } catch (err: any) {

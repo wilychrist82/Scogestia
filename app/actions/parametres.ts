@@ -78,21 +78,35 @@ export async function updateSchoolSettings(prevState: ActionState, formData: For
     const signatureUrl = formData.get('signatureUrl') as string
     const stampUrl = formData.get('stampUrl') as string
     const logoUrl = formData.get('logoUrl') as string
+    const reentryDate = ((formData.get('reentryDate') as string) || '').trim()
 
-    const { error } = await supabase
+    const baseSchoolUpdate = {
+      name,
+      city,
+      phone,
+      email,
+      current_academic_year: currentAcademicYear,
+      director_name: directorName || null,
+      signature_url: signatureUrl || null,
+      stamp_url: stampUrl || null,
+      logo_url: logoUrl || null,
+    }
+
+    let { error } = await supabase
       .from('schools')
       .update({
-        name,
-        city,
-        phone,
-        email,
-        current_academic_year: currentAcademicYear,
-        director_name: directorName || null,
-        signature_url: signatureUrl || null,
-        stamp_url: stampUrl || null,
-        logo_url: logoUrl || null
+        ...baseSchoolUpdate,
+        reentry_date: reentryDate || null,
       })
       .eq('id', roleData.school_id);
+
+    if (error && error.message?.includes('reentry_date')) {
+      const retry = await supabase
+        .from('schools')
+        .update(baseSchoolUpdate)
+        .eq('id', roleData.school_id);
+      error = retry.error;
+    }
 
     if (error) throw error;
 
@@ -109,6 +123,42 @@ export async function updateSchoolSettings(prevState: ActionState, formData: For
     }
 
     revalidateAvatarLayouts();
+    revalidatePath('/admin/academique/bulletins');
+    return { success: true };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erreur inconnue'
+    return { error: message };
+  }
+}
+
+export async function updateSchoolReentryDate(reentryDate: string): Promise<ActionState> {
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: 'Non authentifié' };
+
+    const { data: roleData } = await supabase
+      .from('user_school_roles')
+      .select('school_id, role')
+      .eq('user_id', user.id)
+      .in('role', [...ADMIN_SPACE_ROLES, 'super_admin'])
+      .limit(1)
+      .maybeSingle();
+
+    if (!roleData?.school_id) return { error: 'Établissement introuvable' };
+    await assertSchoolWritable(supabase, roleData.school_id);
+
+    const { error } = await supabase
+      .from('schools')
+      .update({ reentry_date: reentryDate.trim() || null })
+      .eq('id', roleData.school_id);
+
+    if (error && !error.message?.includes('reentry_date')) {
+      return { error: error.message };
+    }
+
+    revalidatePath('/admin/academique/bulletins');
+    revalidatePath('/admin/parametres');
     return { success: true };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erreur inconnue'

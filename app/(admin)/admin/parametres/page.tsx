@@ -37,7 +37,7 @@ export default async function ParametresPage() {
 
   const { data: school, error: schoolError } = await supabase
     .from('schools')
-    .select('id, name, city, phone, email, current_academic_year, director_name, signature_url, stamp_url, logo_url')
+    .select('*')
     .eq('id', roleData.school_id)
     .maybeSingle()
 
@@ -48,6 +48,6 @@ export default async function ParametresPage() {
   const userAvatar = user?.user_metadata?.avatar_url || ''
 
   return (
-    <ParametresManager school={school as { id: string; name: string; city: string | null; phone: string | null; email: string | null; current_academic_year: string; director_name?: string | null; logo_url?: string | null; signature_url?: string | null; stamp_url?: string | null }} userAvatar={userAvatar} />
+    <ParametresManager school={school as { id: string; name: string; city: string | null; phone: string | null; email: string | null; current_academic_year: string; reentry_date?: string | null; director_name?: string | null; logo_url?: string | null; signature_url?: string | null; stamp_url?: string | null }} userAvatar={userAvatar} />
   )
 }

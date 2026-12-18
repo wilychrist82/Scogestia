@@ -9,6 +9,7 @@ import {
   formatStaffRoleLabel,
   inferCategoryFromDiploma,
   normalizeStaffGender,
+  normalizeStaffText,
   splitStaffFullName,
   type StaffMemberRecord,
 } from '@/lib/staff-profiles'
@@ -64,6 +65,7 @@ export default async function PersonnelPage() {
   const [
     { data: staffRoles, error: rolesError },
     { data: profilesData },
+    { data: pendingInvitationsData },
     { data: classesData },
     { data: assignmentsData },
   ] = await Promise.all([
@@ -77,6 +79,12 @@ export default async function PersonnelPage() {
       .from('staff_profiles')
       .select('*')
       .eq('school_id', schoolId),
+    serviceAdmin
+      .from('staff_invitation_codes')
+      .select('id, role, full_name, phone, code, used_at, created_at')
+      .eq('school_id', schoolId)
+      .is('used_at', null)
+      .order('created_at', { ascending: false }),
     supabase
       .from('classes')
       .select('id, name, level, main_teacher_id')
@@ -174,13 +182,21 @@ export default async function PersonnelPage() {
   for (const p of standaloneProfiles) {
     const lastName = (p.last_name || '').trim().toUpperCase()
     const firstName = (p.first_name || '').trim()
+    const fullName = formatStaffFullName(lastName, firstName)
+    const normFull = normalizeStaffText(fullName)
+    const matchingInv = (pendingInvitationsData || []).find(
+      inv => normalizeStaffText(inv.full_name) === normFull
+    )
+
     mergedStaff.push({
       profile_id: p.id,
       user_school_role_id: null,
       user_id: p.user_id || null,
-      full_name: formatStaffFullName(lastName, firstName),
+      invitation_id: matchingInv?.id || null,
+      invitation_code: matchingInv?.code || null,
+      full_name: fullName,
       role: p.role || 'enseignant',
-      is_active: p.is_active ?? true,
+      is_active: p.is_active ?? false,
       has_account: false,
       last_name: lastName,
       first_name: firstName,
@@ -199,10 +215,53 @@ export default async function PersonnelPage() {
       current_post: p.current_post || '',
       job_function: p.job_function || formatStaffRoleLabel(p.role || 'enseignant'),
       corps: p.corps || '',
-      phone: p.phone || '',
+      phone: p.phone || matchingInv?.phone || '',
       emergency_contact: p.emergency_contact || '',
       bank_name: p.bank_name || '',
       bank_account_number: p.bank_account_number || '',
+    })
+  }
+
+  // Inclure aussi toute invitation en attente déjà générée avant la création automatique de staff_profiles (sans doublon)
+  const seenNormalizedNames = new Set(
+    mergedStaff.map(m => normalizeStaffText(m.full_name)).filter(Boolean)
+  )
+  for (const inv of pendingInvitationsData || []) {
+    const normInv = normalizeStaffText(inv.full_name)
+    if (!normInv || seenNormalizedNames.has(normInv)) continue
+    seenNormalizedNames.add(normInv)
+    const split = splitStaffFullName(inv.full_name)
+    mergedStaff.push({
+      profile_id: null,
+      user_school_role_id: null,
+      user_id: null,
+      invitation_id: inv.id,
+      invitation_code: inv.code,
+      full_name: formatStaffFullName(split.last_name, split.first_name, inv.full_name),
+      role: inv.role || 'enseignant',
+      is_active: false,
+      has_account: false,
+      last_name: split.last_name,
+      first_name: split.first_name,
+      gender: '',
+      matricule: '',
+      assigned_class: '',
+      date_of_birth: '',
+      academic_diploma: '',
+      academic_diploma_year: '',
+      professional_diploma: '',
+      professional_diploma_year: '',
+      category: '',
+      first_service_date: '',
+      first_post: '',
+      first_post_year: '',
+      current_post: '',
+      job_function: formatStaffRoleLabel(inv.role || 'enseignant'),
+      corps: '',
+      phone: inv.phone || '',
+      emergency_contact: '',
+      bank_name: '',
+      bank_account_number: '',
     })
   }
 

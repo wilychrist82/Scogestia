@@ -10,7 +10,7 @@ import {
   type SecondaryClassRankResult,
   type StudentRankResult,
 } from '@/lib/academic-curriculum'
-import { getDynamicAcademicYear } from '@/lib/academic-year'
+import { getDefaultSchoolReentryDate, getDynamicAcademicYear } from '@/lib/academic-year'
 import {
   getPrimaryTrimesterObservations,
   mapSubjectsToPrimaryBulletinTemplate,
@@ -93,6 +93,7 @@ export type BuildStudentBulletinParams = {
   schoolStamp?: string | null
   schoolSignature?: string | null
   schoolDirector?: string | null
+  schoolReentryDate?: string
   academicYear?: string
   students: BulletinStudentItem[]
   classes: BulletinClassItem[]
@@ -222,6 +223,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     schoolStamp = null,
     schoolSignature = null,
     schoolDirector = null,
+    schoolReentryDate,
     academicYear = getDynamicAcademicYear('-'),
     students,
     classes,
@@ -545,12 +547,9 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     const resolvedAdmis: 'oui' | 'non' | '' =
       activeExtras.admis === 'oui' || activeExtras.admis === 'non' ? activeExtras.admis : autoAdmis
 
-    const formattedEnrollmentDate = stu.enrollment_date
-      ? (() => {
-          const d = new Date(stu.enrollment_date)
-          return isNaN(d.getTime()) ? stu.enrollment_date : d.toLocaleDateString('fr-FR')
-        })()
-      : ''
+    const resolvedReentryDate =
+      (schoolReentryDate && schoolReentryDate.trim()) ||
+      getDefaultSchoolReentryDate(academicYear)
 
     baseData.months = months
     baseData.primaryScale = effectiveScale
@@ -562,7 +561,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     baseData.monthRanks = monthRanks
     baseData.effectif = activeExtras.effectif || classStudentIds.size.toString()
     baseData.teacherName = activeExtras.teacherName || teacherByClassId[cl.id] || ''
-    baseData.entryDate = activeExtras.entryDate || formattedEnrollmentDate
+    baseData.entryDate = activeExtras.entryDate || resolvedReentryDate
     baseData.annualAvg = activeExtras.annualAvg || computedAnnualAvg
     baseData.annualRank = activeExtras.annualRank || autoAnnualRank
     baseData.primaryExtras = {
@@ -571,7 +570,7 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       schoolLabel: activeExtras.schoolLabel || schoolName,
       academicYearLabel: activeExtras.academicYearLabel || academicYear,
       matricule: activeExtras.matricule || stu.matricule,
-      entryDate: activeExtras.entryDate || formattedEnrollmentDate,
+      entryDate: activeExtras.entryDate || resolvedReentryDate,
       teacherName: activeExtras.teacherName || teacherByClassId[cl.id] || '',
       effectif: activeExtras.effectif || classStudentIds.size.toString(),
       annualAvg: activeExtras.annualAvg || computedAnnualAvg,

@@ -104,7 +104,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
   }, [openActionId])
 
   const rowKey = (s: StaffMemberRecord) =>
-    s.user_school_role_id || s.profile_id || s.full_name
+    s.user_school_role_id || s.profile_id || s.invitation_id || s.full_name
 
   const filteredStaff = useMemo(() => {
     return (staffList || []).filter(staff => {
@@ -180,8 +180,8 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                 startTransition(async () => {
                   const result = staff.user_school_role_id
                     ? await deleteStaff(staff.user_school_role_id)
-                    : staff.profile_id
-                      ? await deleteStaffProfileOnly(staff.profile_id)
+                    : staff.profile_id || staff.invitation_id
+                      ? await deleteStaffProfileOnly(staff.profile_id, staff.invitation_id)
                       : { error: 'Identifiant introuvable.' }
                   if (result?.error) {
                     toast.error(result.error)
@@ -494,6 +494,24 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                               Informations complémentaires
                             </button>
 
+                            {staff.invitation_code && !staff.has_account && (
+                              <button
+                                type="button"
+                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-50"
+                                onClick={() => {
+                                  setOpenActionId(null)
+                                  const link = `${window.location.origin}/activer-personnel?code=${staff.invitation_code}`
+                                  navigator.clipboard
+                                    .writeText(`Bonjour ! Voici ton lien d'activation pour ton espace Scogestia (Code: ${staff.invitation_code}) : ${link}`)
+                                    .then(() => toast.success(`Lien d'invitation (${staff.invitation_code}) copié !`))
+                                    .catch(() => toast.error('Impossible de copier le lien.'))
+                                }}
+                              >
+                                <Copy className="h-4 w-4 text-emerald-600 shrink-0" />
+                                Copier invitation ({staff.invitation_code})
+                              </button>
+                            )}
+
                             {staff.user_school_role_id && (
                               <button
                                 type="button"
@@ -623,6 +641,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                   onClick={() => {
                     setIsModalOpen(false)
                     setGeneratedCode(null)
+                    router.refresh()
                   }}
                   className="mt-4 h-11 rounded-xl bg-gradient-to-r from-[#006039] to-emerald-600 px-6 text-sm font-bold text-white shadow-sm"
                 >

@@ -24,3 +24,23 @@ export function formatAcademicYearDisplay(academicYear?: string | null): string 
   const raw = academicYear?.trim() || getDynamicAcademicYear('-')
   return raw.replace(/\s*[/-]\s*/g, ' - ')
 }
+
+/**
+ * Retourne la date officielle par défaut de la rentrée scolaire au Togo pour l'année académique active.
+ * Ex: pour `2026-2027` -> `14/09/2026`.
+ */
+export function getDefaultSchoolReentryDate(academicYear?: string | null): string {
+  const raw = academicYear?.trim() || getDynamicAcademicYear('-')
+  const match = raw.match(/^(\d{4})/)
+  const startYear = match ? parseInt(match[1], 10) : new Date().getFullYear()
+  if (startYear === 2026) return '14/09/2026'
+
+  // Par défaut : le lundi de la mi-septembre (autour du 14–16 septembre)
+  for (let day = 14; day <= 20; day++) {
+    const d = new Date(startYear, 8, day)
+    if (d.getDay() === 1) {
+      return `${String(day).padStart(2, '0')}/09/${startYear}`
+    }
+  }
+  return `14/09/${startYear}`
+}

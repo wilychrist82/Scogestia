@@ -225,7 +225,14 @@ describe('bulletin-builder helpers', () => {
         schoolDirector: 'M. AMEGANDJE',
         academicYear: '2026-2027',
         students: [
-          { id: 'stu-1', first_name: 'Jeanne', last_name: 'AGLO', matricule: '1022', class_id: 'cls-ce1' },
+          {
+            id: 'stu-1',
+            first_name: 'Jeanne',
+            last_name: 'AGLO',
+            matricule: '1022',
+            class_id: 'cls-ce1',
+            enrollment_date: '2026-12-18', // Date d'import logiciel (ne doit PAS écraser la rentrée scolaire 14/09/2026)
+          },
         ],
         classes: [{ id: 'cls-ce1', name: 'CE1', level: 'Primaire' }],
         subjects: [
@@ -242,6 +249,8 @@ describe('bulletin-builder helpers', () => {
       })
 
       expect(bulletin?.primaryTotalCoef).toBe('3')
+      expect(bulletin?.entryDate).toBe('14/09/2026')
+      expect(bulletin?.primaryExtras?.entryDate).toBe('14/09/2026')
       expect(bulletin?.schoolStamp).toBe('https://cdn.example.com/stamp.png')
       expect(bulletin?.schoolSignature).toBe('https://cdn.example.com/sig.png')
       expect(bulletin?.schoolDirector).toBe('M. AMEGANDJE')

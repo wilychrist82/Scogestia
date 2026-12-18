@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { formatAcademicYearDisplay, getDynamicAcademicYear } from '../lib/academic-year'
+import {
+  formatAcademicYearDisplay,
+  getDefaultSchoolReentryDate,
+  getDynamicAcademicYear,
+} from '../lib/academic-year'
 
 describe('Academic year helpers', () => {
   it('returns previous-current academic year before August (Jan-Jul)', () => {
@@ -26,5 +30,10 @@ describe('Academic year helpers', () => {
     const expected = getDynamicAcademicYear('-').replace('-', ' - ')
     expect(formatAcademicYearDisplay(null)).toBe(expected)
     expect(formatAcademicYearDisplay('   ')).toBe(expected)
+  })
+
+  it('returns 14/09/2026 as the official default school reentry date for 2026-2027', () => {
+    expect(getDefaultSchoolReentryDate('2026-2027')).toBe('14/09/2026')
+    expect(getDefaultSchoolReentryDate('2026/2027')).toBe('14/09/2026')
   })
 })

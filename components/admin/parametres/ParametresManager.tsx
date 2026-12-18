@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useTransition, FormEvent } from 'react'
+import { useState, useTransition, FormEvent, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, CheckCircle2, UserCircle, Sparkles } from 'lucide-react'
 import { updateSchoolSettings, updateUserAvatar } from '@/app/actions/parametres'
 import { ImageUpload } from '@/components/shared/ImageUpload'
 import { emitAvatarUpdated } from '@/lib/avatar-sync'
+import { getDefaultSchoolReentryDate } from '@/lib/academic-year'
 import { ParametresNavTabs } from './ParametresNavTabs'
 
 type School = {
@@ -15,6 +16,7 @@ type School = {
   phone: string | null
   email: string | null
   current_academic_year: string
+  reentry_date?: string | null
   director_name?: string | null
   logo_url?: string | null
   signature_url?: string | null
@@ -35,18 +37,16 @@ export function ParametresManager({ school, userAvatar }: Props) {
   const [logoUrl, setLogoUrl] = useState(school.logo_url || '')
   const [signatureUrl, setSignatureUrl] = useState(school.signature_url || '')
   const [stampUrl, setStampUrl] = useState(school.stamp_url || '')
-  const [profileOverride, setProfileOverride] = useState<{ base: string; value: string } | null>(null)
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState(userAvatar || '')
   const [avatarSyncing, setAvatarSyncing] = useState(false)
 
-  const baseProfilePhotoUrl = userAvatar || ''
-  const profilePhotoUrl =
-    profileOverride && profileOverride.base === baseProfilePhotoUrl
-      ? profileOverride.value
-      : baseProfilePhotoUrl
+  useEffect(() => {
+    setProfilePhotoUrl(userAvatar || '')
+  }, [userAvatar])
 
   const handleAvatarQuickSave = async (nextUrl: string) => {
     const clean = nextUrl.trim()
-    setProfileOverride({ base: baseProfilePhotoUrl, value: clean })
+    setProfilePhotoUrl(clean)
     setError(null)
     emitAvatarUpdated(clean || null)
     setAvatarSyncing(true)
@@ -69,7 +69,7 @@ export function ParametresManager({ school, userAvatar }: Props) {
     setError(null)
     setSuccess(false)
     const formData = new FormData(e.currentTarget)
-    
+
     startTransition(async () => {
       const result = await updateSchoolSettings({}, formData)
       if (result?.error) {
@@ -86,7 +86,7 @@ export function ParametresManager({ school, userAvatar }: Props) {
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 bg-[var(--color-surface)]">
       <div className="max-w-4xl mx-auto space-y-6">
-        
+
         {/* En-tête Exécutif — Stripe Royal Indigo & Sapphire */}
         <div className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#1E293B] via-[#312E81] to-[#4338CA] px-6 py-5 text-white shadow-[0_14px_34px_-12px_rgba(67,56,202,0.45)] ring-1 ring-indigo-400/25 sm:px-7 sm:py-6 lg:flex-row lg:items-center">
           <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -111,7 +111,7 @@ export function ParametresManager({ school, userAvatar }: Props) {
             {error}
           </div>
         )}
-        
+
         {success && (
           <div className="bg-[#e6f4ea] text-[#1e8e3e] p-3 rounded-xl border border-[#ceead6] text-sm font-medium flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -127,14 +127,14 @@ export function ParametresManager({ school, userAvatar }: Props) {
             </h3>
           </div>
           <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-6">
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">
                   Nom de l'établissement <span className="text-[var(--color-status-retard-text)]">*</span>
                 </label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   name="name"
                   defaultValue={school.name}
                   className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
@@ -144,8 +144,8 @@ export function ParametresManager({ school, userAvatar }: Props) {
 
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Ville</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   name="city"
                   defaultValue={school.city || ''}
                   className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
@@ -155,8 +155,8 @@ export function ParametresManager({ school, userAvatar }: Props) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Téléphone de contact</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   name="phone"
                   defaultValue={school.phone || ''}
                   className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
@@ -166,8 +166,8 @@ export function ParametresManager({ school, userAvatar }: Props) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Email de contact</label>
-                <input 
-                  type="email" 
+                <input
+                  type="email"
                   name="email"
                   defaultValue={school.email || ''}
                   className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
@@ -180,8 +180,8 @@ export function ParametresManager({ school, userAvatar }: Props) {
 
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Nom complet du Directeur / Fondateur</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   name="directorName"
                   defaultValue={school.director_name || ''}
                   className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
@@ -228,17 +228,17 @@ export function ParametresManager({ school, userAvatar }: Props) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-2 justify-center">
                     <p className="text-xs text-gray-500">Option 1 : Télécharger une image</p>
-                    <ImageUpload 
-                      bucket="avatars" 
-                      folder={`school_${school.id}/logo`} 
-                      defaultUrl={logoUrl} 
+                    <ImageUpload
+                      bucket="avatars"
+                      folder={`school_${school.id}/logo`}
+                      defaultUrl={logoUrl}
                       onUploadSuccess={setLogoUrl}
                     />
                   </div>
                   <div className="flex flex-col gap-2 justify-center">
                     <p className="text-xs text-gray-500">Option 2 : Coller un lien (URL)</p>
-                    <input 
-                      type="url" 
+                    <input
+                      type="url"
                       name="logoUrl"
                       value={logoUrl}
                       onChange={(e) => setLogoUrl(e.target.value)}
@@ -252,14 +252,14 @@ export function ParametresManager({ school, userAvatar }: Props) {
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Signature Numérique</label>
                 <div className="flex flex-col gap-3">
-                  <ImageUpload 
-                    bucket="avatars" 
-                    folder={`school_${school.id}/signature`} 
-                    defaultUrl={signatureUrl} 
+                  <ImageUpload
+                    bucket="avatars"
+                    folder={`school_${school.id}/signature`}
+                    defaultUrl={signatureUrl}
                     onUploadSuccess={setSignatureUrl}
                   />
-                  <input 
-                    type="url" 
+                  <input
+                    type="url"
                     name="signatureUrl"
                     value={signatureUrl}
                     onChange={(e) => setSignatureUrl(e.target.value)}
@@ -271,14 +271,14 @@ export function ParametresManager({ school, userAvatar }: Props) {
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-[var(--color-on-surface)]">Cachet de l'École</label>
                 <div className="flex flex-col gap-3">
-                  <ImageUpload 
-                    bucket="avatars" 
-                    folder={`school_${school.id}/stamp`} 
-                    defaultUrl={stampUrl} 
+                  <ImageUpload
+                    bucket="avatars"
+                    folder={`school_${school.id}/stamp`}
+                    defaultUrl={stampUrl}
                     onUploadSuccess={setStampUrl}
                   />
-                  <input 
-                    type="url" 
+                  <input
+                    type="url"
                     name="stampUrl"
                     value={stampUrl}
                     onChange={(e) => setStampUrl(e.target.value)}
@@ -291,29 +291,47 @@ export function ParametresManager({ school, userAvatar }: Props) {
 
             <hr className="border-[var(--color-outline-variant)]" />
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-[var(--color-on-surface)]">
-                Année Académique Active <span className="text-[var(--color-status-retard-text)]">*</span>
-              </label>
-              <select 
-                name="currentAcademicYear"
-                defaultValue={school.current_academic_year || '2026-2027'}
-                className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)] max-w-md"
-                required
-              >
-                <option value="2025-2026">2025 - 2026</option>
-                <option value="2026-2027">2026 - 2027</option>
-                <option value="2027-2028">2027 - 2028</option>
-                <option value="2028-2029">2028 - 2029</option>
-              </select>
-              <p className="text-xs text-[var(--color-on-surface-variant)] mt-1">
-                La modification de l'année scolaire active basculera l'ensemble du système sur cette année. Assurez-vous d'avoir exporté tous les rapports de l'année précédente.
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-semibold text-[var(--color-on-surface)]">
+                  Année Académique Active <span className="text-[var(--color-status-retard-text)]">*</span>
+                </label>
+                <select 
+                  name="currentAcademicYear"
+                  defaultValue={school.current_academic_year || '2026-2027'}
+                  className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
+                  required
+                >
+                  <option value="2025-2026">2025 - 2026</option>
+                  <option value="2026-2027">2026 - 2027</option>
+                  <option value="2027-2028">2027 - 2028</option>
+                  <option value="2028-2029">2028 - 2029</option>
+                </select>
+                <p className="text-xs text-[var(--color-on-surface-variant)] mt-1">
+                  La modification de l&apos;année scolaire active basculera l&apos;ensemble du système sur cette année.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-semibold text-[var(--color-on-surface)]">
+                  Date de la Rentrée Scolaire (Bulletins)
+                </label>
+                <input
+                  type="text"
+                  name="reentryDate"
+                  defaultValue={school.reentry_date || getDefaultSchoolReentryDate(school.current_academic_year)}
+                  placeholder="14/09/2026"
+                  className="w-full h-12 px-4 border border-[var(--color-outline-variant)] rounded-lg text-base focus:border-[var(--color-primary)] outline-none bg-[var(--color-surface)]"
+                />
+                <p className="text-xs text-[var(--color-on-surface-variant)] mt-1">
+                  S&apos;affiche automatiquement comme « Date d&apos;entrée » sur les bulletins de tous les élèves (ex: 14/09/2026).
+                </p>
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-[var(--color-outline-variant)]">
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={isPending}
                 className="bg-[var(--color-primary)] text-white px-8 py-3 rounded-lg font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
               >

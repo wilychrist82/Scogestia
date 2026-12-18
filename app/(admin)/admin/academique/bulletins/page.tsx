@@ -8,6 +8,10 @@ import { ADMIN_SPACE_ROLES } from '@/lib/roles'
 import { chunkArray } from '@/lib/collections'
 import { ensureDefaultSubjects } from '@/lib/default-subjects'
 import { fetchAllRows } from '@/lib/supabase/pagination'
+import { getDefaultSchoolReentryDate } from '@/lib/academic-year'
+import { canonicalClassKey } from '@/lib/student-import-utils'
+import { formatStaffFullName } from '@/lib/staff-profiles'
+import { parsePrimaryBulletinInfoRecord } from '@/lib/primary-bulletin-template'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,6 +56,7 @@ export default async function BulletinsPage() {
   const serviceAdmin = createServiceRoleClient()
 
   const [
+    { data: schoolFullRow },
     { data: classes },
     students,
     { data: rawSubjects },
@@ -59,7 +64,9 @@ export default async function BulletinsPage() {
     secondaryGrades,
     { data: teacherAssignments },
     { data: staffRoles },
+    { data: staffProfiles },
   ] = await Promise.all([
+    serviceAdmin.from('schools').select('*').eq('id', schoolId).maybeSingle(),
     supabase.from('classes').select('id, name, level, main_teacher_id').eq('school_id', schoolId).order('name'),
     fetchAllRows((from, to) =>
       supabase
@@ -79,6 +86,7 @@ export default async function BulletinsPage() {
     ),
     serviceAdmin.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
     serviceAdmin.from('user_school_roles').select('user_id, full_name, role').eq('school_id', schoolId).neq('role', 'parent'),
+    serviceAdmin.from('staff_profiles').select('last_name, first_name, assigned_class, user_id').eq('school_id', schoolId),
   ])
 
   const teacherNameByUserId = new Map<string, string>()
@@ -87,6 +95,19 @@ export default async function BulletinsPage() {
       teacherNameByUserId.set(t.user_id, t.full_name.trim())
     }
   }
+  for (const p of staffProfiles ?? []) {
+    if (p.user_id && (p.last_name || p.first_name)) {
+      const formatted = formatStaffFullName(p.last_name, p.first_name)
+      if (formatted) teacherNameByUserId.set(p.user_id, formatted)
+    }
+  }
+
+  const classIdByCanonicalName = new Map<string, string>()
+  for (const clsRow of classes ?? []) {
+    const key = canonicalClassKey(clsRow.name || '')
+    if (key) classIdByCanonicalName.set(key, clsRow.id)
+  }
+
   const teacherByClassId: Record<string, string> = {}
   // 1. Priorité au titulaire principal défini directement sur la classe (`classes.main_teacher_id`)
   for (const clsRow of classes ?? []) {
@@ -95,7 +116,23 @@ export default async function BulletinsPage() {
       if (name) teacherByClassId[clsRow.id] = name
     }
   }
-  // 2. Sinon, repli sur l'enseignant affecté dans `teacher_class_subjects`
+  // 2. Fiche Personnel -> Informations complémentaires -> Classe tenue (`staff_profiles.assigned_class`)
+  for (const p of staffProfiles ?? []) {
+    if (!p.assigned_class) continue
+    const tName = formatStaffFullName(p.last_name, p.first_name)
+    if (!tName) continue
+    const tokens = String(p.assigned_class)
+      .split(/[,;/]+/)
+      .map(s => s.trim())
+      .filter(Boolean)
+    for (const tok of tokens) {
+      const cId = classIdByCanonicalName.get(canonicalClassKey(tok))
+      if (cId && !teacherByClassId[cId]) {
+        teacherByClassId[cId] = tName
+      }
+    }
+  }
+  // 3. Repli sur l'enseignant affecté dans `teacher_class_subjects`
   for (const assign of teacherAssignments ?? []) {
     if (assign.class_id && assign.teacher_id && !teacherByClassId[assign.class_id]) {
       const name = teacherNameByUserId.get(assign.teacher_id)
@@ -110,21 +147,39 @@ export default async function BulletinsPage() {
 
   const [rankResponses, infoResponses] = studentChunks.length > 0
     ? await Promise.all([
-        Promise.all(
-          studentChunks.map((chunk) =>
-            supabase.from('primary_monthly_ranks').select('*').in('student_id', chunk),
-          ),
+      Promise.all(
+        studentChunks.map((chunk) =>
+          supabase.from('primary_monthly_ranks').select('*').in('student_id', chunk),
         ),
-        Promise.all(
-          studentChunks.map((chunk) =>
-            supabase.from('primary_bulletin_info').select('*').in('student_id', chunk),
-          ),
+      ),
+      Promise.all(
+        studentChunks.map((chunk) =>
+          supabase.from('primary_bulletin_info').select('*').in('student_id', chunk),
         ),
-      ])
+      ),
+    ])
     : [[], []]
 
   const primaryRanks = rankResponses.flatMap((res) => res.data ?? [])
   const primaryInfo = infoResponses.flatMap((res) => res.data ?? [])
+
+  // 4. Repli final : si un nom de maître a déjà été saisi sur un bulletin d'élève de la classe, le propager à la classe
+  const classIdByStudentId = new Map((students ?? []).map(s => [s.id, s.class_id]))
+  for (const infoRec of primaryInfo) {
+    const cId = classIdByStudentId.get(infoRec.student_id)
+    if (cId && !teacherByClassId[cId]) {
+      const parsed = parsePrimaryBulletinInfoRecord(infoRec)
+      const savedTeacher = parsed.extras.teacherName?.trim()
+      if (savedTeacher) {
+        teacherByClassId[cId] = savedTeacher
+      }
+    }
+  }
+
+  const schoolRowObj = (schoolFullRow || {}) as Record<string, any>
+  const schoolReentryDate =
+    (typeof schoolRowObj.reentry_date === 'string' && schoolRowObj.reentry_date.trim()) ||
+    getDefaultSchoolReentryDate(schoolRowObj.current_academic_year)
 
   return (
     <BulletinsManager
@@ -143,6 +198,7 @@ export default async function BulletinsPage() {
       schoolCity={schoolDetails?.city || null}
       schoolPhone={schoolDetails?.phone || null}
       schoolId={schoolId}
+      schoolReentryDate={schoolReentryDate}
       teacherByClassId={teacherByClassId}
     />
   )
