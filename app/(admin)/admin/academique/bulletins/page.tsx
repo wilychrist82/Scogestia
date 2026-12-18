@@ -9,9 +9,8 @@ import { chunkArray } from '@/lib/collections'
 import { ensureDefaultSubjects } from '@/lib/default-subjects'
 import { fetchAllRows } from '@/lib/supabase/pagination'
 import { getDefaultSchoolReentryDate } from '@/lib/academic-year'
-import { canonicalClassKey } from '@/lib/student-import-utils'
-import { formatStaffFullName } from '@/lib/staff-profiles'
-import { parsePrimaryBulletinInfoRecord } from '@/lib/primary-bulletin-template'
+import { formatStaffFullName, normalizeStaffText } from '@/lib/staff-profiles'
+import { resolveTeacherByClassId } from '@/lib/class-titulaire'
 
 export const dynamic = 'force-dynamic'
 
@@ -91,74 +90,6 @@ export default async function BulletinsPage() {
     serviceAdmin.from('timetable_slots').select('class_id, teacher_name').eq('school_id', schoolId).not('teacher_name', 'is', null),
   ])
 
-  const teacherNameByUserId = new Map<string, string>()
-  for (const t of staffRoles ?? []) {
-    if (t.user_id && t.full_name && t.full_name.trim() !== '') {
-      teacherNameByUserId.set(t.user_id, t.full_name.trim())
-    }
-  }
-  for (const p of staffProfiles ?? []) {
-    if (p.user_id && (p.last_name || p.first_name)) {
-      const formatted = formatStaffFullName(p.last_name, p.first_name)
-      if (formatted) teacherNameByUserId.set(p.user_id, formatted)
-    }
-  }
-
-  const classIdByCanonicalName = new Map<string, string>()
-  for (const clsRow of classes ?? []) {
-    const key = canonicalClassKey(clsRow.name || '')
-    if (key) classIdByCanonicalName.set(key, clsRow.id)
-  }
-
-  const teacherByClassId: Record<string, string> = {}
-  // 1. Priorité au titulaire principal défini directement sur la classe (`classes.main_teacher_id`)
-  for (const clsRow of classes ?? []) {
-    if (clsRow.main_teacher_id) {
-      const name = teacherNameByUserId.get(clsRow.main_teacher_id)
-      if (name) teacherByClassId[clsRow.id] = name
-    }
-  }
-  // 2. Fiche Personnel -> Informations complémentaires -> Classe tenue (`staff_profiles.assigned_class`)
-  for (const p of staffProfiles ?? []) {
-    if (!p.assigned_class) continue
-    const tName = formatStaffFullName(p.last_name, p.first_name)
-    if (!tName) continue
-    const tokens = String(p.assigned_class)
-      .split(/[,;/]+/)
-      .map(s =>
-        s
-          .replace(/^\s*(?:classe\s*:?\s*|primaire\s*[-:]?\s*|maternelle\s*[-:]?\s*|secondaire\s*[-:]?\s*|coll[eè]ge\s*[-:]?\s*|lyc[eé]e\s*[-:]?\s*)/i, '')
-          .trim()
-      )
-      .filter(Boolean)
-    for (const tok of tokens) {
-      const tokKey = canonicalClassKey(tok)
-      if (!tokKey) continue
-      let cId = classIdByCanonicalName.get(tokKey)
-      if (!cId) {
-        const byLevel = (classes ?? []).filter(c => canonicalClassKey(c.level || '') === tokKey)
-        if (byLevel.length === 1) cId = byLevel[0].id
-      }
-      if (cId && !teacherByClassId[cId]) {
-        teacherByClassId[cId] = tName
-      }
-    }
-  }
-  // 3. Repli sur l'enseignant affecté dans `teacher_class_subjects`
-  for (const assign of teacherAssignments ?? []) {
-    if (assign.class_id && assign.teacher_id && !teacherByClassId[assign.class_id]) {
-      const name = teacherNameByUserId.get(assign.teacher_id)
-      if (name) teacherByClassId[assign.class_id] = name
-    }
-  }
-  // 3b. Repli sur le maître renseigné dans l'emploi du temps de la classe
-  for (const slot of timetableTeachers ?? []) {
-    const slotTeacher = (slot.teacher_name || '').trim()
-    if (slot.class_id && slotTeacher && !teacherByClassId[slot.class_id]) {
-      teacherByClassId[slot.class_id] = slotTeacher
-    }
-  }
-
   const subjects = await ensureDefaultSubjects(supabase, schoolId, rawSubjects)
 
   const studentIds = (students ?? []).map((s) => s.id)
@@ -182,18 +113,27 @@ export default async function BulletinsPage() {
   const primaryRanks = rankResponses.flatMap((res) => res.data ?? [])
   const primaryInfo = infoResponses.flatMap((res) => res.data ?? [])
 
-  // 4. Repli final : si un nom de maître a déjà été saisi sur un bulletin d'élève de la classe, le propager à la classe
-  const classIdByStudentId = new Map((students ?? []).map(s => [s.id, s.class_id]))
-  for (const infoRec of primaryInfo) {
-    const cId = classIdByStudentId.get(infoRec.student_id)
-    if (cId && !teacherByClassId[cId]) {
-      const parsed = parsePrimaryBulletinInfoRecord(infoRec)
-      const savedTeacher = parsed.extras.teacherName?.trim()
-      if (savedTeacher) {
-        teacherByClassId[cId] = savedTeacher
-      }
-    }
+  const { teacherByClassId } = resolveTeacherByClassId({
+    classes: classes || [],
+    staffRoles,
+    staffProfiles,
+    teacherAssignments,
+    timetableSlots: timetableTeachers,
+    students,
+    primaryGrades,
+    primaryInfo,
+  })
+
+  const staffNamesSet = new Map<string, string>()
+  for (const r of staffRoles ?? []) {
+    const clean = (r.full_name || '').trim()
+    if (clean) staffNamesSet.set(normalizeStaffText(clean), clean)
   }
+  for (const p of staffProfiles ?? []) {
+    const clean = formatStaffFullName(p.last_name, p.first_name)
+    if (clean) staffNamesSet.set(normalizeStaffText(clean), clean)
+  }
+  const staffNames = Array.from(staffNamesSet.values())
 
   const schoolRowObj = (schoolFullRow || {}) as Record<string, any>
   const schoolReentryDate =
@@ -219,6 +159,7 @@ export default async function BulletinsPage() {
       schoolId={schoolId}
       schoolReentryDate={schoolReentryDate}
       teacherByClassId={teacherByClassId}
+      staffNames={staffNames}
     />
   )
 }

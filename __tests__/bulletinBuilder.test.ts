@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { BulletinDocument } from '../components/pdf/BulletinDocument'
+import { resolveTeacherByClassId } from '../lib/class-titulaire'
 import {
   buildStudentBulletinData,
   preparePrimarySubjects,
@@ -473,6 +474,48 @@ describe('bulletin-builder helpers', () => {
       const pdfAscii = pdfBuffer.toString('latin1')
       const pageMatches = pdfAscii.match(/\/Type\s*\/Page\b/g) || []
       expect(pageMatches).toHaveLength(1)
+    })
+
+    it('auto-resolves Chargé du cours from single-class grade entry (e.g. ATTIVI Akou on CE2) without misassigning multi-class admins', () => {
+      // Cas 1 : EPP KOKOUSSE-KONDJI (HOHNSON Apam assigné au CE1, ATTIVI Akou a saisi uniquement les notes du CE2)
+      const kokousse = resolveTeacherByClassId({
+        classes: [
+          { id: 'c-ce1', name: 'CE1', level: 'primaire', main_teacher_id: null },
+          { id: 'c-ce2', name: 'CE2', level: 'primaire', main_teacher_id: null },
+        ],
+        staffRoles: [{ id: 'r-1', user_id: 'u-attivi', full_name: 'ATTIVI Akou', role: 'admin' }],
+        staffProfiles: [
+          { id: 'p-1', last_name: 'HOHNSON', first_name: 'Apam', assigned_class: 'CE1', role: 'enseignant' },
+        ],
+        students: [{ id: 's-ce2-1', class_id: 'c-ce2' }],
+        primaryGrades: [{ student_id: 's-ce2-1', entered_by: 'u-attivi' }],
+      })
+
+      expect(kokousse.teacherByClassId['c-ce1']).toBe('HOHNSON Apam')
+      expect(kokousse.teacherByClassId['c-ce2']).toBe('ATTIVI Akou')
+
+      // Cas 2 : EPL LE ROI (Admin ayant importé plusieurs classes CE1 + CM2 -> ne doit PAS être affecté au CE1)
+      const epl = resolveTeacherByClassId({
+        classes: [
+          { id: 'c-ce1', name: 'CE1', level: 'ce1', main_teacher_id: null },
+          { id: 'c-cm2', name: 'CM2', level: 'cm2', main_teacher_id: 'u-alognon' },
+        ],
+        staffRoles: [
+          { id: 'r-w', user_id: 'u-wilfried', full_name: 'Wilfried AMEGANDJE', role: 'admin' },
+          { id: 'r-a', user_id: 'u-alognon', full_name: 'ALOGNON ablodevi', role: 'enseignant' },
+        ],
+        students: [
+          { id: 's-ce1', class_id: 'c-ce1' },
+          { id: 's-cm2', class_id: 'c-cm2' },
+        ],
+        primaryGrades: [
+          { student_id: 's-ce1', entered_by: 'u-wilfried' },
+          { student_id: 's-cm2', entered_by: 'u-wilfried' },
+        ],
+      })
+
+      expect(epl.teacherByClassId['c-cm2']).toBe('ALOGNON ablodevi')
+      expect(epl.teacherByClassId['c-ce1']).toBeUndefined()
     })
 
     it('returns null when student does not exist', () => {

@@ -5,7 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { assertActiveSubscription } from '@/lib/subscription'
 import { canonicalClassKey } from '@/lib/student-import-utils'
-import { formatStaffRoleLabel, splitStaffFullName } from '@/lib/staff-profiles'
+import { formatStaffFullName, formatStaffRoleLabel, normalizeStaffText, splitStaffFullName } from '@/lib/staff-profiles'
 
 export type ActionState = {
   error?: string
@@ -274,5 +274,113 @@ export async function deleteClass(classId: string): Promise<ActionState> {
     return { success: true }
   } catch (err: any) {
     return { error: err.message }
+  }
+}
+
+export async function saveClassTitulaireByName(
+  classId: string,
+  teacherName: string
+): Promise<ActionState> {
+  if (!classId) return { error: 'Classe introuvable.' }
+  try {
+    const school_id = await getActiveSchoolId()
+    const serviceClient = createServiceRoleClient()
+
+    const { data: clsRow } = await serviceClient
+      .from('classes')
+      .select('id, name')
+      .eq('id', classId)
+      .eq('school_id', school_id)
+      .maybeSingle()
+
+    if (!clsRow) return { error: 'Classe introuvable.' }
+
+    const cleanName = (teacherName || '').trim()
+    if (!cleanName) {
+      await syncClassTitulaire({
+        school_id,
+        classId: clsRow.id,
+        className: clsRow.name,
+        titulaireKey: '',
+      })
+      revalidatePath('/admin/academique/bulletins')
+      revalidatePath('/admin/classes')
+      revalidatePath('/admin/personnel')
+      return { success: true }
+    }
+
+    const normInput = normalizeStaffText(cleanName)
+    const splitInput = splitStaffFullName(cleanName)
+    const normReversed = normalizeStaffText(`${splitInput.first_name} ${splitInput.last_name}`)
+
+    const [{ data: roles }, { data: profiles }] = await Promise.all([
+      serviceClient
+        .from('user_school_roles')
+        .select('id, user_id, full_name, role')
+        .eq('school_id', school_id)
+        .neq('role', 'parent'),
+      serviceClient
+        .from('staff_profiles')
+        .select('id, user_id, last_name, first_name')
+        .eq('school_id', school_id),
+    ])
+
+    const matchedProf = (profiles || []).find((p) => {
+      const pNorm = normalizeStaffText(formatStaffFullName(p.last_name, p.first_name))
+      return Boolean(pNorm && (pNorm === normInput || pNorm === normReversed))
+    })
+
+    if (matchedProf) {
+      await syncClassTitulaire({
+        school_id,
+        classId: clsRow.id,
+        className: clsRow.name,
+        titulaireKey: matchedProf.user_id ? `user:${matchedProf.user_id}` : `profile:${matchedProf.id}`,
+      })
+    } else {
+      const matchedRole = (roles || []).find((r) => {
+        const rNorm = normalizeStaffText(r.full_name)
+        return Boolean(rNorm && (rNorm === normInput || rNorm === normReversed))
+      })
+
+      if (matchedRole?.user_id) {
+        await syncClassTitulaire({
+          school_id,
+          classId: clsRow.id,
+          className: clsRow.name,
+          titulaireKey: `user:${matchedRole.user_id}`,
+        })
+      } else {
+        const { data: createdProf } = await serviceClient
+          .from('staff_profiles')
+          .insert({
+            school_id,
+            role: 'enseignant',
+            is_active: false,
+            last_name: splitInput.last_name,
+            first_name: splitInput.first_name,
+            assigned_class: clsRow.name,
+            job_function: 'Enseignant',
+          })
+          .select('id')
+          .maybeSingle()
+
+        if (createdProf?.id) {
+          await syncClassTitulaire({
+            school_id,
+            classId: clsRow.id,
+            className: clsRow.name,
+            titulaireKey: `profile:${createdProf.id}`,
+          })
+        }
+      }
+    }
+
+    revalidatePath('/admin/academique/bulletins')
+    revalidatePath('/admin/classes')
+    revalidatePath('/admin/personnel')
+    return { success: true }
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors de la sauvegarde du chargé du cours.' }
   }
 }

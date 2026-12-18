@@ -441,11 +441,10 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                       <td className="px-4 py-3.5 text-center">
                         {staff.gender ? (
                           <span
-                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ring-1 ring-inset ${
-                              staff.gender === 'F'
-                                ? 'bg-rose-50 text-rose-700 ring-rose-200'
-                                : 'bg-sky-50 text-sky-700 ring-sky-200'
-                            }`}
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ring-1 ring-inset ${staff.gender === 'F'
+                              ? 'bg-rose-50 text-rose-700 ring-rose-200'
+                              : 'bg-sky-50 text-sky-700 ring-sky-200'
+                              }`}
                           >
                             {staff.gender}
                           </span>
@@ -456,9 +455,8 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
 
                       <td className="px-5 py-3.5">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${
-                            ROLE_TONES[staff.role] || 'bg-slate-100 text-slate-800 ring-slate-200'
-                          }`}
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${ROLE_TONES[staff.role] || 'bg-slate-100 text-slate-800 ring-slate-200'
+                            }`}
                         >
                           {staff.job_function || formatStaffRoleLabel(staff.role)}
                         </span>
@@ -732,6 +730,20 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                     </select>
                   </div>
 
+                  <div className="flex flex-col gap-1.5">
+                    <label className={labelCls} htmlFor="assignedClass">
+                      Classe attribuée (Titulaire / Chargé du cours — Optionnel)
+                    </label>
+                    <select className={fieldCls} id="assignedClass" name="assignedClass" defaultValue="">
+                      <option value="">Aucune classe (ou choisir plus tard)</option>
+                      {availableClasses.map(clsName => (
+                        <option key={clsName} value={clsName}>
+                          {clsName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                     <label className={labelCls} htmlFor="password">
                       Mot de passe (Optionnel)
@@ -843,6 +855,25 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                     <option value="surveillant">Surveillant</option>
                     <option value="conseiller">Conseiller</option>
                     <option value="admin">Administrateur</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className={labelCls} htmlFor="edit-assignedClass">
+                    Classe attribuée (Titulaire / Chargé du cours)
+                  </label>
+                  <select
+                    className={fieldCls}
+                    id="edit-assignedClass"
+                    name="assignedClass"
+                    defaultValue={(staffToEdit.assigned_class || '').split(/[,;/]+/)[0]?.trim() || ''}
+                  >
+                    <option value="">Aucune classe attribuée</option>
+                    {availableClasses.map(clsName => (
+                      <option key={clsName} value={clsName}>
+                        {clsName}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

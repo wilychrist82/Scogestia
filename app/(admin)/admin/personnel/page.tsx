@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { PersonnelManager } from '@/components/admin/PersonnelManager'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
 import { sortClasses } from '@/lib/classes'
+import { fetchAllRows } from '@/lib/supabase/pagination'
+import { resolveTeacherByClassId } from '@/lib/class-titulaire'
 import {
   formatStaffFullName,
   formatStaffRoleLabel,
@@ -68,6 +70,8 @@ export default async function PersonnelPage() {
     { data: pendingInvitationsData },
     { data: classesData },
     { data: assignmentsData },
+    studentsList,
+    primaryGradesEnterers,
   ] = await Promise.all([
     supabase
       .from('user_school_roles')
@@ -93,6 +97,18 @@ export default async function PersonnelPage() {
       .from('teacher_class_subjects')
       .select('teacher_id, class_id')
       .eq('school_id', schoolId),
+    fetchAllRows((from, to) =>
+      serviceAdmin.from('students').select('id, class_id').eq('school_id', schoolId).order('id').range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      serviceAdmin
+        .from('primary_grades')
+        .select('student_id, entered_by')
+        .eq('school_id', schoolId)
+        .not('entered_by', 'is', null)
+        .order('id')
+        .range(from, to)
+    ),
   ])
 
   if (rolesError) {
@@ -108,11 +124,21 @@ export default async function PersonnelPage() {
   const classNameById = new Map(sortedClasses.map(c => [c.id, c.name]))
   const teacherClassesMap = new Map<string, string[]>()
 
+  const { teacherUserIdByClassId } = resolveTeacherByClassId({
+    classes: sortedClasses,
+    staffRoles,
+    staffProfiles: profilesData as any[],
+    teacherAssignments: assignmentsData,
+    students: studentsList,
+    primaryGrades: primaryGradesEnterers,
+  })
+
   for (const c of sortedClasses) {
-    if (c.main_teacher_id) {
-      const list = teacherClassesMap.get(c.main_teacher_id) || []
+    const resolvedUid = c.main_teacher_id || teacherUserIdByClassId[c.id]
+    if (resolvedUid) {
+      const list = teacherClassesMap.get(resolvedUid) || []
       if (!list.includes(c.name)) list.push(c.name)
-      teacherClassesMap.set(c.main_teacher_id, list)
+      teacherClassesMap.set(resolvedUid, list)
     }
   }
   for (const a of assignmentsData || []) {

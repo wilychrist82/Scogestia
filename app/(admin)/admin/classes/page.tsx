@@ -3,8 +3,9 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import { sortClasses } from '@/lib/classes'
-import { canonicalClassKey } from '@/lib/student-import-utils'
 import { formatStaffFullName, formatStaffRoleLabel, normalizeStaffText } from '@/lib/staff-profiles'
+import { resolveTeacherByClassId } from '@/lib/class-titulaire'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
 
@@ -39,6 +40,8 @@ export default async function ClassesPage() {
     { data: staffRoles },
     { data: staffProfiles },
     { data: teacherAssignments },
+    studentsList,
+    primaryGradesEnterers,
   ] = await Promise.all([
     supabase
       .from('classes')
@@ -66,6 +69,18 @@ export default async function ClassesPage() {
       .from('teacher_class_subjects')
       .select('class_id, teacher_id')
       .eq('school_id', schoolId),
+    fetchAllRows((from, to) =>
+      serviceAdmin.from('students').select('id, class_id').eq('school_id', schoolId).order('id').range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      serviceAdmin
+        .from('primary_grades')
+        .select('student_id, entered_by')
+        .eq('school_id', schoolId)
+        .not('entered_by', 'is', null)
+        .order('id')
+        .range(from, to)
+    ),
   ])
 
   if (classesError) {
@@ -109,40 +124,30 @@ export default async function ClassesPage() {
     })
   }
 
+  const { teacherByClassId, teacherUserIdByClassId } = resolveTeacherByClassId({
+    classes: classes || [],
+    staffRoles,
+    staffProfiles,
+    teacherAssignments,
+    students: studentsList,
+    primaryGrades: primaryGradesEnterers,
+  })
+
+  const profileIdByNormName = new Map<string, string>()
+  for (const p of staffProfiles || []) {
+    const nm = normalizeStaffText(formatStaffFullName(p.last_name, p.first_name))
+    if (nm && p.id) profileIdByNormName.set(nm, p.id)
+  }
+
   const formattedClasses = (classes || []).map((c: any) => {
-    const clsKey = canonicalClassKey(c.name || '')
-    let titulaireName: string | null = null
-    let titulaireKey: string = ''
-
-    if (c.main_teacher_id && nameByUserId.get(c.main_teacher_id)) {
-      titulaireName = nameByUserId.get(c.main_teacher_id) || null
-      titulaireKey = `user:${c.main_teacher_id}`
-    }
-
-    if (!titulaireName) {
-      const matchedProf = (staffProfiles || []).find((p) => {
-        if (!p.assigned_class) return false
-        return String(p.assigned_class)
-          .split(/[,;/]+/)
-          .some((tok) => {
-            const clean = tok
-              .replace(/^\s*(?:classe\s*:?\s*|primaire\s*[-:]?\s*|maternelle\s*[-:]?\s*|secondaire\s*[-:]?\s*)/i, '')
-              .trim()
-            return canonicalClassKey(clean) === clsKey
-          })
-      })
-      if (matchedProf) {
-        titulaireName = formatStaffFullName(matchedProf.last_name, matchedProf.first_name) || null
-        titulaireKey = matchedProf.user_id ? `user:${matchedProf.user_id}` : `profile:${matchedProf.id}`
-      }
-    }
-
-    if (!titulaireName) {
-      const assign = (teacherAssignments || []).find((a) => a.class_id === c.id && a.teacher_id)
-      if (assign?.teacher_id && nameByUserId.get(assign.teacher_id)) {
-        titulaireName = nameByUserId.get(assign.teacher_id) || null
-        titulaireKey = `user:${assign.teacher_id}`
-      }
+    const titulaireName = teacherByClassId[c.id] || null
+    const resolvedUid = teacherUserIdByClassId[c.id]
+    let titulaireKey = ''
+    if (resolvedUid) {
+      titulaireKey = `user:${resolvedUid}`
+    } else if (titulaireName) {
+      const pid = profileIdByNormName.get(normalizeStaffText(titulaireName))
+      if (pid) titulaireKey = `profile:${pid}`
     }
 
     return {

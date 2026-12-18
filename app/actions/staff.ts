@@ -54,6 +54,7 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
   const phone = formData.get('phone') as string;
   const role = formData.get('role') as string;
   const password = formData.get('password') as string;
+  const assignedClass = ((formData.get('assignedClass') as string) || '').trim();
 
   if (!fullName || !role) {
     return { error: 'Veuillez remplir les champs obligatoires (nom, rôle).' };
@@ -117,13 +118,31 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
               last_name: split.last_name,
               first_name: split.first_name,
               phone: phone || null,
+              assigned_class: assignedClass || null,
               job_function: formatStaffRoleLabel(role),
             },
             { onConflict: 'user_school_role_id' }
           );
       }
 
+      if (assignedClass) {
+        const { data: schoolClasses } = await serviceClient
+          .from('classes')
+          .select('id, name, level')
+          .eq('school_id', school_id);
+        const matched = matchAssignedClassTokensToClasses(assignedClass, schoolClasses || []);
+        for (const cls of matched) {
+          await serviceClient
+            .from('classes')
+            .update({ main_teacher_id: newUser.user.id })
+            .eq('id', cls.id)
+            .eq('school_id', school_id);
+        }
+      }
+
       revalidatePath('/admin/personnel');
+      revalidatePath('/admin/classes');
+      revalidatePath('/admin/academique/bulletins');
       return { success: true };
 
     } else {
@@ -169,11 +188,11 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
         .select('id, last_name, first_name')
         .eq('school_id', school_id);
 
-      const alreadyHasProfile = (existingProfiles || []).some(
+      const existingMatched = (existingProfiles || []).find(
         (p) => normalizeStaffText(`${p.last_name} ${p.first_name}`) === normTarget
       );
 
-      if (!alreadyHasProfile) {
+      if (!existingMatched) {
         await serviceClient.from('staff_profiles').insert({
           school_id,
           role,
@@ -181,11 +200,20 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
           last_name: split.last_name,
           first_name: split.first_name,
           phone: phone || null,
+          assigned_class: assignedClass || null,
           job_function: formatStaffRoleLabel(role),
         });
+      } else if (assignedClass) {
+        await serviceClient
+          .from('staff_profiles')
+          .update({ assigned_class: assignedClass })
+          .eq('id', existingMatched.id)
+          .eq('school_id', school_id);
       }
 
       revalidatePath('/admin/personnel');
+      revalidatePath('/admin/classes');
+      revalidatePath('/admin/academique/bulletins');
       return { success: true, code: code };
     }
   } catch (err: any) {
@@ -314,6 +342,8 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
   const role = formData.get('role') as string;
   const phone = formData.get('phone') as string;
   const password = formData.get('password') as string;
+  const hasAssignedClassField = formData.has('assignedClass');
+  const assignedClass = ((formData.get('assignedClass') as string) || '').trim();
 
   if (!fullName || !role) {
     return { error: 'Nom et rôle sont obligatoires.' };
@@ -359,7 +389,56 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
       return { error: `Erreur de modification : ${error.message}` };
     }
 
+    if (hasAssignedClassField) {
+      const split = splitStaffFullName(fullName);
+      await serviceClient
+        .from('staff_profiles')
+        .upsert(
+          {
+            school_id,
+            user_school_role_id: staffRoleId,
+            user_id: roleData.user_id || null,
+            role,
+            is_active: true,
+            last_name: split.last_name,
+            first_name: split.first_name,
+            phone: phone || null,
+            assigned_class: assignedClass || null,
+            job_function: formatStaffRoleLabel(role),
+          },
+          { onConflict: 'user_school_role_id' }
+        );
+
+      if (roleData.user_id) {
+        const { data: schoolClasses } = await serviceClient
+          .from('classes')
+          .select('id, name, level, main_teacher_id')
+          .eq('school_id', school_id);
+        const matched = matchAssignedClassTokensToClasses(assignedClass, schoolClasses || []);
+        const matchedIds = new Set(matched.map((c) => c.id));
+
+        for (const cls of matched) {
+          await serviceClient
+            .from('classes')
+            .update({ main_teacher_id: roleData.user_id })
+            .eq('id', cls.id)
+            .eq('school_id', school_id);
+        }
+        for (const cls of schoolClasses || []) {
+          if (cls.main_teacher_id === roleData.user_id && !matchedIds.has(cls.id)) {
+            await serviceClient
+              .from('classes')
+              .update({ main_teacher_id: null })
+              .eq('id', cls.id)
+              .eq('school_id', school_id);
+          }
+        }
+      }
+    }
+
     revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
     return { success: true };
   } catch (err: any) {
     return { error: err.message };

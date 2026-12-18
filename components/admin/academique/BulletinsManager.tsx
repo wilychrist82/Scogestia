@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useTransition, useMemo } from 'react'
 import { saveBulletinPrimaryGrades, saveBulletinSecondaryGrades } from '@/app/actions/academique'
 import { updateSchoolReentryDate } from '@/app/actions/parametres'
+import { saveClassTitulaireByName } from '@/app/actions/classes'
 import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import { createClient } from '@/lib/supabase/client'
@@ -69,6 +70,7 @@ type Props = {
   schoolId: string
   schoolReentryDate?: string | null
   teacherByClassId?: Record<string, string>
+  staffNames?: string[]
 }
 
 export function BulletinsManager({
@@ -89,6 +91,7 @@ export function BulletinsManager({
   schoolId,
   schoolReentryDate,
   teacherByClassId = {},
+  staffNames = [],
 }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<string>('')
   const [selectedClass, setSelectedClass] = useState<string>('')
@@ -138,6 +141,13 @@ export function BulletinsManager({
       window.localStorage.setItem(`scogestia_reentry_${schoolId}`, clean)
     }
     await updateSchoolReentryDate(clean)
+  }
+
+  const persistClassTitulaire = async (classId: string, val: string) => {
+    if (!classId) return
+    const clean = val.trim()
+    setClassTeacherOverrides(prev => ({ ...prev, [classId]: clean }))
+    await saveClassTitulaireByName(classId, clean)
   }
 
   // Local state for interactive editing
@@ -318,6 +328,9 @@ export function BulletinsManager({
           if (auto) effectiveRanks[m] = auto
         }
       }
+      if (classTeacherOverrides[cls.id] !== undefined) {
+        await saveClassTitulaireByName(cls.id, classTeacherOverrides[cls.id])
+      }
       const res = await saveBulletinPrimaryGrades(student.id, localPrimGrades, effectiveRanks, {
         ...localPrimInfo,
         extras: {
@@ -392,6 +405,9 @@ export function BulletinsManager({
   const saveActiveStudentGrades = async () => {
     if (!selectedStudent) return
     if (selectedLevel === 'primaire' || selectedLevel === 'maternelle') {
+      if (selectedClass && classTeacherOverrides[selectedClass] !== undefined) {
+        await saveClassTitulaireByName(selectedClass, classTeacherOverrides[selectedClass])
+      }
       await saveBulletinPrimaryGrades(selectedStudent, localPrimGrades, localPrimRanks, {
         ...localPrimInfo,
         extras: {
@@ -988,6 +1004,7 @@ export function BulletinsManager({
               {isCurrent ? (
                 <input
                   type="text"
+                  list="scogestia-staff-names"
                   value={curExtras.teacherName ?? defaultTeacher}
                   placeholder="Nom et prénom du maître / de la maîtresse..."
                   onChange={e => {
@@ -995,6 +1012,7 @@ export function BulletinsManager({
                     updateExtras({ teacherName: val })
                     setClassTeacherOverrides(prev => ({ ...prev, [cls.id]: val }))
                   }}
+                  onBlur={e => void persistClassTitulaire(cls.id, e.target.value)}
                   className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
@@ -1205,13 +1223,12 @@ export function BulletinsManager({
                   {months.map((m, idx) => (
                     <td
                       key={`tot-${m}`}
-                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-black ${
-                        idx === 2 || idx === 5
-                          ? 'border-r-[1.5px] border-slate-900'
-                          : idx < 8
-                            ? 'border-r border-slate-400'
-                            : ''
-                      }`}
+                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-black ${idx === 2 || idx === 5
+                        ? 'border-r-[1.5px] border-slate-900'
+                        : idx < 8
+                          ? 'border-r border-slate-400'
+                          : ''
+                        }`}
                     >
                       {monthTotals[m] || ''}
                     </td>
@@ -1227,13 +1244,12 @@ export function BulletinsManager({
                   {months.map((m, idx) => (
                     <td
                       key={`avg-${m}`}
-                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-[#1D4ED8] ${
-                        idx === 2 || idx === 5
-                          ? 'border-r-[1.5px] border-slate-900'
-                          : idx < 8
-                            ? 'border-r border-slate-400'
-                            : ''
-                      }`}
+                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-[#1D4ED8] ${idx === 2 || idx === 5
+                        ? 'border-r-[1.5px] border-slate-900'
+                        : idx < 8
+                          ? 'border-r border-slate-400'
+                          : ''
+                        }`}
                     >
                       {monthAvgs[m] || ''}
                     </td>
@@ -1254,13 +1270,12 @@ export function BulletinsManager({
                     return (
                       <td
                         key={`rk-${m}`}
-                        className={`p-0 text-center text-xs print:text-[9.5px] font-extrabold text-[#15803D] ${
-                          idx === 2 || idx === 5
-                            ? 'border-r-[1.5px] border-slate-900'
-                            : idx < 8
-                              ? 'border-r border-slate-400'
-                              : ''
-                        }`}
+                        className={`p-0 text-center text-xs print:text-[9.5px] font-extrabold text-[#15803D] ${idx === 2 || idx === 5
+                          ? 'border-r-[1.5px] border-slate-900'
+                          : idx < 8
+                            ? 'border-r border-slate-400'
+                            : ''
+                          }`}
                       >
                         {isCurrent ? (
                           <input
@@ -2167,6 +2182,30 @@ export function BulletinsManager({
               <div className="flex flex-wrap items-center gap-3">
                 {(selectedLevel === 'primaire' || selectedLevel === 'maternelle') && (
                   <>
+                    {selectedClass && (
+                      <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700">
+                        <span className="text-slate-500 whitespace-nowrap">Chargé du cours :</span>
+                        <input
+                          type="text"
+                          list="scogestia-staff-names"
+                          value={localPrimExtras.teacherName ?? effectiveTeacherByClassId[selectedClass] ?? ''}
+                          onChange={e => {
+                            const val = e.target.value
+                            setLocalPrimExtras(prev => ({ ...prev, teacherName: val }))
+                            setClassTeacherOverrides(prev => ({ ...prev, [selectedClass]: val }))
+                          }}
+                          onBlur={e => void persistClassTitulaire(selectedClass, e.target.value)}
+                          placeholder="Titulaire..."
+                          title="Titulaire / Chargé du cours de toute la classe"
+                          className="w-36 bg-transparent font-extrabold text-slate-900 outline-none"
+                        />
+                      </div>
+                    )}
+                    <datalist id="scogestia-staff-names">
+                      {staffNames.map(nm => (
+                        <option key={nm} value={nm} />
+                      ))}
+                    </datalist>
                     <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700">
                       <span className="text-slate-500 whitespace-nowrap">Rentrée :</span>
                       <input
