@@ -69,7 +69,11 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
   }
 
   const selectedClassObj = classes.find(c => c.id === selectedClassId)
-  const isPrimary = selectedClassObj ? ['cp1', 'cp2', 'ce1', 'ce2', 'cm1', 'cm2', 'primaire', 'maternelle', 's1', 's2'].includes(selectedClassObj.level?.toLowerCase()) : false
+  const isPrimary = selectedClassObj
+    ? ['cp1', 'cp2', 'cp', 'ce1', 'ce2', 'ce', 'cm1', 'cm2', 'cm', 'ci', 'primaire', 'maternelle', 's1', 's2', 'section1', 'section2', 'ps', 'ms', 'gs'].some(
+        k => `${selectedClassObj.level || ''} ${selectedClassObj.name || ''}`.toLowerCase().includes(k)
+      )
+    : false
 
 
   const handleRemove = (assignmentId: string) => {
@@ -98,7 +102,7 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
         <div className="px-6 py-4 border-b border-[var(--color-outline-variant)] flex justify-between items-center bg-[var(--color-surface-bright)]">
           <div>
             <h2 className="text-xl font-semibold text-[var(--color-on-surface)]">
-              Affectations de l'enseignant
+              Affectations de classes
             </h2>
             <p className="text-sm text-[var(--color-on-surface-variant)] mt-1">{teacherName}</p>
           </div>

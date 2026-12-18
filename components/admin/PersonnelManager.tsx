@@ -397,16 +397,17 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
           </div>
         </div>
 
-        {/* Tableau principal épuré : N° | Nom et Prénom | Sexe | Fonction | Numéro de téléphone | Actions (⋮) */}
+        {/* Tableau principal épuré : N° | Nom et Prénom | Sexe | Fonction | Classe attribuée | Numéro de téléphone | Actions (⋮) */}
         <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
           <div className="min-h-[320px] overflow-x-auto pb-40">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-[780px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                   <th className="w-16 px-5 py-3.5 text-center">N°</th>
                   <th className="px-5 py-3.5">Nom et Prénom</th>
-                  <th className="w-24 px-4 py-3.5 text-center">Sexe</th>
+                  <th className="w-20 px-4 py-3.5 text-center">Sexe</th>
                   <th className="px-5 py-3.5">Fonction</th>
+                  <th className="px-5 py-3.5">Classe attribuée</th>
                   <th className="px-5 py-3.5">Numéro de téléphone</th>
                   <th className="w-20 px-5 py-3.5 text-right">Actions</th>
                 </tr>
@@ -461,6 +462,27 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                         >
                           {staff.job_function || formatStaffRoleLabel(staff.role)}
                         </span>
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        {staff.assigned_class ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {staff.assigned_class
+                              .split(/[,;/]+/)
+                              .map(c => c.trim())
+                              .filter(Boolean)
+                              .map(clsLabel => (
+                                <span
+                                  key={clsLabel}
+                                  className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-200"
+                                >
+                                  {clsLabel}
+                                </span>
+                              ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
 
                       <td className="px-5 py-3.5 font-semibold tabular-nums text-slate-800">
@@ -528,7 +550,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                               </button>
                             )}
 
-                            {staff.role === 'enseignant' && staff.user_id && (
+                            {['enseignant', 'directeur', 'admin', 'censeur'].includes(staff.role) && staff.user_id && (
                               <button
                                 type="button"
                                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
@@ -566,7 +588,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                 })}
                 {filteredStaff.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm font-semibold text-slate-600">
+                    <td colSpan={7} className="py-12 text-center text-sm font-semibold text-slate-600">
                       {staffList?.length === 0
                         ? 'Aucun membre du personnel enregistré.'
                         : 'Aucun membre ne correspond à votre recherche.'}
@@ -881,10 +903,13 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
         onImported={() => router.refresh()}
       />
 
-      {/* Modal Affectations de l'enseignant */}
+      {/* Modal Affectations de l'enseignant / directeur */}
       <TeacherAssignmentModal
         isOpen={isAssignmentModalOpen}
-        onClose={() => setIsAssignmentModalOpen(false)}
+        onClose={() => {
+          setIsAssignmentModalOpen(false)
+          router.refresh()
+        }}
         teacherId={selectedTeacherId || ''}
         teacherName={selectedTeacherName}
       />

@@ -756,11 +756,11 @@ export function BulletinsManager({
         )
         const maxS = tr.dbSubject
           ? resolvePrimarySubjectMaxScore({
-              subjectName: tr.dbSubject.name,
-              className: cls.name,
-              classLevel: cls.level,
-              subjectGrades: subClassGrades,
-            })
+            subjectName: tr.dbSubject.name,
+            className: cls.name,
+            classLevel: cls.level,
+            subjectGrades: subClassGrades,
+          })
           : getPrimarySubjectMaxScore(tr.template.defaultCreateName, cls.name, cls.level)
         const hasAnyRowScore = months.some(m => getScoreVal(tr.effectiveSubjectId, m).trim() !== '')
         const customCoef = curExtras.coefs?.[tr.template.key]
@@ -785,13 +785,12 @@ export function BulletinsManager({
             {months.map((m, mIdx) => (
               <td
                 key={m}
-                className={`border-b border-slate-500 p-0 text-center w-[5%] bg-[#F8FBFF]/60 ${
-                  mIdx === 2 || mIdx === 5
-                    ? 'border-r-[1.5px] border-slate-900'
-                    : mIdx < 8
-                      ? 'border-r border-slate-400'
-                      : ''
-                }`}
+                className={`border-b border-slate-500 p-0 text-center w-[5%] bg-[#F8FBFF]/60 ${mIdx === 2 || mIdx === 5
+                  ? 'border-r-[1.5px] border-slate-900'
+                  : mIdx < 8
+                    ? 'border-r border-slate-400'
+                    : ''
+                  }`}
               />
             ))}
           </>
@@ -818,10 +817,10 @@ export function BulletinsManager({
                   })
                 }
                 aria-label={`Coefficient ${rowKey}`}
-                className="w-full h-6 print:h-[18px] text-center text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent outline-none focus:bg-blue-50 print-input"
+                className="w-full h-6 print:h-[18px] text-center text-xs print:text-[10px] font-extrabold text-black bg-transparent outline-none focus:bg-blue-50 print-input"
               />
             ) : (
-              <span className="text-[11px] print:text-[8.5px] font-bold text-slate-900">{displayedCoef}</span>
+              <span className="text-xs print:text-[10px] font-extrabold text-black">{displayedCoef}</span>
             )}
           </td>
           {months.map((m, mIdx) => {
@@ -829,13 +828,12 @@ export function BulletinsManager({
             return (
               <td
                 key={m}
-                className={`border-b border-slate-500 p-0 text-center w-[5%] ${
-                  mIdx === 2 || mIdx === 5
-                    ? 'border-r-[1.5px] border-slate-900'
-                    : mIdx < 8
-                      ? 'border-r border-slate-400'
-                      : ''
-                } ${isBlankDefault && !valStr ? 'bg-[#F8FBFF]/60' : 'bg-white/75'}`}
+                className={`border-b border-slate-500 p-0 text-center w-[5%] ${mIdx === 2 || mIdx === 5
+                  ? 'border-r-[1.5px] border-slate-900'
+                  : mIdx < 8
+                    ? 'border-r border-slate-400'
+                    : ''
+                  } ${isBlankDefault && !valStr ? 'bg-[#F8FBFF]/60' : 'bg-white/75'}`}
               >
                 {isCurrent ? (
                   <input
@@ -848,10 +846,10 @@ export function BulletinsManager({
                       }))
                     }
                     aria-label={`${rowKey} composition ${m}`}
-                    className="w-full h-6 print:h-[18px] text-center text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent outline-none hover:bg-blue-50/70 focus:bg-blue-100/70 print-input"
+                    className="w-full h-6 print:h-[18px] text-center text-xs print:text-[10px] font-extrabold text-black bg-transparent outline-none hover:bg-blue-50/70 focus:bg-blue-100/70 print-input"
                   />
                 ) : (
-                  <span className="text-[11px] print:text-[8.5px] font-bold text-slate-900">
+                  <span className="text-xs print:text-[10px] font-extrabold text-black">
                     {fmtNum(valStr)}
                   </span>
                 )}
@@ -878,7 +876,7 @@ export function BulletinsManager({
         >
           {/* En-tête CLASSE : ............ */}
           <div className="flex items-center justify-center gap-1.5 mb-2 print:mb-1">
-            <span className="text-lg print:text-[14px] font-black tracking-wide text-[#1D4ED8]">
+            <span className="text-lg print:text-[14.5px] font-black tracking-wide text-[#1D4ED8]">
               CLASSE :
             </span>
             {isCurrent ? (
@@ -886,107 +884,107 @@ export function BulletinsManager({
                 type="text"
                 value={curExtras.classLabel ?? defaultClassLabel}
                 onChange={e => updateExtras({ classLabel: e.target.value })}
-                className="w-40 print:w-32 text-center text-base print:text-[13px] font-extrabold text-slate-900 bg-transparent border-b-[1.5px] border-dotted border-[#1D4ED8] outline-none focus:bg-white/70 print-input"
+                className="w-40 print:w-32 text-center text-[17px] print:text-[14.5px] font-black text-black bg-transparent border-b border-dotted border-[#1D4ED8] outline-none focus:bg-white/70 prim-dotted-blue"
               />
             ) : (
-              <span className="min-w-[110px] text-center text-base print:text-[13px] font-extrabold text-slate-900 border-b-[1.5px] border-dotted border-[#1D4ED8]">
+              <span className="min-w-[110px] text-center text-[17px] print:text-[14.5px] font-black text-black border-b border-dotted border-[#1D4ED8]">
                 {curExtras.classLabel || defaultClassLabel}
               </span>
             )}
           </div>
 
           {/* Bloc Métadonnées Établissement / Élève */}
-          <div className="grid grid-cols-12 gap-x-4 gap-y-1 text-xs print:text-[9px] mb-2.5 print:mb-1.5">
+          <div className="grid grid-cols-12 gap-x-4 gap-y-1.5 text-[13px] print:text-[10.5px] mb-2.5 print:mb-1.5">
             <div className="col-span-7 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Ecole :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Ecole :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   value={curExtras.schoolLabel ?? defaultSchoolLabel}
                   onChange={e => updateExtras({ schoolLabel: e.target.value })}
-                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-bold border-b border-dotted border-slate-500 truncate">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500 truncate">
                   {curExtras.schoolLabel || defaultSchoolLabel}
                 </span>
               )}
             </div>
 
             <div className="col-span-5 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Année Scolaire :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Année Scolaire :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   value={curExtras.academicYearLabel ?? defaultYearLabel}
                   onChange={e => updateExtras({ academicYearLabel: e.target.value })}
-                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500">
                   {curExtras.academicYearLabel || defaultYearLabel}
                 </span>
               )}
             </div>
 
             <div className="col-span-7 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Nom et Prénom(s) :</span>
-              <span className="w-full font-extrabold text-slate-950 border-b border-dotted border-slate-500 truncate">
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Nom et Prénom(s) :</span>
+              <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500 truncate">
                 {curStu.last_name} {curStu.first_name}
               </span>
             </div>
 
             <div className="col-span-5 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">N° Matricule :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">N° Matricule :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   value={curExtras.matricule ?? defaultMatricule}
                   onChange={e => updateExtras({ matricule: e.target.value })}
-                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500">
                   {curExtras.matricule || defaultMatricule}
                 </span>
               )}
             </div>
 
             <div className="col-span-7 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Date d&apos;entrée :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Date d&apos;entrée :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   value={curExtras.entryDate ?? defaultEntryDate}
                   placeholder="14/09/2026"
                   onChange={e => updateExtras({ entryDate: e.target.value })}
-                  className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-semibold border-b border-dotted border-slate-500 min-h-[14px]">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500 min-h-[14px]">
                   {curExtras.entryDate || defaultEntryDate}
                 </span>
               )}
             </div>
 
             <div className="col-span-5 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Effectif :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Effectif :</span>
               {isCurrent ? (
                 <input
                   type="text"
                   value={curExtras.effectif ?? defaultEffectif}
                   onChange={e => updateExtras({ effectif: e.target.value })}
-                  className="w-full font-bold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-bold border-b border-dotted border-slate-500">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500">
                   {curExtras.effectif || defaultEffectif}
                 </span>
               )}
             </div>
 
             <div className="col-span-12 flex items-end gap-1.5">
-              <span className="font-bold text-slate-900 whitespace-nowrap">Chargé du cours :</span>
+              <span className="font-bold text-slate-900 whitespace-nowrap text-xs print:text-[9.5px]">Chargé du cours :</span>
               {isCurrent ? (
                 <input
                   type="text"
@@ -997,10 +995,10 @@ export function BulletinsManager({
                     updateExtras({ teacherName: val })
                     setClassTeacherOverrides(prev => ({ ...prev, [cls.id]: val }))
                   }}
-                  className="w-full font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                  className="w-full font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full font-semibold border-b border-dotted border-slate-500 min-h-[14px]">
+                <span className="w-full font-extrabold text-black border-b border-dotted border-slate-500 min-h-[14px]">
                   {curExtras.teacherName || defaultTeacher}
                 </span>
               )}
@@ -1063,13 +1061,12 @@ export function BulletinsManager({
                   {months.map((m, idx) => (
                     <th
                       key={m}
-                      className={`w-[5%] border-b-[1.5px] border-slate-900 py-0.5 text-center font-black text-xs print:text-[9px] text-[#DC2626] ${
-                        idx === 2 || idx === 5
-                          ? 'border-r-[1.5px] border-slate-900'
-                          : idx < 8
-                            ? 'border-r border-slate-400'
-                            : ''
-                      }`}
+                      className={`w-[5%] border-b-[1.5px] border-slate-900 py-0.5 text-center font-black text-xs print:text-[9px] text-[#DC2626] ${idx === 2 || idx === 5
+                        ? 'border-r-[1.5px] border-slate-900'
+                        : idx < 8
+                          ? 'border-r border-slate-400'
+                          : ''
+                        }`}
                     >
                       {m}
                     </th>
@@ -1085,11 +1082,11 @@ export function BulletinsManager({
                   )
                   const maxS = dbSubject
                     ? resolvePrimarySubjectMaxScore({
-                        subjectName: dbSubject.name,
-                        className: cls.name,
-                        classLevel: cls.level,
-                        subjectGrades: subClassGrades,
-                      })
+                      subjectName: dbSubject.name,
+                      className: cls.name,
+                      classLevel: cls.level,
+                      subjectGrades: subClassGrades,
+                    })
                     : getPrimarySubjectMaxScore(template.defaultCreateName, cls.name, cls.level)
 
                   // Groupe Mathématiques avec accolade sur 3 lignes
@@ -1105,11 +1102,11 @@ export function BulletinsManager({
                           )
                           const mMaxS = mRow.dbSubject
                             ? resolvePrimarySubjectMaxScore({
-                                subjectName: mRow.dbSubject.name,
-                                className: cls.name,
-                                classLevel: cls.level,
-                                subjectGrades: mSubGrades,
-                              })
+                              subjectName: mRow.dbSubject.name,
+                              className: cls.name,
+                              classLevel: cls.level,
+                              subjectGrades: mSubGrades,
+                            })
                             : getPrimarySubjectMaxScore(mRow.template.defaultCreateName, cls.name, cls.level)
                           return (
                             <tr key={mRow.template.key}>
@@ -1119,7 +1116,7 @@ export function BulletinsManager({
                                   className="w-[23%] border-b border-slate-500 pl-2 pr-1 font-medium text-slate-900 align-middle"
                                 >
                                   <div className="flex items-center justify-between gap-1">
-                                    <span>Mathématiques</span>
+                                    <span className="whitespace-nowrap font-bold">Mathématiques</span>
                                     <svg
                                       viewBox="0 0 14 60"
                                       className="w-3.5 h-14 print:h-11 shrink-0 text-slate-900"
@@ -1135,7 +1132,7 @@ export function BulletinsManager({
                                   </div>
                                 </td>
                               )}
-                              <td className="w-[27%] border-r-[1.5px] border-slate-900 border-b border-slate-500 py-[2px] px-1.5 font-medium text-slate-900">
+                              <td className="w-[27%] border-r-[1.5px] border-slate-900 border-b border-slate-500 py-[2px] px-1.5 font-semibold text-slate-900">
                                 {mRow.template.label}
                               </td>
                               {renderScoreCells(mRow.template.key, mRow.effectiveSubjectId, mMaxS, false)}
@@ -1162,7 +1159,7 @@ export function BulletinsManager({
                                 value={curExtras.otherSubjectLabel ?? displayName}
                                 placeholder=".................................................."
                                 onChange={e => updateExtras({ otherSubjectLabel: e.target.value })}
-                                className="w-full text-[11px] print:text-[8.5px] font-medium text-slate-900 bg-transparent border-b border-dotted border-slate-400 outline-none focus:bg-white/70 print-input"
+                                className="w-full text-xs print:text-[9.5px] font-semibold text-slate-900 bg-transparent border-b border-dotted border-slate-400 outline-none focus:bg-white/70 prim-dotted-input"
                               />
                             ) : (
                               <span className="w-full border-b border-dotted border-slate-400">
@@ -1188,7 +1185,7 @@ export function BulletinsManager({
                     <tr key={template.key}>
                       <td
                         colSpan={2}
-                        className="border-r-[1.5px] border-slate-900 border-b border-slate-500 px-2 py-[2px] font-medium text-slate-900 truncate"
+                        className="border-r-[1.5px] border-slate-900 border-b border-slate-500 px-2 py-[2px] font-semibold text-slate-900 truncate"
                       >
                         {template.label}
                       </td>
@@ -1202,13 +1199,13 @@ export function BulletinsManager({
                   <td colSpan={2} className="border-r-[1.5px] border-b border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
                     TOTAL
                   </td>
-                  <td className="border-r-[1.5px] border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-950">
+                  <td className="border-r-[1.5px] border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-black">
                     {totalPrimaryCoef}
                   </td>
                   {months.map((m, idx) => (
                     <td
                       key={`tot-${m}`}
-                      className={`border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-slate-950 ${
+                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-black ${
                         idx === 2 || idx === 5
                           ? 'border-r-[1.5px] border-slate-900'
                           : idx < 8
@@ -1224,13 +1221,13 @@ export function BulletinsManager({
                 {/* MOYENNE */}
                 <tr className="bg-[#E7EFFB] font-extrabold">
                   <td colSpan={2} className="border-r-[1.5px] border-b border-slate-900 px-2 py-1 print:py-[2px] text-[#DC2626] tracking-wide">
-                    MOYENNE <span className="text-[10px] print:text-[7.5px] font-semibold text-slate-600">(/ {activeScale})</span>
+                    MOYENNE <span className="text-[10px] print:text-[8px] font-bold text-slate-700">(/ {activeScale})</span>
                   </td>
                   <td className="border-r-[1.5px] border-b border-slate-900"></td>
                   {months.map((m, idx) => (
                     <td
                       key={`avg-${m}`}
-                      className={`border-b border-slate-900 text-center text-[10.5px] print:text-[8px] font-extrabold text-[#1D4ED8] ${
+                      className={`border-b border-slate-900 text-center text-xs print:text-[9.5px] font-extrabold text-[#1D4ED8] ${
                         idx === 2 || idx === 5
                           ? 'border-r-[1.5px] border-slate-900'
                           : idx < 8
@@ -1257,7 +1254,7 @@ export function BulletinsManager({
                     return (
                       <td
                         key={`rk-${m}`}
-                        className={`p-0 text-center text-[10.5px] print:text-[8px] font-extrabold text-[#15803D] ${
+                        className={`p-0 text-center text-xs print:text-[9.5px] font-extrabold text-[#15803D] ${
                           idx === 2 || idx === 5
                             ? 'border-r-[1.5px] border-slate-900'
                             : idx < 8
@@ -1271,7 +1268,7 @@ export function BulletinsManager({
                             placeholder={autoRank || ''}
                             value={currentRank}
                             onChange={e => setLocalPrimRanks({ ...localPrimRanks, [m]: e.target.value })}
-                            className="w-full h-6 print:h-[18px] text-center bg-transparent outline-none focus:bg-white font-extrabold text-[10.5px] print:text-[8px] text-[#15803D] print-input"
+                            className="w-full h-6 print:h-[18px] text-center bg-transparent outline-none focus:bg-white font-extrabold text-xs print:text-[9.5px] text-[#15803D] print-input"
                           />
                         ) : (
                           <span className="text-[#15803D] font-extrabold">{currentRank}</span>
@@ -1285,7 +1282,7 @@ export function BulletinsManager({
           </div>
 
           {/* Barre Moy. Annuelle / Rang Annuel */}
-          <div className="mt-2.5 print:mt-1.5 rounded-[10px] border-[1.5px] border-slate-900 bg-white/80 px-3 py-1.5 print:py-1 grid grid-cols-2 gap-4 text-xs print:text-[9px]">
+          <div className="mt-2.5 print:mt-1.5 rounded-[10px] border-[1.5px] border-slate-900 bg-white/80 px-3 py-1.5 print:py-1 grid grid-cols-2 gap-4 text-[13px] print:text-[10px]">
             <div className="flex items-end gap-1.5">
               <span className="font-extrabold text-[#DC2626] whitespace-nowrap">Moy. Annuelle :</span>
               {isCurrent ? (
@@ -1294,10 +1291,10 @@ export function BulletinsManager({
                   value={curExtras.annualAvg !== undefined && curExtras.annualAvg !== '' ? curExtras.annualAvg : computedAnnualAvg}
                   placeholder={computedAnnualAvg || ''}
                   onChange={e => updateExtras({ annualAvg: e.target.value })}
-                  className="w-full text-center font-extrabold text-slate-950 bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
+                  className="w-full text-center font-extrabold text-black bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 prim-dotted-input"
                 />
               ) : (
-                <span className="w-full text-center font-extrabold text-slate-950 border-b border-dotted border-slate-500">
+                <span className="w-full text-center font-extrabold text-black border-b border-dotted border-slate-500">
                   {curExtras.annualAvg || computedAnnualAvg}
                 </span>
               )}
@@ -1310,7 +1307,7 @@ export function BulletinsManager({
                   value={curExtras.annualRank !== undefined && curExtras.annualRank !== '' ? curExtras.annualRank : autoAnnualRank}
                   placeholder={autoAnnualRank || ''}
                   onChange={e => updateExtras({ annualRank: e.target.value })}
-                  className="w-full text-center font-extrabold text-[#15803D] bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 print-input"
+                  className="w-full text-center font-extrabold text-[#15803D] bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-blue-50 prim-dotted-input"
                 />
               ) : (
                 <span className="w-full text-center font-extrabold text-[#15803D] border-b border-dotted border-slate-500">
@@ -1321,7 +1318,7 @@ export function BulletinsManager({
           </div>
 
           {/* Observations Directeur / Maître + Signatures Parents + ADMIS oui / non */}
-          <div className="mt-2.5 print:mt-1.5 grid grid-cols-2 gap-5 text-xs print:text-[8.5px]">
+          <div className="mt-2.5 print:mt-1.5 grid grid-cols-2 gap-5 text-xs print:text-[9.2px]">
             {/* Colonne Gauche */}
             <div className="space-y-2 print:space-y-1">
               <div>
@@ -1329,10 +1326,10 @@ export function BulletinsManager({
                 {[0, 1, 2].map(i => {
                   const val = effectiveDirObs[i]
                   const positive = isObservationPositive(val, obsByTrim[i]?.isPassing)
-                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-bold' : 'text-[#DC2626] font-bold') : 'text-slate-900'
+                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-extrabold' : 'text-[#DC2626] font-extrabold') : 'text-slate-900'
                   return (
                     <div key={`do-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
-                      <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                      <span className="whitespace-nowrap w-20 print:w-16 font-semibold text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
                       {isCurrent ? (
                         <input
                           type="text"
@@ -1342,7 +1339,7 @@ export function BulletinsManager({
                             next[i] = e.target.value
                             updateExtras({ dirObs: next })
                           }}
-                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input ${obsColorClass}`}
+                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input ${obsColorClass}`}
                         />
                       ) : (
                         <span className={`w-full border-b border-dotted border-slate-500 min-h-[13px] ${obsColorClass}`}>{val}</span>
@@ -1356,7 +1353,7 @@ export function BulletinsManager({
                 <p className="font-extrabold text-slate-900 mb-0.5">Signatures du parent :</p>
                 {[0, 1, 2].map(i => (
                   <div key={`ps-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
-                    <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                    <span className="whitespace-nowrap w-20 print:w-16 font-semibold text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
                     {isCurrent ? (
                       <input
                         type="text"
@@ -1366,7 +1363,7 @@ export function BulletinsManager({
                           next[i] = e.target.value
                           updateExtras({ parentSign: next })
                         }}
-                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input"
+                        className="w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input"
                       />
                     ) : (
                       <span className="w-full border-b border-dotted border-slate-500 min-h-[13px]">{parentSign[i]}</span>
@@ -1383,10 +1380,10 @@ export function BulletinsManager({
                 {[0, 1, 2].map(i => {
                   const val = effectiveMasterObs[i]
                   const positive = isObservationPositive(val, obsByTrim[i]?.isPassing)
-                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-bold' : 'text-[#DC2626] font-bold') : 'text-slate-900'
+                  const obsColorClass = val ? (positive ? 'text-[#15803D] font-extrabold' : 'text-[#DC2626] font-extrabold') : 'text-slate-900'
                   return (
                     <div key={`mo-${i}`} className="flex items-end gap-1.5 mb-1 print:mb-[2px]">
-                      <span className="whitespace-nowrap w-20 print:w-16 text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
+                      <span className="whitespace-nowrap w-20 print:w-16 font-semibold text-slate-800">{i + 1}{i === 0 ? 'er' : 'e'} Trimestre :</span>
                       {isCurrent ? (
                         <input
                           type="text"
@@ -1396,7 +1393,7 @@ export function BulletinsManager({
                             next[i] = e.target.value
                             updateExtras({ masterObs: next })
                           }}
-                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 print-input ${obsColorClass}`}
+                          className={`w-full bg-transparent border-b border-dotted border-slate-500 outline-none focus:bg-white/70 prim-dotted-input ${obsColorClass}`}
                         />
                       ) : (
                         <span className={`w-full border-b border-dotted border-slate-500 min-h-[13px] ${obsColorClass}`}>{val}</span>
@@ -1407,17 +1404,17 @@ export function BulletinsManager({
               </div>
 
               {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) — Cachet agrandi & net */}
-              <div className="mt-1.5 mb-1.5 rounded-[8px] border border-slate-700 bg-white/85 px-3 py-1.5 print:py-1 flex items-center justify-between gap-3 min-h-[88px] print:min-h-[76px]">
+              <div className="mt-1.5 mb-1.5 rounded-[8px] border border-slate-700 bg-white/85 px-3 py-1.5 print:py-1 flex items-center justify-between gap-3 min-h-[90px] print:min-h-[78px]">
                 <div className="flex-1 flex flex-col justify-between min-w-0 self-stretch py-0.5">
-                  <span className="text-[9px] print:text-[7.5px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                  <span className="text-[9.5px] print:text-[8px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
                     Visa / Signature &amp; Cachet
                   </span>
-                  <div className="h-11 print:h-9 flex items-center my-0.5">
+                  <div className="h-12 print:h-10 flex items-center my-0.5">
                     {schoolSignature ? (
                       <img
                         src={schoolSignature}
                         alt="Signature"
-                        className="max-h-11 print:max-h-9 max-w-[155px] object-contain mix-blend-multiply"
+                        className="max-h-12 print:max-h-10 max-w-[165px] object-contain mix-blend-multiply"
                         crossOrigin="anonymous"
                       />
                     ) : null}
@@ -1428,10 +1425,10 @@ export function BulletinsManager({
                       value={signatoryNameValue}
                       placeholder="Nom du Directeur ou du Maître..."
                       onChange={e => updateExtras({ signatoryName: e.target.value })}
-                      className="w-full text-[11px] print:text-[8.5px] font-bold text-slate-900 bg-transparent border-t border-dotted border-slate-400 pt-0.5 outline-none focus:bg-blue-50/70 print-input"
+                      className="w-full text-xs print:text-[10px] font-extrabold text-black bg-transparent border-t border-dotted border-slate-400 pt-0.5 outline-none focus:bg-blue-50/70 prim-dotted-top"
                     />
                   ) : (
-                    <span className="w-full text-[11px] print:text-[8.5px] font-bold text-slate-900 border-t border-dotted border-slate-400 pt-0.5 truncate">
+                    <span className="w-full text-xs print:text-[10px] font-extrabold text-black border-t border-dotted border-slate-400 pt-0.5 truncate">
                       {signatoryNameValue || '\u00A0'}
                     </span>
                   )}
@@ -1448,49 +1445,46 @@ export function BulletinsManager({
 
               {/* Encadré ADMIS oui / non */}
               <div className="rounded-[12px] border-[1.8px] border-dashed border-[#1D4ED8] bg-white/80 px-3.5 py-2 print:py-1 flex items-center justify-between">
-                  <span className="text-base print:text-[13px] font-black tracking-wider text-slate-950">
-                    ADMIS
-                  </span>
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => isCurrent && updateExtras({ admis: admis === 'oui' ? 'non' : 'oui' })}
-                      className="flex flex-col items-center cursor-pointer"
+                <span className="text-base print:text-[13px] font-black tracking-wider text-slate-950">
+                  ADMIS
+                </span>
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => isCurrent && updateExtras({ admis: admis === 'oui' ? 'non' : 'oui' })}
+                    className="flex flex-col items-center cursor-pointer"
+                  >
+                    <span
+                      className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] flex items-center justify-center font-black text-sm leading-none ${admis === 'oui'
+                        ? 'border-[#15803D] bg-emerald-50 text-[#15803D]'
+                        : 'border-[#DC2626] bg-white text-slate-950'
+                        }`}
                     >
-                      <span
-                        className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] flex items-center justify-center font-black text-sm leading-none ${
-                          admis === 'oui'
-                            ? 'border-[#15803D] bg-emerald-50 text-[#15803D]'
-                            : 'border-[#DC2626] bg-white text-slate-950'
+                      {admis === 'oui' ? '✓' : ''}
+                    </span>
+                    <span
+                      className={`text-xs print:text-[10px] font-extrabold leading-tight ${admis === 'oui' ? 'text-[#15803D]' : 'text-[#DC2626]'
                         }`}
-                      >
-                        {admis === 'oui' ? '✓' : ''}
-                      </span>
-                      <span
-                        className={`text-xs print:text-[10px] font-extrabold leading-tight ${
-                          admis === 'oui' ? 'text-[#15803D]' : 'text-[#DC2626]'
-                        }`}
-                      >
-                        oui
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => isCurrent && updateExtras({ admis: admis === 'non' ? 'oui' : 'non' })}
-                      className="flex flex-col items-center cursor-pointer"
                     >
-                      <span
-                        className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] flex items-center justify-center font-black text-sm leading-none ${
-                          admis === 'non' ? 'bg-red-50 text-[#DC2626]' : 'bg-white text-slate-950'
+                      oui
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => isCurrent && updateExtras({ admis: admis === 'non' ? 'oui' : 'non' })}
+                    className="flex flex-col items-center cursor-pointer"
+                  >
+                    <span
+                      className={`w-9 h-5 print:w-8 print:h-4 rounded border-[1.5px] border-[#DC2626] flex items-center justify-center font-black text-sm leading-none ${admis === 'non' ? 'bg-red-50 text-[#DC2626]' : 'bg-white text-slate-950'
                         }`}
-                      >
-                        {admis === 'non' ? '✗' : ''}
-                      </span>
-                      <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
-                        non
-                      </span>
-                    </button>
-                  </div>
+                    >
+                      {admis === 'non' ? '✗' : ''}
+                    </span>
+                    <span className="text-xs print:text-[10px] font-extrabold text-[#DC2626] leading-tight">
+                      non
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -2190,18 +2184,16 @@ export function BulletinsManager({
                       <button
                         type="button"
                         onClick={() => setPrimaryScale(20)}
-                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                          primaryScale === 20 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
-                        }`}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${primaryScale === 20 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                          }`}
                       >
                         / 20
                       </button>
                       <button
                         type="button"
                         onClick={() => setPrimaryScale(10)}
-                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                          primaryScale === 10 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
-                        }`}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${primaryScale === 10 ? 'bg-[#1D4ED8] text-white shadow-2xs' : 'text-slate-700 hover:bg-white/60'
+                          }`}
                       >
                         / 10
                       </button>
@@ -2272,6 +2264,30 @@ export function BulletinsManager({
             border: none !important;
             background: transparent !important;
             padding: 0 !important;
+          }
+          .prim-dotted-input {
+            border-top: none !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-bottom: 1px dotted #64748b !important;
+            background: transparent !important;
+            padding: 0 !important;
+          }
+          .prim-dotted-blue {
+            border-top: none !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-bottom: 1px dotted #1d4ed8 !important;
+            background: transparent !important;
+            padding: 0 !important;
+          }
+          .prim-dotted-top {
+            border-bottom: none !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-top: 1px dotted #94a3b8 !important;
+            background: transparent !important;
+            padding: 2px 0 0 0 !important;
           }
           /* Print checkboxes beautifully */
           .print-checkbox {

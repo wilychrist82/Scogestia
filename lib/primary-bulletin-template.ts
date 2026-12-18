@@ -269,28 +269,38 @@ export function parsePrimaryBulletinInfoRecord(record?: {
         decision?: string
         extras?: PrimaryBulletinExtras
       }
+      const rawExt = parsed.extras || {}
+      const nonEmptyOrUndef = (v?: string) => (v && v.trim() !== '' ? v : undefined)
       return {
         appreciation: rawAppreciation,
         decision: parsed.decision || '',
         extras: {
           ...createEmptyPrimaryBulletinExtras(),
-          ...(parsed.extras || {}),
+          ...rawExt,
+          classLabel: nonEmptyOrUndef(rawExt.classLabel),
+          schoolLabel: nonEmptyOrUndef(rawExt.schoolLabel),
+          academicYearLabel: nonEmptyOrUndef(rawExt.academicYearLabel),
+          entryDate: nonEmptyOrUndef(rawExt.entryDate),
+          matricule: nonEmptyOrUndef(rawExt.matricule),
+          teacherName: nonEmptyOrUndef(rawExt.teacherName),
+          effectif: nonEmptyOrUndef(rawExt.effectif),
+          signatoryName: nonEmptyOrUndef(rawExt.signatoryName),
           dirObs: [
-            parsed.extras?.dirObs?.[0] || '',
-            parsed.extras?.dirObs?.[1] || '',
-            parsed.extras?.dirObs?.[2] || '',
+            rawExt.dirObs?.[0] || '',
+            rawExt.dirObs?.[1] || '',
+            rawExt.dirObs?.[2] || '',
           ],
           masterObs: [
-            parsed.extras?.masterObs?.[0] || '',
-            parsed.extras?.masterObs?.[1] || '',
-            parsed.extras?.masterObs?.[2] || '',
+            rawExt.masterObs?.[0] || '',
+            rawExt.masterObs?.[1] || '',
+            rawExt.masterObs?.[2] || '',
           ],
           parentSign: [
-            parsed.extras?.parentSign?.[0] || '',
-            parsed.extras?.parentSign?.[1] || '',
-            parsed.extras?.parentSign?.[2] || '',
+            rawExt.parentSign?.[0] || '',
+            rawExt.parentSign?.[1] || '',
+            rawExt.parentSign?.[2] || '',
           ],
-          coefs: parsed.extras?.coefs || {},
+          coefs: rawExt.coefs || {},
         },
       }
     } catch {

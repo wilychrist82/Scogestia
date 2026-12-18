@@ -5,6 +5,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { sortClasses } from '@/lib/classes'
 import { assertSchoolWritable } from '@/lib/subscription'
+import { canonicalClassKey } from '@/lib/student-import-utils'
 import {
   formatStaffFullName,
   formatStaffRoleLabel,
@@ -33,7 +34,7 @@ async function getActiveSchoolId(requireAdmin = true) {
     .eq('user_id', user.id);
 
   if (requireAdmin) {
-    query = query.in('role', ['admin', 'super_admin']);
+    query = query.in('role', ['admin', 'super_admin', 'directeur', 'censeur', 'secretaire']);
   }
 
   const { data: roleData, error } = await query.limit(1).maybeSingle();
@@ -73,7 +74,7 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
     if (password) {
       // OPTION A: Création manuelle avec mot de passe
       const isEmail = identifier.includes('@');
-      const createOptions = isEmail 
+      const createOptions = isEmail
         ? { email: identifier, password, email_confirm: true, user_metadata: { full_name: fullName } }
         : { phone: identifier, password, phone_confirm: true, user_metadata: { full_name: fullName } };
 
@@ -140,7 +141,7 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
           .from('staff_invitation_codes')
           .select('id', { count: 'exact', head: true })
           .eq('code', code);
-        
+
         if (count === 0) isUnique = true;
       }
 
@@ -205,8 +206,8 @@ export async function activateStaffAccount(prevState: any, formData: FormData): 
   const adminClient = createServiceRoleClient();
 
   const isEmail = identifier.includes('@');
-  const signUpOptions = isEmail 
-    ? { email: identifier, password } 
+  const signUpOptions = isEmail
+    ? { email: identifier, password }
     : { phone: identifier, password };
 
   const { data: authData, error: authError } = await supabase.auth.signUp(signUpOptions);
@@ -216,7 +217,7 @@ export async function activateStaffAccount(prevState: any, formData: FormData): 
   }
 
   const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword(signUpOptions);
-  
+
   if (signInError) {
     return { error: `Erreur de connexion: ${signInError.message}` };
   }
@@ -367,19 +368,88 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
 
 export async function getTeacherAssignments(teacherUserId: string) {
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from('teacher_class_subjects')
-      .select('id, class_id, subject_name, coefficient, classes(name, level)')
-      .eq('teacher_id', teacherUserId)
-      .order('created_at', { ascending: false });
+    const school_id = await getActiveSchoolId(false);
+    const serviceClient = createServiceRoleClient();
+
+    const [{ data: tcsData, error }, { data: mainClasses }] = await Promise.all([
+      serviceClient
+        .from('teacher_class_subjects')
+        .select('id, class_id, subject_name, coefficient, classes(name, level)')
+        .eq('school_id', school_id)
+        .eq('teacher_id', teacherUserId)
+        .order('created_at', { ascending: false }),
+      serviceClient
+        .from('classes')
+        .select('id, name, level')
+        .eq('school_id', school_id)
+        .eq('main_teacher_id', teacherUserId),
+    ]);
 
     if (error) throw new Error(error.message);
-    return data || [];
+
+    const list: any[] = [...(tcsData || [])];
+    const coveredClassIds = new Set(list.map((item) => item.class_id));
+    for (const cls of mainClasses || []) {
+      if (!coveredClassIds.has(cls.id)) {
+        list.push({
+          id: `main_${cls.id}`,
+          class_id: cls.id,
+          subject_name: 'Titulaire de la classe (Chargé du cours)',
+          coefficient: 1,
+          classes: { name: cls.name, level: cls.level },
+        });
+      }
+    }
+    return list;
   } catch (err: any) {
     console.error(err);
     return [];
   }
+}
+
+function isPrimaryOrMaternelleClass(name?: string | null, level?: string | null): boolean {
+  const full = `${level || ''} ${name || ''}`.toLowerCase();
+  return ['cp1', 'cp2', 'cp', 'ce1', 'ce2', 'ce', 'cm1', 'cm2', 'cm', 'ci', 'primaire', 'maternelle', 's1', 's2', 'section1', 'section2', 'ps', 'ms', 'gs'].some(
+    (k) => full.includes(k)
+  );
+}
+
+function matchAssignedClassTokensToClasses(
+  assignedClassRaw: string | null | undefined,
+  schoolClasses: Array<{ id: string; name: string; level?: string | null }>
+): Array<{ id: string; name: string; level?: string | null }> {
+  const raw = (assignedClassRaw || '').trim();
+  if (!raw) return [];
+
+  const tokens = raw
+    .split(/[,;/]+/)
+    .map((t) =>
+      t
+        .replace(/^\s*(?:classe\s*:?\s*|primaire\s*[-:]?\s*|maternelle\s*[-:]?\s*|secondaire\s*[-:]?\s*|coll[eè]ge\s*[-:]?\s*|lyc[eé]e\s*[-:]?\s*)/i, '')
+        .trim()
+    )
+    .filter(Boolean);
+
+  const matched: Array<{ id: string; name: string; level?: string | null }> = [];
+  const seenIds = new Set<string>();
+
+  for (const tok of tokens) {
+    const tokKey = canonicalClassKey(tok);
+    if (!tokKey) continue;
+    const exact = schoolClasses.find((c) => canonicalClassKey(c.name) === tokKey);
+    if (exact && !seenIds.has(exact.id)) {
+      seenIds.add(exact.id);
+      matched.push(exact);
+      continue;
+    }
+    const byLevel = schoolClasses.filter((c) => canonicalClassKey(c.level || '') === tokKey);
+    if (byLevel.length === 1 && !seenIds.has(byLevel[0].id)) {
+      seenIds.add(byLevel[0].id);
+      matched.push(byLevel[0]);
+    }
+  }
+
+  return matched;
 }
 
 export async function assignTeacherToClass(prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -395,23 +465,80 @@ export async function assignTeacherToClass(prevState: ActionState, formData: For
     const school_id = await getActiveSchoolId();
     const serviceClient = createServiceRoleClient();
 
-    const { error } = await serviceClient
-      .from('teacher_class_subjects')
-      .insert({
-        school_id,
-        teacher_id: teacherUserId,
-        class_id: classId,
-        subject_name: subjectName,
-      });
+    const { data: targetCls } = await serviceClient
+      .from('classes')
+      .select('id, name, level, main_teacher_id')
+      .eq('id', classId)
+      .eq('school_id', school_id)
+      .maybeSingle();
 
-    if (error) {
-      if (error.code === '23505') { // Unique constraint violation (if any)
-        return { error: 'Cette affectation existe déjà.' };
+    const { data: existingAssign } = await serviceClient
+      .from('teacher_class_subjects')
+      .select('id')
+      .eq('school_id', school_id)
+      .eq('teacher_id', teacherUserId)
+      .eq('class_id', classId)
+      .eq('subject_name', subjectName)
+      .maybeSingle();
+
+    if (!existingAssign) {
+      const { error } = await serviceClient
+        .from('teacher_class_subjects')
+        .insert({
+          school_id,
+          teacher_id: teacherUserId,
+          class_id: classId,
+          subject_name: subjectName,
+        });
+
+      if (error) {
+        if (error.code === '23505') {
+          return { error: 'Cette affectation existe déjà.' };
+        }
+        return { error: `Erreur d'affectation : ${error.message}` };
       }
-      return { error: `Erreur d'affectation : ${error.message}` };
+    }
+
+    // Si classe primaire/maternelle (ou sans titulaire), définir cet enseignant/directeur comme titulaire principal
+    if (targetCls && (isPrimaryOrMaternelleClass(targetCls.name, targetCls.level) || !targetCls.main_teacher_id)) {
+      await serviceClient
+        .from('classes')
+        .update({ main_teacher_id: teacherUserId })
+        .eq('id', targetCls.id)
+        .eq('school_id', school_id);
+    }
+
+    // Synchroniser aussi staff_profiles.assigned_class pour affichage immédiat partout
+    if (targetCls?.name) {
+      const { data: prof } = await serviceClient
+        .from('staff_profiles')
+        .select('id, assigned_class')
+        .eq('school_id', school_id)
+        .eq('user_id', teacherUserId)
+        .maybeSingle();
+
+      if (prof) {
+        const currentTokens = (prof.assigned_class || '')
+          .split(/[,;/]+/)
+          .map((s: string) => s.trim())
+          .filter(Boolean);
+        const alreadyIn = currentTokens.some(
+          (t: string) => canonicalClassKey(t) === canonicalClassKey(targetCls.name)
+        );
+        if (!alreadyIn) {
+          const nextAssigned = [...currentTokens, targetCls.name].join(', ');
+          await serviceClient
+            .from('staff_profiles')
+            .update({ assigned_class: nextAssigned })
+            .eq('id', prof.id)
+            .eq('school_id', school_id);
+        }
+      }
     }
 
     revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -423,17 +550,97 @@ export async function removeTeacherAssignment(assignmentId: string): Promise<Act
     const school_id = await getActiveSchoolId();
     const serviceClient = createServiceRoleClient();
 
-    const { error } = await serviceClient
-      .from('teacher_class_subjects')
-      .delete()
-      .eq('id', assignmentId)
-      .eq('school_id', school_id);
+    let teacherUserId: string | null = null;
+    let classId: string | null = null;
 
-    if (error) {
-      return { error: `Erreur lors de la suppression : ${error.message}` };
+    if (assignmentId.startsWith('main_')) {
+      classId = assignmentId.slice('main_'.length);
+      const { data: clsRow } = await serviceClient
+        .from('classes')
+        .select('id, name, main_teacher_id')
+        .eq('id', classId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      teacherUserId = clsRow?.main_teacher_id || null;
+      await serviceClient
+        .from('classes')
+        .update({ main_teacher_id: null })
+        .eq('id', classId)
+        .eq('school_id', school_id);
+    } else {
+      const { data: existingRow } = await serviceClient
+        .from('teacher_class_subjects')
+        .select('teacher_id, class_id')
+        .eq('id', assignmentId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      teacherUserId = existingRow?.teacher_id || null;
+      classId = existingRow?.class_id || null;
+
+      const { error } = await serviceClient
+        .from('teacher_class_subjects')
+        .delete()
+        .eq('id', assignmentId)
+        .eq('school_id', school_id);
+
+      if (error) {
+        return { error: `Erreur lors de la suppression : ${error.message}` };
+      }
+
+      if (teacherUserId && classId) {
+        const { count } = await serviceClient
+          .from('teacher_class_subjects')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', school_id)
+          .eq('teacher_id', teacherUserId)
+          .eq('class_id', classId);
+
+        if ((count ?? 0) === 0) {
+          await serviceClient
+            .from('classes')
+            .update({ main_teacher_id: null })
+            .eq('id', classId)
+            .eq('school_id', school_id)
+            .eq('main_teacher_id', teacherUserId);
+        }
+      }
+    }
+
+    if (teacherUserId && classId) {
+      const { data: clsInfo } = await serviceClient
+        .from('classes')
+        .select('name')
+        .eq('id', classId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (clsInfo?.name) {
+        const { data: prof } = await serviceClient
+          .from('staff_profiles')
+          .select('id, assigned_class')
+          .eq('school_id', school_id)
+          .eq('user_id', teacherUserId)
+          .maybeSingle();
+
+        if (prof?.assigned_class) {
+          const remaining = String(prof.assigned_class)
+            .split(/[,;/]+/)
+            .map((s) => s.trim())
+            .filter((s) => s && canonicalClassKey(s) !== canonicalClassKey(clsInfo.name));
+          await serviceClient
+            .from('staff_profiles')
+            .update({ assigned_class: remaining.length > 0 ? remaining.join(', ') : null })
+            .eq('id', prof.id)
+            .eq('school_id', school_id);
+        }
+      }
     }
 
     revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
     return { success: true };
   } catch (err: any) {
     return { error: err.message };
@@ -571,17 +778,120 @@ export async function saveStaffProfile(
       return { id: inserted?.id, error };
     };
 
+    // Synchroniser classes.main_teacher_id & teacher_class_subjects pour que la classe attribuée
+    // (ex: Directeur ou Enseignant titulaire du CE2) apparaisse immédiatement dans Classes et sur les Bulletins
+    const { data: schoolClasses } = await serviceClient
+      .from('classes')
+      .select('id, name, level, main_teacher_id')
+      .eq('school_id', school_id);
+
+    const matchedClasses = matchAssignedClassTokensToClasses(
+      payload.assigned_class,
+      schoolClasses || []
+    );
+    const matchedClassIds = new Set(matchedClasses.map((c) => c.id));
+
+    if (userId && schoolClasses) {
+      for (const cls of matchedClasses) {
+        await serviceClient
+          .from('classes')
+          .update({ main_teacher_id: userId })
+          .eq('id', cls.id)
+          .eq('school_id', school_id);
+
+        if (isPrimaryOrMaternelleClass(cls.name, cls.level)) {
+          const { count } = await serviceClient
+            .from('teacher_class_subjects')
+            .select('id', { count: 'exact', head: true })
+            .eq('school_id', school_id)
+            .eq('teacher_id', userId)
+            .eq('class_id', cls.id);
+
+          if ((count ?? 0) === 0) {
+            await serviceClient.from('teacher_class_subjects').insert({
+              school_id,
+              teacher_id: userId,
+              class_id: cls.id,
+              subject_name: 'Toutes les matières',
+            });
+          }
+        }
+      }
+
+      // Retirer main_teacher_id des classes précédemment détenues par cet utilisateur mais retirées de assigned_class
+      for (const cls of schoolClasses) {
+        if (cls.main_teacher_id === userId && !matchedClassIds.has(cls.id)) {
+          await serviceClient
+            .from('classes')
+            .update({ main_teacher_id: null })
+            .eq('id', cls.id)
+            .eq('school_id', school_id);
+
+          if (isPrimaryOrMaternelleClass(cls.name, cls.level)) {
+            await serviceClient
+              .from('teacher_class_subjects')
+              .delete()
+              .eq('school_id', school_id)
+              .eq('teacher_id', userId)
+              .eq('class_id', cls.id)
+              .eq('subject_name', 'Toutes les matières');
+          }
+        }
+      }
+    }
+
     let resWrite = await writeProfile(dbPayload);
-    if (resWrite.error && resWrite.error.message?.includes("'category'")) {
+    if (resWrite.error && /category/i.test(resWrite.error.message || '')) {
       const { category: _omitCategory, ...fallbackPayload } = dbPayload;
       resWrite = await writeProfile(fallbackPayload);
     }
     if (resWrite.error) {
+      // Si la table optionnelle staff_profiles n'est pas encore créée mais que le compte et la classe ont été mis à jour, ne pas bloquer
+      if (userId && /staff_profiles/i.test(resWrite.error.message || '')) {
+        revalidatePath('/admin/personnel');
+        revalidatePath('/admin/classes');
+        revalidatePath('/admin/academique/bulletins');
+        return { success: true };
+      }
       return { error: `Erreur d'enregistrement : ${resWrite.error.message}` };
     }
     const savedId = resWrite.id;
 
+    // Si un autre profil staff_profiles détenait exactement cette classe primaire unique, nettoyer le doublon pour éviter toute ambiguïté sur le titulaire
+    if (savedId && matchedClasses.length > 0) {
+      const primaryKeysHeld = new Set(
+        matchedClasses
+          .filter((c) => isPrimaryOrMaternelleClass(c.name, c.level))
+          .map((c) => canonicalClassKey(c.name))
+      );
+      if (primaryKeysHeld.size > 0) {
+        const { data: otherProfiles } = await serviceClient
+          .from('staff_profiles')
+          .select('id, assigned_class')
+          .eq('school_id', school_id)
+          .neq('id', savedId);
+
+        for (const op of otherProfiles || []) {
+          if (!op.assigned_class) continue;
+          const opTokens = String(op.assigned_class)
+            .split(/[,;/]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const filtered = opTokens.filter((t) => !primaryKeysHeld.has(canonicalClassKey(t)));
+          if (filtered.length !== opTokens.length) {
+            await serviceClient
+              .from('staff_profiles')
+              .update({ assigned_class: filtered.length > 0 ? filtered.join(', ') : null })
+              .eq('id', op.id)
+              .eq('school_id', school_id);
+          }
+        }
+      }
+    }
+
     revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
     return { success: true, profileId: savedId };
   } catch (err: any) {
     return { error: err?.message || 'Erreur inattendue lors de la sauvegarde du dossier.' };

@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { renderToBuffer } from '@react-pdf/renderer'
+import { BulletinDocument } from '../components/pdf/BulletinDocument'
 import {
   buildStudentBulletinData,
   preparePrimarySubjects,
@@ -406,6 +408,71 @@ describe('bulletin-builder helpers', () => {
       expect(stuCBulletin?.termAvg).toBe('13.00')
       expect(stuCBulletin?.stats?.annual).toBe('12.00')
       expect(stuCBulletin?.footerInfo?.decision).toBe('Passe en classe supérieure (Admis)')
+    })
+
+    it('populates class titulaire (Chargé du cours) even if an empty teacherName was previously saved, and renders a 1-page A4 PDF', async () => {
+      const previouslySavedEmpty = serializePrimaryBulletinInfoRecord({
+        extras: {
+          teacherName: '   ',
+          entryDate: '',
+        },
+      })
+
+      const bulletin = buildStudentBulletinData({
+        studentId: 'stu-ce2',
+        selectedLevel: 'primaire',
+        selectedClassId: 'cls-ce2',
+        selectedTerm: '1er_trimestre',
+        schoolName: 'EPP KOKOUSSE-KONDJI',
+        schoolDirector: 'JOHNSON Apam',
+        academicYear: '2026-2027',
+        teacherByClassId: { 'cls-ce2': 'JOHNSON Apam' },
+        students: [
+          {
+            id: 'stu-ce2',
+            first_name: 'Sabine',
+            last_name: 'KUE-GAH',
+            matricule: '1031',
+            class_id: 'cls-ce2',
+          },
+        ],
+        classes: [{ id: 'cls-ce2', name: 'CE2', level: 'ce2' }],
+        subjects: [
+          { id: 'sub-lec', name: 'Lecture', cycle: 'primaire', category: 'Français', coefficient: 1 },
+          { id: 'sub-cm', name: 'Calcul mental', cycle: 'primaire', category: 'Mathématiques', coefficient: 1 },
+          { id: 'sub-pb', name: 'Problème', cycle: 'primaire', category: 'Mathématiques', coefficient: 1 },
+          { id: 'sub-ce', name: 'Calcul Écrit', cycle: 'primaire', category: 'Mathématiques', coefficient: 1 },
+          { id: 'sub-dic', name: 'Je sais écrire les mots (dictée, questions)', cycle: 'primaire', category: 'Français', coefficient: 1 },
+        ],
+        primaryGrades: [
+          { student_id: 'stu-ce2', subject_id: 'sub-lec', month_number: 3, score: 6 },
+          { student_id: 'stu-ce2', subject_id: 'sub-cm', month_number: 3, score: 8 },
+          { student_id: 'stu-ce2', subject_id: 'sub-pb', month_number: 3, score: 7 },
+          { student_id: 'stu-ce2', subject_id: 'sub-ce', month_number: 3, score: 8 },
+          { student_id: 'stu-ce2', subject_id: 'sub-dic', month_number: 3, score: 14 },
+        ],
+        primaryInfo: [
+          {
+            student_id: 'stu-ce2',
+            appreciation: previouslySavedEmpty.appreciation,
+            director_decision: previouslySavedEmpty.director_decision,
+          },
+        ],
+        secondaryGrades: [],
+        computedPrimaryRanks: {},
+        computedSecondaryRanks: { ranks: {}, minAvg: '-', maxAvg: '-', totalClassed: 0 },
+      })
+
+      expect(bulletin).not.toBeNull()
+      expect(bulletin?.teacherName).toBe('JOHNSON Apam')
+      expect(bulletin?.primaryExtras?.teacherName).toBe('JOHNSON Apam')
+      expect(bulletin?.entryDate).toBe('14/09/2026')
+
+      const pdfBuffer = await renderToBuffer(BulletinDocument({ data: bulletin! }))
+      expect(pdfBuffer.byteLength).toBeGreaterThan(1500)
+      const pdfAscii = pdfBuffer.toString('latin1')
+      const pageMatches = pdfAscii.match(/\/Type\s*\/Page\b/g) || []
+      expect(pageMatches).toHaveLength(1)
     })
 
     it('returns null when student does not exist', () => {

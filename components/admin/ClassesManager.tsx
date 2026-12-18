@@ -8,6 +8,12 @@ import { Presentation, Plus, Users, MoreVertical, Eye, Edit2, Trash2, X, AlertTr
 import { sortClasses } from '@/lib/classes'
 import { KpiCard } from './KpiCard'
 
+export type StaffTitulaireOption = {
+  key: string
+  name: string
+  roleLabel: string
+}
+
 export type ClassItem = {
   id: string
   name: string
@@ -15,18 +21,21 @@ export type ClassItem = {
   capacity: number
   academic_year: string
   main_teacher_id: string | null
+  titulaire_name?: string | null
+  titulaire_key?: string
   student_count?: number
 }
 
 type Props = {
   classes: ClassItem[]
+  staffOptions?: StaffTitulaireOption[]
 }
 
 const labelCls = 'text-xs font-bold uppercase tracking-wider text-slate-700'
 const fieldCls =
   'w-full h-12 px-4 bg-white border border-slate-200 rounded-xl text-base font-medium text-slate-900 placeholder:text-slate-500 outline-none transition-all focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20'
 
-export function ClassesManager({ classes }: Props) {
+export function ClassesManager({ classes, staffOptions = [] }: Props) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [classToEdit, setClassToEdit] = useState<ClassItem | null>(null)
 
@@ -220,6 +229,7 @@ export function ClassesManager({ classes }: Props) {
                 <tr className="border-b border-slate-200/80 bg-slate-50/70">
                   <th className="whitespace-nowrap px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">Classe</th>
                   <th className="whitespace-nowrap px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">Cycle</th>
+                  <th className="whitespace-nowrap px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">Titulaire (Chargé du cours)</th>
                   <th className="whitespace-nowrap px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">Effectif & Remplissage</th>
                   <th className="whitespace-nowrap px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-slate-600">Actions</th>
                 </tr>
@@ -252,6 +262,21 @@ export function ClassesManager({ classes }: Props) {
                           <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-200">MATERNELLE</span>
                         ) : (
                           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800 ring-1 ring-inset ring-slate-200">{cls.level?.toUpperCase() || 'AUTRE'}</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-3.5">
+                        {cls.titulaire_name ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-900 ring-1 ring-inset ring-slate-200">
+                            {cls.titulaire_name}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(cls)}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                          >
+                            + Attribuer un titulaire
+                          </button>
                         )}
                       </td>
                       <td className="px-6 py-3.5">
@@ -422,6 +447,25 @@ export function ClassesManager({ classes }: Props) {
                       <option value="Première">Première</option>
                       <option value="Terminale">Terminale</option>
                     </optgroup>
+                  </select>
+                </div>
+                {/* Input: Titulaire de la classe (Chargé du cours) */}
+                <div className="flex flex-col gap-2">
+                  <label className={labelCls} htmlFor="titulaireKey">
+                    Titulaire de la classe (Chargé du cours)
+                  </label>
+                  <select
+                    className={`${fieldCls} appearance-none`}
+                    id="titulaireKey"
+                    name="titulaireKey"
+                    defaultValue={classToEdit?.titulaire_key || ''}
+                  >
+                    <option value="">Aucun titulaire attribué</option>
+                    {staffOptions.map(opt => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.name} ({opt.roleLabel})
+                      </option>
+                    ))}
                   </select>
                 </div>
                 {/* Input: Capacité */}

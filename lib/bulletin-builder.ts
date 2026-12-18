@@ -551,6 +551,12 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
       (schoolReentryDate && schoolReentryDate.trim()) ||
       getDefaultSchoolReentryDate(academicYear)
 
+    const cleanOpt = (v?: string) => (v && v.trim() !== '' ? v.trim() : '')
+    const resolvedTeacherName = cleanOpt(activeExtras.teacherName) || teacherByClassId[cl.id] || ''
+    const resolvedEntry = cleanOpt(activeExtras.entryDate) || resolvedReentryDate
+    const resolvedSignatory =
+      cleanOpt(activeExtras.signatoryName) || schoolDirector || resolvedTeacherName || ''
+
     baseData.months = months
     baseData.primaryScale = effectiveScale
     baseData.primaryCategories = groupedSubjects
@@ -559,26 +565,26 @@ export function buildStudentBulletinData(params: BuildStudentBulletinParams): Bu
     baseData.monthTotals = monthTotals
     baseData.monthAvgs = monthAvgs
     baseData.monthRanks = monthRanks
-    baseData.effectif = activeExtras.effectif || classStudentIds.size.toString()
-    baseData.teacherName = activeExtras.teacherName || teacherByClassId[cl.id] || ''
-    baseData.entryDate = activeExtras.entryDate || resolvedReentryDate
-    baseData.annualAvg = activeExtras.annualAvg || computedAnnualAvg
-    baseData.annualRank = activeExtras.annualRank || autoAnnualRank
+    baseData.effectif = cleanOpt(activeExtras.effectif) || classStudentIds.size.toString()
+    baseData.teacherName = resolvedTeacherName
+    baseData.entryDate = resolvedEntry
+    baseData.annualAvg = cleanOpt(activeExtras.annualAvg) || computedAnnualAvg
+    baseData.annualRank = cleanOpt(activeExtras.annualRank) || autoAnnualRank
     baseData.primaryExtras = {
       ...activeExtras,
-      classLabel: activeExtras.classLabel || cl.name,
-      schoolLabel: activeExtras.schoolLabel || schoolName,
-      academicYearLabel: activeExtras.academicYearLabel || academicYear,
-      matricule: activeExtras.matricule || stu.matricule,
-      entryDate: activeExtras.entryDate || resolvedReentryDate,
-      teacherName: activeExtras.teacherName || teacherByClassId[cl.id] || '',
-      effectif: activeExtras.effectif || classStudentIds.size.toString(),
-      annualAvg: activeExtras.annualAvg || computedAnnualAvg,
-      annualRank: activeExtras.annualRank || autoAnnualRank,
+      classLabel: cleanOpt(activeExtras.classLabel) || cl.name,
+      schoolLabel: cleanOpt(activeExtras.schoolLabel) || schoolName,
+      academicYearLabel: cleanOpt(activeExtras.academicYearLabel) || academicYear,
+      matricule: cleanOpt(activeExtras.matricule) || stu.matricule,
+      entryDate: resolvedEntry,
+      teacherName: resolvedTeacherName,
+      effectif: cleanOpt(activeExtras.effectif) || classStudentIds.size.toString(),
+      annualAvg: cleanOpt(activeExtras.annualAvg) || computedAnnualAvg,
+      annualRank: cleanOpt(activeExtras.annualRank) || autoAnnualRank,
       dirObs: resolvedDirObs,
       masterObs: resolvedMasterObs,
       admis: resolvedAdmis,
-      signatoryName: activeExtras.signatoryName ?? (schoolDirector || teacherByClassId[cl.id] || ''),
+      signatoryName: resolvedSignatory,
     }
     baseData.footerInfo = isSelected
       ? { appreciation: localPrimInfo.appreciation, decision: localPrimInfo.decision }

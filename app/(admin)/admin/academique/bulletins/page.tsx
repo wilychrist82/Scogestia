@@ -65,6 +65,7 @@ export default async function BulletinsPage() {
     { data: teacherAssignments },
     { data: staffRoles },
     { data: staffProfiles },
+    { data: timetableTeachers },
   ] = await Promise.all([
     serviceAdmin.from('schools').select('*').eq('id', schoolId).maybeSingle(),
     supabase.from('classes').select('id, name, level, main_teacher_id').eq('school_id', schoolId).order('name'),
@@ -87,6 +88,7 @@ export default async function BulletinsPage() {
     serviceAdmin.from('teacher_class_subjects').select('class_id, teacher_id').eq('school_id', schoolId),
     serviceAdmin.from('user_school_roles').select('user_id, full_name, role').eq('school_id', schoolId).neq('role', 'parent'),
     serviceAdmin.from('staff_profiles').select('last_name, first_name, assigned_class, user_id').eq('school_id', schoolId),
+    serviceAdmin.from('timetable_slots').select('class_id, teacher_name').eq('school_id', schoolId).not('teacher_name', 'is', null),
   ])
 
   const teacherNameByUserId = new Map<string, string>()
@@ -123,10 +125,20 @@ export default async function BulletinsPage() {
     if (!tName) continue
     const tokens = String(p.assigned_class)
       .split(/[,;/]+/)
-      .map(s => s.trim())
+      .map(s =>
+        s
+          .replace(/^\s*(?:classe\s*:?\s*|primaire\s*[-:]?\s*|maternelle\s*[-:]?\s*|secondaire\s*[-:]?\s*|coll[eè]ge\s*[-:]?\s*|lyc[eé]e\s*[-:]?\s*)/i, '')
+          .trim()
+      )
       .filter(Boolean)
     for (const tok of tokens) {
-      const cId = classIdByCanonicalName.get(canonicalClassKey(tok))
+      const tokKey = canonicalClassKey(tok)
+      if (!tokKey) continue
+      let cId = classIdByCanonicalName.get(tokKey)
+      if (!cId) {
+        const byLevel = (classes ?? []).filter(c => canonicalClassKey(c.level || '') === tokKey)
+        if (byLevel.length === 1) cId = byLevel[0].id
+      }
       if (cId && !teacherByClassId[cId]) {
         teacherByClassId[cId] = tName
       }
@@ -137,6 +149,13 @@ export default async function BulletinsPage() {
     if (assign.class_id && assign.teacher_id && !teacherByClassId[assign.class_id]) {
       const name = teacherNameByUserId.get(assign.teacher_id)
       if (name) teacherByClassId[assign.class_id] = name
+    }
+  }
+  // 3b. Repli sur le maître renseigné dans l'emploi du temps de la classe
+  for (const slot of timetableTeachers ?? []) {
+    const slotTeacher = (slot.teacher_name || '').trim()
+    if (slot.class_id && slotTeacher && !teacherByClassId[slot.class_id]) {
+      teacherByClassId[slot.class_id] = slotTeacher
     }
   }
 

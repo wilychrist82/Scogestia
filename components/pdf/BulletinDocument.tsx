@@ -1,14 +1,94 @@
 import React from 'react'
-import { Document, Page, Text, View, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer'
+import { Document, Page, Text, View, Image, StyleSheet, Svg, Path, Font } from '@react-pdf/renderer'
 import { isObservationPositive, sumPrimaryBulletinCoefs, type PrimaryBulletinExtras } from '@/lib/primary-bulletin-template'
+
+// Désactiver la césure automatique des mots (ex: empêcher "Mathéma-tiques" sur 2 lignes)
+Font.registerHyphenationCallback((word) => [word])
 
 const ROYAL_BLUE = '#1D4ED8'
 const CRIMSON_RED = '#DC2626'
 const FOREST_GREEN = '#15803D'
-const DARK_INK = '#111827'
-const GRID_BORDER = '#64748B'
+const DARK_INK = '#0F172A'
+const PURE_BLACK = '#000000'
+const GRID_BORDER = '#475569'
 const SOFT_BG = '#F1F6FD'
 const SOFT_HEADER_BG = '#E7EFFB'
+
+/**
+ * Trace une ligne de vrais petits points ronds réguliers et fins en vectoriel SVG,
+ * évitant les traits épais ou tirets cassés (`_ _ _`) du style `dotted` natif de PDFKit.
+ */
+function DottedRule({
+  width = 240,
+  color = '#64748B',
+  dotSize = 0.85,
+  step = 3.1,
+}: {
+  width?: number
+  color?: string
+  dotSize?: number
+  step?: number
+}) {
+  const parts: string[] = []
+  for (let x = 1; x <= width - 1; x += step) {
+    const x1 = x.toFixed(2)
+    const x2 = (x + 0.45).toFixed(2)
+    parts.push(`M ${x1} 1.1 L ${x2} 1.1`)
+  }
+  return (
+    <Svg width={width} height={2.2} viewBox={`0 0 ${width} 2.2`}>
+      <Path d={parts.join(' ')} stroke={color} strokeWidth={dotSize} strokeLinecap="round" fill="none" />
+    </Svg>
+  )
+}
+
+function DottedValueField({
+  value,
+  textStyle,
+  ruleWidth = 260,
+  ruleColor = '#64748B',
+  center = false,
+  minWidth,
+}: {
+  value: string
+  textStyle?: any
+  ruleWidth?: number
+  ruleColor?: string
+  center?: boolean
+  minWidth?: number
+}) {
+  return (
+    <View
+      style={[
+        {
+          flex: minWidth ? undefined : 1,
+          minWidth,
+          overflow: 'hidden',
+          flexDirection: 'column',
+          justifyContent: 'flex-end',
+        },
+        center ? { alignItems: 'center' } : {},
+      ]}
+    >
+      <Text
+        style={[
+          {
+            minHeight: 12,
+            paddingBottom: 0.5,
+            maxLines: 1,
+          },
+          center ? { textAlign: 'center' } : {},
+          textStyle,
+        ]}
+      >
+        {value || ' '}
+      </Text>
+      <View style={{ width: '100%', overflow: 'hidden', alignItems: center ? 'center' : 'flex-start' }}>
+        <DottedRule width={ruleWidth} color={ruleColor} />
+      </View>
+    </View>
+  )
+}
 
 const styles = StyleSheet.create({
   // Page A4
@@ -68,9 +148,9 @@ const styles = StyleSheet.create({
   // MODÈLE OFFICIEL PRIMAIRE (Relevé / Livret Togolais Bleu & Rouge)
   // =========================================================================
   primPage: {
-    padding: 14,
+    padding: 12,
     fontFamily: 'Helvetica',
-    fontSize: 8.5,
+    fontSize: 9,
     color: DARK_INK,
     backgroundColor: '#FFFFFF',
   },
@@ -78,7 +158,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: ROYAL_BLUE,
     borderRadius: 12,
-    padding: 3,
+    padding: 2.5,
     backgroundColor: SOFT_BG,
     flex: 1,
   },
@@ -87,7 +167,7 @@ const styles = StyleSheet.create({
     borderColor: ROYAL_BLUE,
     borderRadius: 9,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 6.5,
     backgroundColor: SOFT_BG,
     flex: 1,
     justifyContent: 'space-between',
@@ -95,23 +175,20 @@ const styles = StyleSheet.create({
   primClassBanner: {
     flexDirection: 'row',
     justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     marginBottom: 4,
   },
   primClassTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontFamily: 'Helvetica-Bold',
     color: ROYAL_BLUE,
     letterSpacing: 0.6,
+    paddingBottom: 1.5,
   },
   primClassValue: {
-    fontSize: 13,
+    fontSize: 14.5,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'dotted',
-    borderBottomColor: ROYAL_BLUE,
-    minWidth: 95,
+    color: PURE_BLACK,
     paddingHorizontal: 6,
     textAlign: 'center',
   },
@@ -124,32 +201,27 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   primMetaCellLeft: {
-    width: '56%',
+    width: '57%',
     flexDirection: 'row',
     alignItems: 'flex-end',
     paddingRight: 8,
   },
   primMetaCellRight: {
-    width: '44%',
+    width: '43%',
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
   primMetaLabel: {
-    fontSize: 8.5,
+    fontSize: 9.2,
     fontFamily: 'Helvetica-Bold',
     color: DARK_INK,
-    marginRight: 3,
+    marginRight: 4,
+    paddingBottom: 1.5,
   },
   primMetaDottedVal: {
-    flex: 1,
-    fontSize: 8.5,
+    fontSize: 10.6,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
-    borderBottomWidth: 0.8,
-    borderBottomStyle: 'dotted',
-    borderBottomColor: '#475569',
-    paddingBottom: 1,
-    minHeight: 11,
+    color: PURE_BLACK,
   },
 
   // Main rounded table container
@@ -165,7 +237,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.2,
     borderBottomColor: DARK_INK,
     backgroundColor: SOFT_HEADER_BG,
-    minHeight: 44,
+    minHeight: 42,
   },
   primThDisc: {
     width: '50%',
@@ -190,7 +262,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   primThCoefLetter: {
-    fontSize: 7,
+    fontSize: 7.4,
     fontFamily: 'Helvetica-Bold',
     color: ROYAL_BLUE,
     lineHeight: 1.05,
@@ -226,7 +298,7 @@ const styles = StyleSheet.create({
     borderRightColor: DARK_INK,
   },
   primThTermText: {
-    fontSize: 7.2,
+    fontSize: 7.6,
     fontFamily: 'Helvetica-Bold',
     color: ROYAL_BLUE,
   },
@@ -238,12 +310,12 @@ const styles = StyleSheet.create({
     width: '11.1111%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
+    paddingVertical: 1.5,
     borderRightWidth: 0.7,
     borderRightColor: GRID_BORDER,
   },
   primThNumText: {
-    fontSize: 8.5,
+    fontSize: 9,
     fontFamily: 'Helvetica-Bold',
     color: CRIMSON_RED,
   },
@@ -253,7 +325,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderBottomWidth: 0.65,
     borderBottomColor: GRID_BORDER,
-    minHeight: 17.8,
+    minHeight: 17.4,
     alignItems: 'stretch',
   },
   primDiscCell: {
@@ -264,7 +336,13 @@ const styles = StyleSheet.create({
     borderRightColor: DARK_INK,
   },
   primDiscText: {
-    fontSize: 8.2,
+    fontSize: 8.8,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
+  },
+  primDiscTextCompact: {
+    fontSize: 8.1,
+    fontFamily: 'Helvetica-Bold',
     color: DARK_INK,
   },
   primCoefCell: {
@@ -282,29 +360,30 @@ const styles = StyleSheet.create({
     borderRightColor: GRID_BORDER,
   },
   primScoreText: {
-    fontSize: 8,
+    fontSize: 9.8,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
+    color: PURE_BLACK,
   },
 
-  // Math grouped row (3 sub-rows)
+  // Math grouped row (3 sub-rows) — Mathématiques sur UNE SEULE LIGNE (39% + 5% + 56%)
   primMathBlock: {
     flexDirection: 'row',
     borderBottomWidth: 0.65,
     borderBottomColor: GRID_BORDER,
   },
   primMathLeftLabel: {
-    width: '21%',
+    width: '39%',
     justifyContent: 'center',
     paddingLeft: 5,
+    paddingRight: 2,
   },
   primMathBraceCol: {
-    width: '4%',
+    width: '5%',
     justifyContent: 'center',
     alignItems: 'center',
   },
   primMathRightSubRows: {
-    width: '75%',
+    width: '56%',
     flexDirection: 'column',
   },
   primMathDiscCol: {
@@ -315,9 +394,9 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   primMathSubDiscRow: {
-    minHeight: 17,
+    minHeight: 16.8,
     justifyContent: 'center',
-    paddingLeft: 3,
+    paddingLeft: 4,
     paddingRight: 4,
     borderBottomWidth: 0.55,
     borderBottomColor: '#CBD5E1',
@@ -328,7 +407,7 @@ const styles = StyleSheet.create({
   },
   primMathGridRow: {
     flexDirection: 'row',
-    minHeight: 17,
+    minHeight: 16.8,
     borderBottomWidth: 0.55,
     borderBottomColor: GRID_BORDER,
   },
@@ -339,29 +418,34 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.85,
     borderBottomColor: DARK_INK,
     backgroundColor: SOFT_HEADER_BG,
-    minHeight: 18.5,
+    minHeight: 18.8,
     alignItems: 'stretch',
   },
   primSummaryLabel: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontFamily: 'Helvetica-Bold',
     color: CRIMSON_RED,
     letterSpacing: 0.4,
   },
   primSummaryValText: {
-    fontSize: 7.4,
+    fontSize: 9.4,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
+    color: PURE_BLACK,
+  },
+  primSummaryValTextCompact: {
+    fontSize: 8.2,
+    fontFamily: 'Helvetica-Bold',
+    color: PURE_BLACK,
   },
 
   // Annual pill bar
   primAnnualPill: {
-    marginTop: 6,
+    marginTop: 5,
     borderWidth: 1.3,
     borderColor: DARK_INK,
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4.5,
     flexDirection: 'row',
     justifyContent: 'space-between',
     backgroundColor: '#F8FBFF',
@@ -372,27 +456,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   primAnnualLabel: {
-    fontSize: 9,
+    fontSize: 9.4,
     fontFamily: 'Helvetica-Bold',
     color: CRIMSON_RED,
     marginRight: 4,
+    paddingBottom: 1.5,
   },
   primAnnualValue: {
-    flex: 1,
-    fontSize: 9,
+    fontSize: 10.5,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
-    borderBottomWidth: 0.8,
-    borderBottomStyle: 'dotted',
-    borderBottomColor: '#475569',
-    textAlign: 'center',
-    paddingBottom: 1,
-    minHeight: 11,
+    color: PURE_BLACK,
   },
 
   // Bottom Observations & ADMIS
   primFooterColumns: {
-    marginTop: 6,
+    marginTop: 5,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
@@ -401,39 +479,41 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   primObsTitle: {
-    fontSize: 8.3,
+    fontSize: 8.9,
     fontFamily: 'Helvetica-Bold',
     color: DARK_INK,
-    marginBottom: 3,
+    marginBottom: 2.5,
   },
   primObsRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    marginBottom: 3.5,
+    marginBottom: 3,
   },
   primObsTerm: {
-    fontSize: 7.8,
+    fontSize: 8.3,
+    fontFamily: 'Helvetica-Bold',
     color: DARK_INK,
-    width: 60,
+    width: 63,
+    paddingBottom: 1.5,
   },
   primObsDotted: {
-    flex: 1,
-    fontSize: 7.8,
+    fontSize: 9.1,
+    fontFamily: 'Helvetica-Bold',
     color: DARK_INK,
-    borderBottomWidth: 0.8,
-    borderBottomStyle: 'dotted',
-    borderBottomColor: '#475569',
-    paddingBottom: 1,
-    minHeight: 10,
+  },
+  primObsDottedCompact: {
+    fontSize: 8.2,
+    fontFamily: 'Helvetica-Bold',
+    color: DARK_INK,
   },
   primAdmisOuter: {
-    marginTop: 4,
+    marginTop: 3.5,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: ROYAL_BLUE,
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -441,13 +521,13 @@ const styles = StyleSheet.create({
   },
   primVisaBox: {
     marginTop: 3,
-    borderWidth: 1,
+    borderWidth: 1.1,
     borderColor: '#334155',
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
     backgroundColor: '#FFFFFF',
-    minHeight: 74,
+    minHeight: 78,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -457,10 +537,10 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     justifyContent: 'space-between',
     paddingRight: 8,
-    minHeight: 62,
+    minHeight: 66,
   },
   primVisaLabel: {
-    fontSize: 6.8,
+    fontSize: 7.2,
     fontFamily: 'Helvetica-Bold',
     color: ROYAL_BLUE,
     textTransform: 'uppercase',
@@ -468,23 +548,20 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   primVisaSignatureImg: {
-    width: 102,
-    height: 30,
+    width: 118,
+    height: 34,
     objectFit: 'contain',
     marginBottom: 2,
   },
   primVisaName: {
-    fontSize: 8,
+    fontSize: 9.8,
     fontFamily: 'Helvetica-Bold',
-    color: DARK_INK,
-    borderTopWidth: 0.6,
-    borderTopStyle: 'dotted',
-    borderTopColor: '#94A3B8',
+    color: PURE_BLACK,
     paddingTop: 2,
   },
   primVisaStampImg: {
-    width: 72,
-    height: 72,
+    width: 76,
+    height: 76,
     objectFit: 'contain',
   },
   primAdmisTitle: {
@@ -655,10 +732,10 @@ function SecondaryFooter({ data }: { data: BulletinData }) {
         <View style={styles.signBlock}>
           <View style={styles.decisionBox}>
             <Text style={styles.decisionTitle}>Décision du conseil</Text>
-            <View style={styles.checkboxRow}><View style={avg >= 14 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Félicitations</Text></View>
-            <View style={styles.checkboxRow}><View style={avg >= 12 && avg < 14 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Encouragements</Text></View>
-            <View style={styles.checkboxRow}><View style={avg >= 10 && avg < 12 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Tableau d&apos;honneur</Text></View>
-            <View style={styles.checkboxRow}><View style={avg > 0 && avg < 10 ? styles.checkboxFilled : styles.checkbox}/><Text style={styles.checkboxLabel}>Avertissement</Text></View>
+            <View style={styles.checkboxRow}><View style={avg >= 14 ? styles.checkboxFilled : styles.checkbox} /><Text style={styles.checkboxLabel}>Félicitations</Text></View>
+            <View style={styles.checkboxRow}><View style={avg >= 12 && avg < 14 ? styles.checkboxFilled : styles.checkbox} /><Text style={styles.checkboxLabel}>Encouragements</Text></View>
+            <View style={styles.checkboxRow}><View style={avg >= 10 && avg < 12 ? styles.checkboxFilled : styles.checkbox} /><Text style={styles.checkboxLabel}>Tableau d&apos;honneur</Text></View>
+            <View style={styles.checkboxRow}><View style={avg > 0 && avg < 10 ? styles.checkboxFilled : styles.checkbox} /><Text style={styles.checkboxLabel}>Avertissement</Text></View>
           </View>
         </View>
         <View style={styles.signBlock}>
@@ -705,7 +782,7 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
         <View key="math-group" style={styles.primMathBlock}>
           <View style={styles.primMathDiscCol}>
             <View style={styles.primMathLeftLabel}>
-              <Text style={styles.primDiscText}>Mathématiques</Text>
+              <Text style={[styles.primDiscText, { maxLines: 1 }]}>Mathématiques</Text>
             </View>
             <View style={styles.primMathBraceCol}>
               <Svg width="10" height="48" viewBox="0 0 12 60">
@@ -767,7 +844,14 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
     renderRows.push(
       <View key={r.key} style={styles.primRow}>
         <View style={styles.primDiscCell}>
-          <Text style={styles.primDiscText}>{r.label}</Text>
+          <Text
+            style={[
+              r.label.length >= 45 ? styles.primDiscTextCompact : styles.primDiscText,
+              { maxLines: 1 },
+            ]}
+          >
+            {r.label}
+          </Text>
         </View>
         <View style={styles.primCoefCell}>
           <Text style={styles.primScoreText}>{r.coef}</Text>
@@ -796,47 +880,82 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
           <View>
             <View style={styles.primClassBanner}>
               <Text style={styles.primClassTitle}>CLASSE : </Text>
-              <Text style={styles.primClassValue}>{classDisplay}</Text>
+              <DottedValueField
+                value={classDisplay}
+                textStyle={styles.primClassValue}
+                ruleWidth={112}
+                ruleColor={ROYAL_BLUE}
+                center
+                minWidth={112}
+              />
             </View>
 
             <View style={styles.primMetaGrid}>
               <View style={styles.primMetaRow}>
                 <View style={styles.primMetaCellLeft}>
                   <Text style={styles.primMetaLabel}>Ecole :</Text>
-                  <Text style={styles.primMetaDottedVal}>{schoolDisplay}</Text>
+                  <DottedValueField
+                    value={schoolDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={268}
+                  />
                 </View>
                 <View style={styles.primMetaCellRight}>
                   <Text style={styles.primMetaLabel}>Année Scolaire :</Text>
-                  <Text style={styles.primMetaDottedVal}>{yearDisplay}</Text>
+                  <DottedValueField
+                    value={yearDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={165}
+                  />
                 </View>
               </View>
 
               <View style={styles.primMetaRow}>
                 <View style={styles.primMetaCellLeft}>
                   <Text style={styles.primMetaLabel}>Nom et Prénom(s) :</Text>
-                  <Text style={styles.primMetaDottedVal}>{studentDisplay}</Text>
+                  <DottedValueField
+                    value={studentDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={210}
+                  />
                 </View>
                 <View style={styles.primMetaCellRight}>
                   <Text style={styles.primMetaLabel}>N° Matricule :</Text>
-                  <Text style={styles.primMetaDottedVal}>{matriculeDisplay}</Text>
+                  <DottedValueField
+                    value={matriculeDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={175}
+                  />
                 </View>
               </View>
 
               <View style={styles.primMetaRow}>
                 <View style={styles.primMetaCellLeft}>
                   <Text style={styles.primMetaLabel}>Date d&apos;entrée :</Text>
-                  <Text style={styles.primMetaDottedVal}>{entryDateDisplay}</Text>
+                  <DottedValueField
+                    value={entryDateDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={230}
+                  />
                 </View>
                 <View style={styles.primMetaCellRight}>
                   <Text style={styles.primMetaLabel}>Effectif :</Text>
-                  <Text style={styles.primMetaDottedVal}>{effectifDisplay}</Text>
+                  <DottedValueField
+                    value={effectifDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={195}
+                  />
                 </View>
               </View>
 
               <View style={styles.primMetaRow}>
                 <View style={{ width: '100%', flexDirection: 'row', alignItems: 'flex-end' }}>
                   <Text style={styles.primMetaLabel}>Chargé du cours :</Text>
-                  <Text style={styles.primMetaDottedVal}>{teacherDisplay}</Text>
+                  <DottedValueField
+                    value={teacherDisplay}
+                    textStyle={styles.primMetaDottedVal}
+                    ruleWidth={455}
+                  />
                 </View>
               </View>
             </View>
@@ -896,11 +1015,20 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 <View style={styles.primCoefCell}>
                   <Text style={styles.primSummaryValText}>{totalCoefDisplay}</Text>
                 </View>
-                {months.map((m, mIdx) => (
-                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
-                    <Text style={styles.primSummaryValText}>{fmtCompact(data.monthTotals?.[m])}</Text>
-                  </View>
-                ))}
+                {months.map((m, mIdx) => {
+                  const totTxt = fmtCompact(data.monthTotals?.[m])
+                  return (
+                    <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                      <Text
+                        style={
+                          totTxt.length >= 6 ? styles.primSummaryValTextCompact : styles.primSummaryValText
+                        }
+                      >
+                        {totTxt}
+                      </Text>
+                    </View>
+                  )
+                })}
               </View>
 
               <View style={styles.primSummaryRow}>
@@ -910,13 +1038,21 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 <View style={styles.primCoefCell}>
                   <Text style={styles.primSummaryValText}></Text>
                 </View>
-                {months.map((m, mIdx) => (
-                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
-                    <Text style={[styles.primSummaryValText, { color: ROYAL_BLUE }]}>
-                      {fmtCompact(data.monthAvgs?.[m])}
-                    </Text>
-                  </View>
-                ))}
+                {months.map((m, mIdx) => {
+                  const avgTxt = fmtCompact(data.monthAvgs?.[m])
+                  return (
+                    <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                      <Text
+                        style={[
+                          avgTxt.length >= 6 ? styles.primSummaryValTextCompact : styles.primSummaryValText,
+                          { color: ROYAL_BLUE },
+                        ]}
+                      >
+                        {avgTxt}
+                      </Text>
+                    </View>
+                  )
+                })}
               </View>
 
               <View style={[styles.primSummaryRow, { borderBottomWidth: 0 }]}>
@@ -926,11 +1062,21 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 <View style={styles.primCoefCell}>
                   <Text style={styles.primSummaryValText}></Text>
                 </View>
-                {months.map((m, mIdx) => (
-                  <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
-                    <Text style={[styles.primSummaryValText, { color: FOREST_GREEN }]}>{data.monthRanks?.[m] || ''}</Text>
-                  </View>
-                ))}
+                {months.map((m, mIdx) => {
+                  const rkTxt = data.monthRanks?.[m] || ''
+                  return (
+                    <View key={m} style={[styles.primScoreCell, mIdx === 8 ? { borderRightWidth: 0 } : {}]}>
+                      <Text
+                        style={[
+                          rkTxt.length >= 5 ? styles.primSummaryValTextCompact : styles.primSummaryValText,
+                          { color: FOREST_GREEN },
+                        ]}
+                      >
+                        {rkTxt}
+                      </Text>
+                    </View>
+                  )
+                })}
               </View>
             </View>
           </View>
@@ -940,11 +1086,21 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
             <View style={styles.primAnnualPill}>
               <View style={styles.primAnnualHalf}>
                 <Text style={styles.primAnnualLabel}>Moy. Annuelle :</Text>
-                <Text style={styles.primAnnualValue}>{annualAvgDisplay}</Text>
+                <DottedValueField
+                  value={annualAvgDisplay}
+                  textStyle={styles.primAnnualValue}
+                  ruleWidth={175}
+                  center
+                />
               </View>
               <View style={styles.primAnnualHalf}>
                 <Text style={styles.primAnnualLabel}>Rang Annuel :</Text>
-                <Text style={[styles.primAnnualValue, { color: FOREST_GREEN }]}>{annualRankDisplay}</Text>
+                <DottedValueField
+                  value={annualRankDisplay}
+                  textStyle={[styles.primAnnualValue, { color: FOREST_GREEN }]}
+                  ruleWidth={175}
+                  center
+                />
               </View>
             </View>
 
@@ -958,14 +1114,14 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                   return (
                     <View key={lbl} style={styles.primObsRow}>
                       <Text style={styles.primObsTerm}>{lbl}</Text>
-                      <Text
-                        style={[
-                          styles.primObsDotted,
-                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED, fontFamily: 'Helvetica-Bold' } : {},
+                      <DottedValueField
+                        value={val}
+                        textStyle={[
+                          val.length > 34 ? styles.primObsDottedCompact : styles.primObsDotted,
+                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED } : {},
                         ]}
-                      >
-                        {val}
-                      </Text>
+                        ruleWidth={198}
+                      />
                     </View>
                   )
                 })}
@@ -974,7 +1130,11 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 {['1er Trimestre :', '2e Trimestre :', '3e Trimestre :'].map((lbl, i) => (
                   <View key={`ps-${lbl}`} style={styles.primObsRow}>
                     <Text style={styles.primObsTerm}>{lbl}</Text>
-                    <Text style={styles.primObsDotted}>{parentSign[i] || ''}</Text>
+                    <DottedValueField
+                      value={parentSign[i] || ''}
+                      textStyle={styles.primObsDotted}
+                      ruleWidth={198}
+                    />
                   </View>
                 ))}
               </View>
@@ -988,14 +1148,14 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                   return (
                     <View key={`mo-${lbl}`} style={styles.primObsRow}>
                       <Text style={styles.primObsTerm}>{lbl}</Text>
-                      <Text
-                        style={[
-                          styles.primObsDotted,
-                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED, fontFamily: 'Helvetica-Bold' } : {},
+                      <DottedValueField
+                        value={val}
+                        textStyle={[
+                          val.length > 34 ? styles.primObsDottedCompact : styles.primObsDotted,
+                          val ? { color: pos ? FOREST_GREEN : CRIMSON_RED } : {},
                         ]}
-                      >
-                        {val}
-                      </Text>
+                        ruleWidth={198}
+                      />
                     </View>
                   )
                 })}
@@ -1003,13 +1163,18 @@ function PrimaryOfficialPage({ data }: { data: BulletinData }) {
                 {/* Encadré Visa / Signature & Cachet (Directeur ou Maître) */}
                 <View style={styles.primVisaBox}>
                   <View style={styles.primVisaLeft}>
-                    <Text style={styles.primVisaLabel}>Visa / Signature</Text>
+                    <Text style={styles.primVisaLabel}>Visa / Signature &amp; Cachet</Text>
                     {data.schoolSignature ? (
                       <Image src={data.schoolSignature} style={styles.primVisaSignatureImg} />
                     ) : (
-                      <View style={{ height: 18 }} />
+                      <View style={{ height: 20 }} />
                     )}
-                    <Text style={styles.primVisaName}>{signatoryNameDisplay || ' '}</Text>
+                    <View style={{ width: '100%', overflow: 'hidden' }}>
+                      <DottedRule width={175} color="#94A3B8" />
+                      <Text style={[styles.primVisaName, { maxLines: 1 }]}>
+                        {signatoryNameDisplay || ' '}
+                      </Text>
+                    </View>
                   </View>
                   {data.schoolStamp ? (
                     <Image src={data.schoolStamp} style={styles.primVisaStampImg} />
