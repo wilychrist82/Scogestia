@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState, useTransition } from 'react'
+import React, { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import {
   X,
   User,
@@ -11,16 +11,24 @@ import {
   Save,
   Loader2,
   BadgeCheck,
+  ChevronDown,
+  Calendar,
+  Check,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { saveStaffProfile } from '@/app/actions/staff'
 import {
   adaptFunctionToGender,
   formatStaffFullName,
+  groupClassesByCycleForStaff,
+  inferCategoryFromDiploma,
   STAFF_ACADEMIC_DIPLOMAS,
+  STAFF_CATEGORIES,
+  STAFF_CORPS_LIST,
   STAFF_JOB_FUNCTION_OPTIONS,
   STAFF_PROFESSIONAL_DIPLOMAS,
   STAFF_YEAR_OPTIONS,
+  type StaffCycleGroupKey,
   type StaffGender,
   type StaffMemberRecord,
   type StaffProfileFields,
@@ -36,18 +44,18 @@ type Props = {
 }
 
 const MONTHS_FR = [
-  { val: '01', label: 'Janvier' },
-  { val: '02', label: 'Février' },
-  { val: '03', label: 'Mars' },
-  { val: '04', label: 'Avril' },
-  { val: '05', label: 'Mai' },
-  { val: '06', label: 'Juin' },
-  { val: '07', label: 'Juillet' },
-  { val: '08', label: 'Août' },
-  { val: '09', label: 'Septembre' },
-  { val: '10', label: 'Octobre' },
-  { val: '11', label: 'Novembre' },
-  { val: '12', label: 'Décembre' },
+  { val: '01', label: '01 - Janv.' },
+  { val: '02', label: '02 - Févr.' },
+  { val: '03', label: '03 - Mars' },
+  { val: '04', label: '04 - Avr.' },
+  { val: '05', label: '05 - Mai' },
+  { val: '06', label: '06 - Juin' },
+  { val: '07', label: '07 - Juil.' },
+  { val: '08', label: '08 - Août' },
+  { val: '09', label: '09 - Sept.' },
+  { val: '10', label: '10 - Oct.' },
+  { val: '11', label: '11 - Nov.' },
+  { val: '12', label: '12 - Déc.' },
 ]
 
 const DAYS_LIST = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))
@@ -78,28 +86,33 @@ function parseFlexibleDateParts(raw?: string | null): { day: string; month: stri
   return { day: '', month: '', year: '' }
 }
 
-function buildDateFromParts(
-  parts: { day: string; month: string; year: string },
-  allowYearOnly = false
-): string {
-  const { day, month, year } = parts
-  if (day && month && year) return `${day}/${month}/${year}`
-  if (allowYearOnly && year && !day && !month) return year
-  if (allowYearOnly && year && month && !day) return `01/${month}/${year}`
+function toIsoDateIfValid(frOrIso: string): string {
+  const parts = parseFlexibleDateParts(frOrIso)
+  if (parts.day && parts.month && parts.year) {
+    return `${parts.year}-${parts.month}-${parts.day}`
+  }
   return ''
 }
 
-function StructuredDateSelect({
+function formatAutoDateInput(raw: string, prevValue: string): string {
+  // Si l'utilisateur efface un caractère, laisser l'édition libre sans bloquer sur "/"
+  if (raw.length < prevValue.length) return raw
+  const digitsOnly = raw.replace(/\D/g, '').slice(0, 8)
+  if (/^\d+$/.test(raw.replace(/\//g, '')) && digitsOnly.length >= 2) {
+    if (digitsOnly.length <= 2) return digitsOnly
+    if (digitsOnly.length <= 4) return `${digitsOnly.slice(0, 2)}/${digitsOnly.slice(2)}`
+    return `${digitsOnly.slice(0, 2)}/${digitsOnly.slice(2, 4)}/${digitsOnly.slice(4)}`
+  }
+  return raw
+}
+
+function BirthDateSelect({
   value,
   onChange,
-  years,
-  allowYearOnly = false,
   selectCls,
 }: {
   value: string
   onChange: (formatted: string) => void
-  years: string[]
-  allowYearOnly?: boolean
   selectCls: string
 }) {
   const [parts, setParts] = useState(() => parseFlexibleDateParts(value))
@@ -107,11 +120,7 @@ function StructuredDateSelect({
   useEffect(() => {
     const parsed = parseFlexibleDateParts(value)
     setParts(prev => {
-      if (
-        prev.day === parsed.day &&
-        prev.month === parsed.month &&
-        prev.year === parsed.year
-      ) {
+      if (prev.day === parsed.day && prev.month === parsed.month && prev.year === parsed.year) {
         return prev
       }
       if (!value) return { day: '', month: '', year: '' }
@@ -122,21 +131,24 @@ function StructuredDateSelect({
   const handlePart = (key: 'day' | 'month' | 'year', nextVal: string) => {
     const updated = { ...parts, [key]: nextVal }
     setParts(updated)
-    const built = buildDateFromParts(updated, allowYearOnly)
-    if (built || (!updated.day && !updated.month && !updated.year)) {
-      onChange(built)
+    if (updated.day && updated.month && updated.year) {
+      onChange(`${updated.day}/${updated.month}/${updated.year}`)
+    } else if (!updated.day && !updated.month && !updated.year) {
+      onChange('')
     }
   }
 
   const yearList =
-    parts.year && !years.includes(parts.year) ? [parts.year, ...years] : years
+    parts.year && !BIRTH_YEARS_LIST.includes(parts.year)
+      ? [parts.year, ...BIRTH_YEARS_LIST]
+      : BIRTH_YEARS_LIST
 
   return (
     <div className="grid grid-cols-3 gap-1.5">
       <select
         value={parts.day}
         onChange={e => handlePart('day', e.target.value)}
-        aria-label="Jour"
+        aria-label="Jour de naissance"
         className={selectCls}
       >
         <option value="">Jour</option>
@@ -150,7 +162,7 @@ function StructuredDateSelect({
       <select
         value={parts.month}
         onChange={e => handlePart('month', e.target.value)}
-        aria-label="Mois"
+        aria-label="Mois de naissance"
         className={selectCls}
       >
         <option value="">Mois</option>
@@ -164,7 +176,7 @@ function StructuredDateSelect({
       <select
         value={parts.year}
         onChange={e => handlePart('year', e.target.value)}
-        aria-label="Année"
+        aria-label="Année de naissance"
         className={selectCls}
       >
         <option value="">Année</option>
@@ -178,13 +190,167 @@ function StructuredDateSelect({
   )
 }
 
+/**
+ * Sélecteur hiérarchique de Classe tenue :
+ * Au clic, affiche dans l'ordre : 1. Primaire, 2. Maternelle, 3. Secondaire, puis permet de choisir la classe ou section.
+ */
+function HierarchicalClassPicker({
+  value,
+  onChange,
+  availableClasses,
+  buttonCls,
+}: {
+  value: string
+  onChange: (nextClass: string) => void
+  availableClasses: string[]
+  buttonCls: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [activeCycle, setActiveCycle] = useState<StaffCycleGroupKey>('primaire')
+  const [customInput, setCustomInput] = useState('')
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  const groups = useMemo(
+    () => groupClassesByCycleForStaff(availableClasses),
+    [availableClasses]
+  )
+
+  useEffect(() => {
+    if (!value) return
+    const found = groups.find(g =>
+      g.items.some(item => item.toLowerCase() === value.toLowerCase())
+    )
+    if (found) setActiveCycle(found.key)
+  }, [value, groups])
+
+  useEffect(() => {
+    if (!open) return
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [open])
+
+  const currentGroup = groups.find(g => g.key === activeCycle) || groups[0]
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={`${buttonCls} flex items-center justify-between text-left`}
+      >
+        <span className={value ? 'font-semibold text-slate-900 truncate' : 'text-slate-400 truncate'}>
+          {value || 'Choisir un cycle puis la classe...'}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-11 z-40 w-full min-w-[290px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl space-y-3">
+          {/* Étape 1 : Choix du cycle (1. Primaire, 2. Maternelle, 3. Secondaire) */}
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+            {groups.map(grp => {
+              const isAct = grp.key === activeCycle
+              return (
+                <button
+                  key={grp.key}
+                  type="button"
+                  onClick={() => setActiveCycle(grp.key)}
+                  className={`rounded-lg py-1.5 px-2 text-xs font-bold transition-all ${
+                    isAct
+                      ? 'bg-white text-blue-700 shadow-xs ring-1 ring-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {grp.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Étape 2 : Classes / sections du cycle sélectionné */}
+          <div className="max-h-40 overflow-y-auto grid grid-cols-3 gap-1.5 pr-0.5">
+            {currentGroup.items.map(clsName => {
+              const selected = value.toLowerCase() === clsName.toLowerCase()
+              return (
+                <button
+                  key={clsName}
+                  type="button"
+                  onClick={() => {
+                    onChange(clsName)
+                    setOpen(false)
+                  }}
+                  className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${
+                    selected
+                      ? 'border-blue-600 bg-blue-50 text-blue-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {selected && <Check className="h-3 w-3 shrink-0 text-blue-600" />}
+                  <span className="truncate">{clsName}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Option Aucune / Saisie libre */}
+          <div className="flex items-center gap-1.5 border-t border-slate-100 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                onChange('')
+                setOpen(false)
+              }}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+            >
+              Aucune / Direction
+            </button>
+            <input
+              type="text"
+              value={customInput}
+              onChange={e => setCustomInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && customInput.trim()) {
+                  e.preventDefault()
+                  onChange(customInput.trim())
+                  setCustomInput('')
+                  setOpen(false)
+                }
+              }}
+              placeholder="Ou saisir (ex: CE1 B)..."
+              className="h-7 flex-1 rounded-lg border border-slate-200 px-2 text-xs text-slate-800 outline-none focus:border-blue-600"
+            />
+            {customInput.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(customInput.trim())
+                  setCustomInput('')
+                  setOpen(false)
+                }}
+                className="rounded-lg bg-blue-600 px-2 py-1 text-[11px] font-bold text-white"
+              >
+                OK
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const sectionCardCls =
-  'rounded-2xl border border-slate-200/90 bg-slate-50/55 p-4 sm:p-5 space-y-4'
+  'rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 sm:p-5 space-y-4'
 const labelCls = 'block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5'
 const inputCls =
-  'w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15'
+  'w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15'
 const compactSelectCls =
-  'w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/15'
+  'w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-xs sm:text-sm font-medium text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15'
 
 export function StaffDossierModal({
   isOpen,
@@ -195,9 +361,9 @@ export function StaffDossierModal({
   onSaved,
 }: Props) {
   const [isPending, startTransition] = useTransition()
+  const hiddenServiceDateRef = useRef<HTMLInputElement>(null)
   const [role, setRole] = useState<string>('enseignant')
   const [matriculeMode, setMatriculeMode] = useState<'prive' | 'custom'>('prive')
-  const [customClassMode, setCustomClassMode] = useState<boolean>(false)
   const [customFunctionMode, setCustomFunctionMode] = useState<boolean>(false)
   const [customCorpsMode, setCustomCorpsMode] = useState<boolean>(false)
 
@@ -212,6 +378,7 @@ export function StaffDossierModal({
     academic_diploma_year: '',
     professional_diploma: '',
     professional_diploma_year: '',
+    category: '',
     first_service_date: '',
     first_post: '',
     first_post_year: '',
@@ -232,27 +399,33 @@ export function StaffDossierModal({
     const isPrive = !rawMat || rawMat.toLowerCase() === 'privé' || rawMat.toLowerCase() === 'prive'
     setMatriculeMode(isPrive ? 'prive' : 'custom')
 
-    const rawClass = (staff.assigned_class || '').trim()
-    setCustomClassMode(Boolean(rawClass && !availableClasses.includes(rawClass)))
-
     const adaptedFn = adaptFunctionToGender(staff.job_function || '', staff.gender || '')
     const isStandardFour = (STAFF_JOB_FUNCTION_OPTIONS as readonly string[]).includes(adaptedFn)
     setCustomFunctionMode(Boolean(adaptedFn && !isStandardFour))
 
-    const rawCorps = (staff.corps || '').trim()
-    setCustomCorpsMode(Boolean(rawCorps && rawCorps !== 'I' && rawCorps !== 'IS'))
+    const rawCorps = (staff.corps || '').trim().toUpperCase()
+    setCustomCorpsMode(
+      Boolean(rawCorps && !(STAFF_CORPS_LIST as readonly string[]).includes(rawCorps))
+    )
+
+    const normalizedDiploma =
+      staff.academic_diploma === 'CEP' ? 'CEPD' : staff.academic_diploma || ''
+    const resolvedCat =
+      (staff.category || '').trim().toUpperCase() ||
+      inferCategoryFromDiploma(normalizedDiploma)
 
     setForm({
       last_name: staff.last_name || '',
       first_name: staff.first_name || '',
       gender: staff.gender || '',
       matricule: isPrive ? 'Privé' : rawMat,
-      assigned_class: rawClass,
+      assigned_class: (staff.assigned_class || '').trim(),
       date_of_birth: staff.date_of_birth || '',
-      academic_diploma: staff.academic_diploma || '',
+      academic_diploma: normalizedDiploma,
       academic_diploma_year: staff.academic_diploma_year || '',
       professional_diploma: staff.professional_diploma || '',
       professional_diploma_year: staff.professional_diploma_year || '',
+      category: resolvedCat,
       first_service_date: staff.first_service_date || '',
       first_post: staff.first_post || '',
       first_post_year: staff.first_post_year || '',
@@ -264,7 +437,7 @@ export function StaffDossierModal({
       bank_name: staff.bank_name || '',
       bank_account_number: staff.bank_account_number || '',
     })
-  }, [isOpen, staff, schoolName, availableClasses])
+  }, [isOpen, staff, schoolName])
 
   useEffect(() => {
     if (!isOpen) return
@@ -289,6 +462,15 @@ export function StaffDossierModal({
     }))
   }
 
+  const handleAcademicDiplomaChange = (nextDiploma: string) => {
+    const autoCat = inferCategoryFromDiploma(nextDiploma)
+    setForm(prev => ({
+      ...prev,
+      academic_diploma: nextDiploma,
+      category: autoCat || prev.category,
+    }))
+  }
+
   const displayName = formatStaffFullName(form.last_name, form.first_name, staff.full_name)
   const initials = displayName
     .split(' ')
@@ -309,6 +491,11 @@ export function StaffDossierModal({
     !(STAFF_PROFESSIONAL_DIPLOMAS as readonly string[]).includes(form.professional_diploma)
       ? [form.professional_diploma, ...STAFF_PROFESSIONAL_DIPLOMAS]
       : [...STAFF_PROFESSIONAL_DIPLOMAS]
+
+  const categoryOptions =
+    form.category && !(STAFF_CATEGORIES as readonly string[]).includes(form.category)
+      ? [form.category, ...STAFF_CATEGORIES]
+      : [...STAFF_CATEGORIES]
 
   const withExtraYear = (currentYear: string) =>
     currentYear && !STAFF_YEAR_OPTIONS.includes(currentYear)
@@ -337,29 +524,32 @@ export function StaffDossierModal({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-2 sm:p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/55 backdrop-blur-xs p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Informations complémentaires de ${displayName}`}
       onClick={onClose}
     >
       <div
-        className="flex w-full max-w-4xl max-h-[92vh] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="flex w-full max-w-4xl max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         onClick={e => e.stopPropagation()}
       >
-        {/* Header Exécutif */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#312E81] px-5 py-4 text-white shrink-0">
+        {/* En-tête Éditorial Épuré & Professionnel */}
+        <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-gradient-to-b from-white to-slate-50/90 px-5 py-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-sm font-extrabold text-white ring-1 ring-white/25">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white shadow-xs ring-4 ring-slate-100">
               {initials || 'PR'}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
                   Informations complémentaires
                 </h2>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200">
+                  {matriculeMode === 'prive' ? 'Privé' : form.matricule || 'Sans matricule'}
+                </span>
                 {form.corps && (
-                  <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200 ring-1 ring-emerald-300/30">
+                  <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-800 ring-1 ring-inset ring-blue-200">
                     Corps :{' '}
                     {form.corps === 'I' ? (
                       <span className="italic font-serif font-black">I</span>
@@ -368,9 +558,16 @@ export function StaffDossierModal({
                     )}
                   </span>
                 )}
+                {form.category && (
+                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-200">
+                    Catégorie {form.category}
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-indigo-100/85 mt-0.5 truncate">
-                {displayName} • Matricule : {matriculeMode === 'prive' ? 'Privé' : form.matricule || '—'}
+              <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                {displayName}
+                {form.job_function ? ` • ${form.job_function}` : ''}
+                {form.assigned_class ? ` • Classe : ${form.assigned_class}` : ''}
               </p>
             </div>
           </div>
@@ -379,28 +576,29 @@ export function StaffDossierModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="rounded-xl bg-white/10 p-2 text-white/85 hover:bg-white/20 hover:text-white transition-colors"
+            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-500 shadow-2xs hover:bg-slate-100 hover:text-slate-900 transition-colors"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Formulaire structuré en 4 sections */}
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0">
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-white">
-            {/* Section 1 : Identité, Matricule, Fonction & Corps */}
+            {/* Section 1 : Identité, Matricule compact, Fonction & Corps */}
             <section className={sectionCardCls}>
               <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
                   <User className="h-4 w-4" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   Identité, Fonction &amp; Corps
                 </h3>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5">
-                <div className="lg:col-span-4">
+                {/* Ligne 1 : Nom (5) | Prénoms (5) | Sexe M/F (2) */}
+                <div className="lg:col-span-5">
                   <label className={labelCls}>
                     Nom <span className="text-rose-600">*</span>
                   </label>
@@ -409,7 +607,7 @@ export function StaffDossierModal({
                     required
                     value={form.last_name}
                     onChange={e => updateField('last_name', e.target.value.toUpperCase())}
-                    placeholder="ex: GNAMAVO"
+                    placeholder="ex: ADELAN"
                     className={`${inputCls} uppercase font-bold`}
                   />
                 </div>
@@ -423,40 +621,40 @@ export function StaffDossierModal({
                     required
                     value={form.first_name}
                     onChange={e => updateField('first_name', e.target.value)}
-                    placeholder="ex: Kodjo"
+                    placeholder="ex: Yannick"
                     className={inputCls}
                   />
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-2">
                   <label className={labelCls}>Sexe</label>
                   <select
                     value={form.gender}
                     onChange={e => handleGenderChange(e.target.value as StaffGender)}
                     className={inputCls}
                   >
-                    <option value="">Sélectionner</option>
-                    <option value="M">M (Homme)</option>
-                    <option value="F">F (Femme)</option>
+                    <option value="">—</option>
+                    <option value="M">M</option>
+                    <option value="F">F</option>
                   </select>
                 </div>
 
-                {/* Matricule : Privé ou Personnalisé alphanumérique */}
-                <div className="lg:col-span-6">
-                  <div className="flex items-center justify-between mb-1.5">
+                {/* Ligne 2 : N° Matricule réduit (4) | Date de naissance (5) | Corps officiel (3) */}
+                <div className="lg:col-span-4">
+                  <div className="flex items-center justify-between mb-1.5 gap-1">
                     <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       N° Matricule
                     </label>
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-bold">
+                    <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[10px] font-bold">
                       <button
                         type="button"
                         onClick={() => {
                           setMatriculeMode('prive')
                           updateField('matricule', 'Privé')
                         }}
-                        className={`rounded-md px-2.5 py-0.5 transition-colors ${
+                        className={`rounded px-2 py-0.5 transition-colors ${
                           matriculeMode === 'prive'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-slate-900 text-white'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -470,82 +668,79 @@ export function StaffDossierModal({
                             updateField('matricule', '')
                           }
                         }}
-                        className={`rounded-md px-2.5 py-0.5 transition-colors ${
+                        className={`rounded px-2 py-0.5 transition-colors ${
                           matriculeMode === 'custom'
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        Personnaliser
+                        Perso.
                       </button>
                     </div>
                   </div>
                   {matriculeMode === 'prive' ? (
-                    <div className="flex h-10 items-center justify-between rounded-xl border border-slate-200 bg-slate-100/80 px-3 text-sm font-bold text-slate-700">
+                    <div className="flex h-10 items-center justify-between rounded-xl border border-slate-200 bg-slate-100/80 px-3 text-sm font-semibold text-slate-700">
                       <span>Privé</span>
-                      <span className="text-[11px] font-medium text-slate-500">
-                        Cliquez sur « Personnaliser » pour saisir un code
-                      </span>
                     </div>
                   ) : (
                     <input
                       type="text"
                       value={form.matricule}
                       onChange={e => updateField('matricule', e.target.value)}
-                      placeholder="Saisir le matricule alphanumérique (ex: EP-2024-A12)"
+                      placeholder="ex: 120325-B"
                       className={`${inputCls} font-mono`}
                     />
                   )}
                 </div>
 
-                {/* Date de naissance : Jour / Mois / Année */}
-                <div className="lg:col-span-6">
-                  <label className={labelCls}>Date de naissance (Jour / Mois / Année)</label>
-                  <StructuredDateSelect
+                <div className="lg:col-span-5">
+                  <label className={labelCls}>Date de naissance</label>
+                  <BirthDateSelect
                     value={form.date_of_birth}
                     onChange={val => updateField('date_of_birth', val)}
-                    years={BIRTH_YEARS_LIST}
                     selectCls={compactSelectCls}
                   />
                 </div>
 
-                {/* Classe tenue */}
-                <div className="lg:col-span-4">
-                  <label className={labelCls}>Classe tenue</label>
-                  {!customClassMode ? (
+                <div className="lg:col-span-3">
+                  <label className={labelCls}>Corps</label>
+                  {!customCorpsMode ? (
                     <select
-                      value={form.assigned_class}
+                      value={form.corps}
                       onChange={e => {
                         if (e.target.value === '__CUSTOM__') {
-                          setCustomClassMode(true)
-                          updateField('assigned_class', '')
+                          setCustomCorpsMode(true)
+                          updateField('corps', '')
                         } else {
-                          updateField('assigned_class', e.target.value)
+                          updateField('corps', e.target.value)
                         }
                       }}
                       className={inputCls}
                     >
-                      <option value="">Aucune / Direction</option>
-                      {availableClasses.map(c => (
+                      <option value="">Sélectionner</option>
+                      {STAFF_CORPS_LIST.map(c => (
                         <option key={c} value={c}>
                           {c}
                         </option>
                       ))}
-                      <option value="__CUSTOM__">Autre classe (saisir)...</option>
+                      <option value="__CUSTOM__">Autre...</option>
                     </select>
                   ) : (
-                    <div className="flex gap-1.5">
+                    <div className="flex gap-1">
                       <input
                         type="text"
-                        value={form.assigned_class}
-                        onChange={e => updateField('assigned_class', e.target.value)}
-                        placeholder="ex: CE1 A, CM2..."
+                        value={form.corps}
+                        onChange={e => updateField('corps', e.target.value.toUpperCase())}
+                        placeholder="Corps..."
                         className={inputCls}
                       />
                       <button
                         type="button"
-                        onClick={() => setCustomClassMode(false)}
-                        className="shrink-0 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                        onClick={() => {
+                          setCustomCorpsMode(false)
+                          updateField('corps', 'I')
+                        }}
+                        className="shrink-0 rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
                       >
                         Liste
                       </button>
@@ -553,8 +748,20 @@ export function StaffDossierModal({
                   )}
                 </div>
 
-                {/* Fonction occupée (4 éléments adaptés selon Sexe M/F) */}
-                <div className="lg:col-span-4">
+                {/* Ligne 3 : Classe tenue par cycle Primaire -> Maternelle -> Secondaire (6) | Fonction occupée (6) */}
+                <div className="lg:col-span-6">
+                  <label className={labelCls}>
+                    Classe tenue (Primaire • Maternelle • Secondaire)
+                  </label>
+                  <HierarchicalClassPicker
+                    value={form.assigned_class}
+                    onChange={val => updateField('assigned_class', val)}
+                    availableClasses={availableClasses}
+                    buttonCls={inputCls}
+                  />
+                </div>
+
+                <div className="lg:col-span-6">
                   <label className={labelCls}>Fonction occupée</label>
                   {!customFunctionMode ? (
                     <select
@@ -571,16 +778,16 @@ export function StaffDossierModal({
                     >
                       <option value="">Sélectionner la fonction</option>
                       <option value="Directeur" disabled={form.gender === 'F'}>
-                        Directeur {form.gender === 'M' ? '(Homme)' : ''}
+                        Directeur
                       </option>
                       <option value="Directrice" disabled={form.gender === 'M'}>
-                        Directrice {form.gender === 'F' ? '(Femme)' : ''}
+                        Directrice
                       </option>
                       <option value="Adjoint" disabled={form.gender === 'F'}>
-                        Adjoint {form.gender === 'M' ? '(Homme)' : ''}
+                        Adjoint
                       </option>
                       <option value="Adjointe" disabled={form.gender === 'M'}>
-                        Adjointe {form.gender === 'F' ? '(Femme)' : ''}
+                        Adjointe
                       </option>
                       <option value="__CUSTOM__">Autre fonction...</option>
                     </select>
@@ -601,74 +808,7 @@ export function StaffDossierModal({
                         }}
                         className="shrink-0 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
                       >
-                        4 choix
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Corps : I (italique) ou IS */}
-                <div className="lg:col-span-4">
-                  <label className={labelCls}>Corps</label>
-                  {!customCorpsMode ? (
-                    <div className="grid grid-cols-3 gap-1.5 h-10">
-                      <button
-                        type="button"
-                        onClick={() => updateField('corps', form.corps === 'I' ? '' : 'I')}
-                        className={`rounded-xl border text-sm font-bold transition-all flex items-center justify-center ${
-                          form.corps === 'I'
-                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                        }`}
-                        title="Corps I (en italique)"
-                      >
-                        <span className="italic font-serif font-black text-base">I</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => updateField('corps', form.corps === 'IS' ? '' : 'IS')}
-                        className={`rounded-xl border text-sm font-extrabold transition-all flex items-center justify-center ${
-                          form.corps === 'IS'
-                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
-                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                        }`}
-                        title="Corps IS"
-                      >
-                        IS
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomCorpsMode(true)
-                          if (form.corps === 'I' || form.corps === 'IS') {
-                            updateField('corps', '')
-                          }
-                        }}
-                        className="rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50"
-                      >
-                        Autre
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={form.corps}
-                        onChange={e => updateField('corps', e.target.value)}
-                        placeholder="ex: IA, PA..."
-                        className={inputCls}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomCorpsMode(false)
-                          updateField('corps', 'I')
-                        }}
-                        className="shrink-0 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
-                      >
-                        I / IS
+                        Liste
                       </button>
                     </div>
                   )}
@@ -676,23 +816,28 @@ export function StaffDossierModal({
               </div>
             </section>
 
-            {/* Section 2 : Qualifications (listes verticales CEP..Master & CAP/DPE/BT/BTS + Années 1980..2030) */}
+            {/* Section 2 : Qualifications, Diplômes & Catégorie (auto-calculée selon diplôme académique) */}
             <section className={sectionCardCls}>
-              <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
-                  <GraduationCap className="h-4 w-4" />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                    <GraduationCap className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Qualifications, Diplômes &amp; Catégorie
+                  </h3>
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  Qualifications &amp; Diplômes
-                </h3>
+                <span className="text-[11px] font-medium text-slate-500">
+                  CEPD→D • BEPC→C • BAC 2→B • BAC+2→A3 • Licence→A2 • Master/Doctorat→A1
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5">
+                <div className="lg:col-span-3">
                   <label className={labelCls}>Diplôme académique</label>
                   <select
                     value={form.academic_diploma}
-                    onChange={e => updateField('academic_diploma', e.target.value)}
+                    onChange={e => handleAcademicDiplomaChange(e.target.value)}
                     className={inputCls}
                   >
                     <option value="">Sélectionner</option>
@@ -704,14 +849,14 @@ export function StaffDossierModal({
                   </select>
                 </div>
 
-                <div>
-                  <label className={labelCls}>Année d&apos;obtention (Acad.)</label>
+                <div className="lg:col-span-2">
+                  <label className={labelCls}>Année (Acad.)</label>
                   <select
                     value={form.academic_diploma_year}
                     onChange={e => updateField('academic_diploma_year', e.target.value)}
                     className={inputCls}
                   >
-                    <option value="">Choisir l&apos;année (1980–2030)</option>
+                    <option value="">Année</option>
                     {withExtraYear(form.academic_diploma_year).map(y => (
                       <option key={y} value={y}>
                         {y}
@@ -720,7 +865,23 @@ export function StaffDossierModal({
                   </select>
                 </div>
 
-                <div>
+                <div className="lg:col-span-2">
+                  <label className={labelCls}>Catégorie</label>
+                  <select
+                    value={form.category}
+                    onChange={e => updateField('category', e.target.value)}
+                    className={`${inputCls} font-bold text-emerald-800`}
+                  >
+                    <option value="">—</option>
+                    {categoryOptions.map(cat => (
+                      <option key={cat} value={cat}>
+                        Catégorie {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-3">
                   <label className={labelCls}>Diplôme professionnel</label>
                   <select
                     value={form.professional_diploma}
@@ -736,14 +897,14 @@ export function StaffDossierModal({
                   </select>
                 </div>
 
-                <div>
-                  <label className={labelCls}>Année d&apos;obtention (Prof.)</label>
+                <div className="lg:col-span-2">
+                  <label className={labelCls}>Année (Prof.)</label>
                   <select
                     value={form.professional_diploma_year}
                     onChange={e => updateField('professional_diploma_year', e.target.value)}
                     className={inputCls}
                   >
-                    <option value="">Choisir l&apos;année (1980–2030)</option>
+                    <option value="">Année</option>
                     {withExtraYear(form.professional_diploma_year).map(y => (
                       <option key={y} value={y}>
                         {y}
@@ -754,38 +915,67 @@ export function StaffDossierModal({
               </div>
             </section>
 
-            {/* Section 3 : Carrière & Prise de service */}
+            {/* Section 3 : Carrière & Prise de service (1ère prise en un seul champ JJ/MM/AAAA) */}
             <section className={sectionCardCls}>
               <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2.5">
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-600 text-white">
                   <Briefcase className="h-4 w-4" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   Carrière &amp; Prise de service
                 </h3>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5">
-                <div className="lg:col-span-5">
-                  <label className={labelCls}>
-                    Première prise de service (Date complète ou Année)
-                  </label>
-                  <StructuredDateSelect
-                    value={form.first_service_date}
-                    onChange={val => updateField('first_service_date', val)}
-                    years={STAFF_YEAR_OPTIONS}
-                    allowYearOnly={true}
-                    selectCls={compactSelectCls}
-                  />
+                <div className="lg:col-span-3">
+                  <label className={labelCls}>Première prise de service</label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={form.first_service_date}
+                      onChange={e =>
+                        updateField(
+                          'first_service_date',
+                          formatAutoDateInput(e.target.value, form.first_service_date)
+                        )
+                      }
+                      placeholder="JJ/MM/AAAA"
+                      className={`${inputCls} pr-9 tabular-nums`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => hiddenServiceDateRef.current?.showPicker?.()}
+                      title="Choisir dans le calendrier"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600"
+                    >
+                      <Calendar className="h-4 w-4" />
+                    </button>
+                    <input
+                      ref={hiddenServiceDateRef}
+                      type="date"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      value={toIsoDateIfValid(form.first_service_date)}
+                      onChange={e => {
+                        const iso = e.target.value
+                        if (!iso) return
+                        const [y, m, d] = iso.split('-')
+                        if (y && m && d) {
+                          updateField('first_service_date', `${d}/${m}/${y}`)
+                        }
+                      }}
+                      className="pointer-events-none absolute right-0 top-0 h-0 w-0 opacity-0"
+                    />
+                  </div>
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-4">
                   <label className={labelCls}>Premier poste</label>
                   <input
                     type="text"
                     value={form.first_post}
                     onChange={e => updateField('first_post', e.target.value)}
-                    placeholder="ex: EPP Agodéké"
+                    placeholder="ex: EPP KOKOUSSE KONDJI"
                     className={inputCls}
                   />
                 </div>
@@ -806,7 +996,7 @@ export function StaffDossierModal({
                   </select>
                 </div>
 
-                <div className="lg:col-span-2">
+                <div className="lg:col-span-3">
                   <label className={labelCls}>Poste actuel</label>
                   <input
                     type="text"
@@ -825,7 +1015,7 @@ export function StaffDossierModal({
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-600 text-white">
                   <Landmark className="h-4 w-4" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   Contacts &amp; Coordonnées bancaires
                 </h3>
               </div>
@@ -899,14 +1089,14 @@ export function StaffDossierModal({
                 type="button"
                 onClick={onClose}
                 disabled={isPending}
-                className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+                className="h-10 rounded-xl border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
               >
                 Fermer
               </button>
               <button
                 type="submit"
                 disabled={isPending}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#0F172A] to-[#312E81] px-5 text-xs sm:text-sm font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50 transition-all"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-5 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50 transition-all"
               >
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {isPending ? 'Enregistrement...' : 'Enregistrer'}

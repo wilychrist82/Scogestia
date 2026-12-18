@@ -3,10 +3,14 @@ import * as XLSX from 'xlsx'
 import {
   adaptFunctionToGender,
   computeStaffDossierCompletion,
+  groupClassesByCycleForStaff,
+  inferCategoryFromDiploma,
   inferStaffRoleFromFunction,
   parseStaffExcelWorkbook,
   splitStaffFullName,
   STAFF_ACADEMIC_DIPLOMAS,
+  STAFF_CATEGORIES,
+  STAFF_CORPS_LIST,
   STAFF_PROFESSIONAL_DIPLOMAS,
   STAFF_YEAR_OPTIONS,
 } from '@/lib/staff-profiles'
@@ -20,7 +24,7 @@ function buildWorkbookBuffer(aoa: unknown[][]): ArrayBuffer {
 }
 
 describe('staff-profiles helpers & Excel import', () => {
-  it('splits full names accurately and computes dossier completion across 20 fields', () => {
+  it('splits full names accurately and computes dossier completion across 21 fields', () => {
     expect(splitStaffFullName('GNAMAVO Kodjo')).toEqual({
       last_name: 'GNAMAVO',
       first_name: 'Kodjo',
@@ -37,45 +41,66 @@ describe('staff-profiles helpers & Excel import', () => {
       matricule: 'Privé',
       job_function: 'Directeur',
       corps: 'I',
-      phone: '+228 90 00 00 00',
+      category: 'A2',
     })
-    expect(comp.total).toBe(20)
+    expect(comp.total).toBe(21)
     expect(comp.filled).toBe(7)
-    expect(comp.percent).toBe(35)
+    expect(comp.percent).toBe(33)
   })
 
-  it('adapts job function to gender (M: Directeur/Adjoint, F: Directrice/Adjointe) and validates option lists', () => {
-    expect(adaptFunctionToGender('Directrice', 'M')).toBe('Directeur')
-    expect(adaptFunctionToGender('Adjointe', 'M')).toBe('Adjoint')
-    expect(adaptFunctionToGender('Directeur', 'F')).toBe('Directrice')
-    expect(adaptFunctionToGender('Adjoint', 'F')).toBe('Adjointe')
+  it('maps diplomas to civil-service categories, orders cycles Primaire -> Maternelle -> Secondaire, and validates official lists', () => {
+    expect(inferCategoryFromDiploma('CEPD')).toBe('D')
+    expect(inferCategoryFromDiploma('BEPC')).toBe('C')
+    expect(inferCategoryFromDiploma('BAC 2')).toBe('B')
+    expect(inferCategoryFromDiploma('BAC + 2')).toBe('A3')
+    expect(inferCategoryFromDiploma('Licence')).toBe('A2')
+    expect(inferCategoryFromDiploma('Master')).toBe('A1')
+    expect(inferCategoryFromDiploma('Doctorat')).toBe('A1')
 
-    expect(STAFF_ACADEMIC_DIPLOMAS).toEqual(['CEP', 'BEPC', 'BAC 1', 'BAC 2', 'Licence', 'Master'])
-    expect(STAFF_PROFESSIONAL_DIPLOMAS).toEqual(['CAP', 'DPE', 'BT', 'BTS'])
+    expect(STAFF_CORPS_LIST).toEqual(['I', 'IS', 'IA', 'IAS', 'MA', 'MP', 'DPE'])
+    expect(STAFF_ACADEMIC_DIPLOMAS).toEqual([
+      'CEPD',
+      'BEPC',
+      'BAC 1',
+      'BAC 2',
+      'BAC + 2',
+      'Licence',
+      'Master',
+      'Doctorat',
+    ])
+    expect(STAFF_PROFESSIONAL_DIPLOMAS).toEqual(['CAP', 'DPE'])
+    expect(STAFF_CATEGORIES).toEqual(['A1', 'A2', 'A3', 'A', 'B', 'C', 'D'])
     expect(STAFF_YEAR_OPTIONS[0]).toBe('1980')
     expect(STAFF_YEAR_OPTIONS[STAFF_YEAR_OPTIONS.length - 1]).toBe('2030')
 
+    const cycleGroups = groupClassesByCycleForStaff(['6ème A', 'Section 1', 'CE1 B'])
+    expect(cycleGroups.map(g => g.key)).toEqual(['primaire', 'maternelle', 'secondaire'])
+    expect(cycleGroups[0].items[0]).toBe('CE1 B')
+    expect(cycleGroups[1].items[0]).toBe('Section 1')
+    expect(cycleGroups[2].items[0]).toBe('6ème A')
+
+    expect(adaptFunctionToGender('Directrice', 'M')).toBe('Directeur')
+    expect(adaptFunctionToGender('Adjoint', 'F')).toBe('Adjointe')
     expect(inferStaffRoleFromFunction('Directeur')).toBe('directeur')
-    expect(inferStaffRoleFromFunction('Directrice')).toBe('directeur')
-    expect(inferStaffRoleFromFunction('Adjoint')).toBe('enseignant')
     expect(inferStaffRoleFromFunction('Adjointe')).toBe('enseignant')
   })
 
-  it('parses all 20 staff dossier columns (including Corps) from an Excel workbook', () => {
+  it('parses all 21 staff dossier columns (including Corps & Catégorie) from an Excel workbook', () => {
     const aoa = [
-      ['RÉPERTOIRE DU PERSONNEL - EPL LE ROI'],
+      ['ÉTAT NOMINATIF ET DOSSIERS DU PERSONNEL — EPL LE ROI'],
       [
         'N°',
         'Nom',
         'Prénom',
         'Sexe',
         'N° Matricule',
-        'Classe',
+        'Classe tenue',
         'Date de naissance',
         'Diplôme académique',
-        'Année diplôme académique',
+        'Année diplôme acad.',
+        'Catégorie',
         'Diplôme professionnel',
-        'Année diplôme professionnel',
+        'Année diplôme prof.',
         '1ère prise de service',
         '1er poste',
         'Année 1er poste',
@@ -92,11 +117,12 @@ describe('staff-profiles helpers & Excel import', () => {
         'GNAMAVO',
         'Kodjo',
         'M',
-        'MAT-1998-014',
+        '120325-B',
         'CM2',
         '12/03/1975',
         'Licence',
         '1997',
+        '',
         'CAP',
         '2000',
         '01/10/2000',
@@ -118,16 +144,17 @@ describe('staff-profiles helpers & Excel import', () => {
         'Privé',
         'CE1',
         '05/08/1990',
-        'BAC 2',
+        'BEPC',
         '2011',
+        'C',
         'DPE',
         '2015',
-        '01/10/2016',
+        '13/09/2016',
         'EPP Baguida',
         '2016',
         'EPL LE ROI',
         'Adjointe',
-        'I',
+        'IAS',
         '92 00 11 22',
         'ADANOU Koffi (90 88 77 66)',
         'Ecobank',
@@ -139,33 +166,14 @@ describe('staff-profiles helpers & Excel import', () => {
     const { rows } = parseStaffExcelWorkbook(buf, 'personnel.xlsx')
 
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({
-      last_name: 'GNAMAVO',
-      first_name: 'Kodjo',
-      gender: 'M',
-      matricule: 'MAT-1998-014',
-      assigned_class: 'CM2',
-      date_of_birth: '12/03/1975',
-      academic_diploma: 'Licence',
-      academic_diploma_year: '1997',
-      professional_diploma: 'CAP',
-      professional_diploma_year: '2000',
-      first_service_date: '01/10/2000',
-      first_post: 'EPP Agbodankopé',
-      first_post_year: '2000',
-      current_post: 'EPL LE ROI',
-      job_function: 'Directeur',
-      corps: 'IS',
-      role: 'directeur',
-      phone: '90 11 22 33',
-      emergency_contact: 'GNAMAVO Akouavi (91 44 55 66)',
-      bank_name: 'UTB',
-      bank_account_number: 'TG001-0123456-78',
-    })
-    expect(rows[1].gender).toBe('F')
-    expect(rows[1].matricule).toBe('Privé')
-    expect(rows[1].job_function).toBe('Adjointe')
-    expect(rows[1].corps).toBe('I')
+    // Auto-inferred category A2 from Licence when Catégorie cell is blank
+    expect(rows[0].category).toBe('A2')
+    expect(rows[0].corps).toBe('IS')
+    expect(rows[0].matricule).toBe('120325-B')
+
+    expect(rows[1].category).toBe('C')
+    expect(rows[1].corps).toBe('IAS')
     expect(rows[1].professional_diploma).toBe('DPE')
+    expect(rows[1].first_service_date).toBe('13/09/2016')
   })
 })

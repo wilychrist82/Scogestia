@@ -7,6 +7,7 @@ import { sortClasses } from '@/lib/classes'
 import { assertSchoolWritable } from '@/lib/subscription'
 import {
   formatStaffFullName,
+  inferCategoryFromDiploma,
   normalizeStaffGender,
   normalizeStaffText,
   type ParsedStaffImportRow,
@@ -436,6 +437,10 @@ export async function saveStaffProfile(
       academic_diploma_year: payload.academic_diploma_year?.trim() || null,
       professional_diploma: payload.professional_diploma?.trim() || null,
       professional_diploma_year: payload.professional_diploma_year?.trim() || null,
+      category:
+        payload.category?.trim().toUpperCase() ||
+        inferCategoryFromDiploma(payload.academic_diploma) ||
+        null,
       first_service_date: payload.first_service_date?.trim() || null,
       first_post: payload.first_post?.trim() || null,
       first_post_year: payload.first_post_year?.trim() || null,
@@ -448,52 +453,53 @@ export async function saveStaffProfile(
       bank_account_number: payload.bank_account_number?.trim() || null,
     };
 
-    let savedId = payload.profileId || undefined;
-
-    if (payload.profileId) {
-      const { data: updated, error } = await serviceClient
-        .from('staff_profiles')
-        .update(dbPayload)
-        .eq('id', payload.profileId)
-        .eq('school_id', school_id)
-        .select('id')
-        .maybeSingle();
-      if (error) return { error: `Erreur d'enregistrement : ${error.message}` };
-      savedId = updated?.id || payload.profileId;
-    } else if (payload.userSchoolRoleId) {
-      const { data: existing } = await serviceClient
-        .from('staff_profiles')
-        .select('id')
-        .eq('user_school_role_id', payload.userSchoolRoleId)
-        .eq('school_id', school_id)
-        .maybeSingle();
-
-      if (existing?.id) {
-        const { error } = await serviceClient
+    const writeProfile = async (
+      dataToSave: Record<string, any>
+    ): Promise<{ id?: string; error?: { message: string; code?: string } | null }> => {
+      if (payload.profileId) {
+        const { data: updated, error } = await serviceClient
           .from('staff_profiles')
-          .update(dbPayload)
-          .eq('id', existing.id)
-          .eq('school_id', school_id);
-        if (error) return { error: `Erreur de mise à jour : ${error.message}` };
-        savedId = existing.id;
-      } else {
-        const { data: inserted, error } = await serviceClient
-          .from('staff_profiles')
-          .insert(dbPayload)
+          .update(dataToSave)
+          .eq('id', payload.profileId)
+          .eq('school_id', school_id)
           .select('id')
-          .single();
-        if (error) return { error: `Erreur de création du dossier : ${error.message}` };
-        savedId = inserted?.id;
+          .maybeSingle();
+        return { id: updated?.id || payload.profileId, error };
       }
-    } else {
+      if (payload.userSchoolRoleId) {
+        const { data: existing } = await serviceClient
+          .from('staff_profiles')
+          .select('id')
+          .eq('user_school_role_id', payload.userSchoolRoleId)
+          .eq('school_id', school_id)
+          .maybeSingle();
+
+        if (existing?.id) {
+          const { error } = await serviceClient
+            .from('staff_profiles')
+            .update(dataToSave)
+            .eq('id', existing.id)
+            .eq('school_id', school_id);
+          return { id: existing.id, error };
+        }
+      }
       const { data: inserted, error } = await serviceClient
         .from('staff_profiles')
-        .insert(dbPayload)
+        .insert(dataToSave)
         .select('id')
         .single();
-      if (error) return { error: `Erreur de création du dossier : ${error.message}` };
-      savedId = inserted?.id;
+      return { id: inserted?.id, error };
+    };
+
+    let resWrite = await writeProfile(dbPayload);
+    if (resWrite.error && resWrite.error.message?.includes("'category'")) {
+      const { category: _omitCategory, ...fallbackPayload } = dbPayload;
+      resWrite = await writeProfile(fallbackPayload);
     }
+    if (resWrite.error) {
+      return { error: `Erreur d'enregistrement : ${resWrite.error.message}` };
+    }
+    const savedId = resWrite.id;
 
     revalidatePath('/admin/personnel');
     return { success: true, profileId: savedId };
@@ -589,6 +595,11 @@ export async function importStaffProfiles(
         academic_diploma_year: row.academic_diploma_year?.trim() || matchedProfile?.academic_diploma_year || null,
         professional_diploma: row.professional_diploma?.trim() || matchedProfile?.professional_diploma || null,
         professional_diploma_year: row.professional_diploma_year?.trim() || matchedProfile?.professional_diploma_year || null,
+        category:
+          row.category?.trim().toUpperCase() ||
+          inferCategoryFromDiploma(row.academic_diploma || matchedProfile?.academic_diploma) ||
+          matchedProfile?.category ||
+          null,
         first_service_date: row.first_service_date?.trim() || matchedProfile?.first_service_date || null,
         first_post: row.first_post?.trim() || matchedProfile?.first_post || null,
         first_post_year: row.first_post_year?.trim() || matchedProfile?.first_post_year || null,
@@ -602,19 +613,38 @@ export async function importStaffProfiles(
       };
 
       if (matchedProfile) {
-        const { error } = await serviceClient
+        let { error } = await serviceClient
           .from('staff_profiles')
           .update(recordData)
           .eq('id', matchedProfile.id)
           .eq('school_id', school_id);
+        if (error && error.message?.includes("'category'")) {
+          const { category: _omitCategory, ...fallbackData } = recordData;
+          const retry = await serviceClient
+            .from('staff_profiles')
+            .update(fallbackData)
+            .eq('id', matchedProfile.id)
+            .eq('school_id', school_id);
+          error = retry.error;
+        }
         if (error) return { error: `Erreur mise à jour (${fullName}) : ${error.message}` };
         updatedCount++;
       } else {
-        const { data: inserted, error } = await serviceClient
+        let { data: inserted, error } = await serviceClient
           .from('staff_profiles')
           .insert(recordData)
           .select('*')
           .single();
+        if (error && error.message?.includes("'category'")) {
+          const { category: _omitCategory, ...fallbackData } = recordData;
+          const retry = await serviceClient
+            .from('staff_profiles')
+            .insert(fallbackData)
+            .select('*')
+            .single();
+          inserted = retry.data;
+          error = retry.error;
+        }
         if (error) return { error: `Erreur insertion (${fullName}) : ${error.message}` };
         if (inserted) profiles.push(inserted);
         createdCount++;

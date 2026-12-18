@@ -7,6 +7,7 @@ import { sortClasses } from '@/lib/classes'
 import {
   formatStaffFullName,
   formatStaffRoleLabel,
+  inferCategoryFromDiploma,
   normalizeStaffGender,
   splitStaffFullName,
   type StaffMemberRecord,
@@ -156,6 +157,7 @@ export default async function PersonnelPage() {
       academic_diploma_year: p?.academic_diploma_year || '',
       professional_diploma: p?.professional_diploma || '',
       professional_diploma_year: p?.professional_diploma_year || '',
+      category: p?.category || inferCategoryFromDiploma(p?.academic_diploma) || '',
       first_service_date: p?.first_service_date || '',
       first_post: p?.first_post || '',
       first_post_year: p?.first_post_year || '',
@@ -190,6 +192,7 @@ export default async function PersonnelPage() {
       academic_diploma_year: p.academic_diploma_year || '',
       professional_diploma: p.professional_diploma || '',
       professional_diploma_year: p.professional_diploma_year || '',
+      category: p.category || inferCategoryFromDiploma(p.academic_diploma) || '',
       first_service_date: p.first_service_date || '',
       first_post: p.first_post || '',
       first_post_year: p.first_post_year || '',

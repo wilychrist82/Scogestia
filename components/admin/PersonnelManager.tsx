@@ -263,76 +263,89 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--color-surface)] p-4 md:p-6 lg:p-8">
       <div className="mx-auto max-w-[1280px] space-y-6">
-        {/* En-tête Exécutif */}
-        <div className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#312E81] px-6 py-5 text-white shadow-[0_14px_34px_-12px_rgba(30,41,59,0.45)] ring-1 ring-indigo-400/25 sm:px-7 sm:py-6 xl:flex-row xl:items-center">
-          <div aria-hidden className="pointer-events-none absolute inset-0">
-            <div className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-indigo-400/20 blur-3xl" />
-            <div className="absolute -bottom-20 left-1/3 h-48 w-72 rounded-full bg-sky-400/15 blur-3xl" />
-          </div>
-
-          <div className="relative z-10">
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-50 ring-1 ring-inset ring-white/25 backdrop-blur-md">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              Ressources Humaines &amp; Corps Professoral
-            </div>
-            <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-              Personnel de l&apos;Établissement
-            </h2>
-            <p className="mt-1 text-[13px] font-medium text-indigo-100/90 sm:text-sm">
-              Gérez le personnel enseignant et administratif de l&apos;établissement.
-            </p>
-          </div>
-
-          <div className="relative z-10 flex flex-wrap items-center gap-2.5">
-            {[
-              { label: 'Effectif', value: totalStaff },
-              { label: 'Enseignants', value: teacherCount },
-              { label: 'Direction / Adm.', value: adminStaffCount },
-            ].map(stat => (
-              <div
-                key={stat.label}
-                className="min-w-[92px] rounded-xl bg-white/12 px-3.5 py-2 ring-1 ring-white/20 backdrop-blur-md"
-              >
-                <p className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-100">
-                  {stat.label}
-                </p>
-                <p className="text-lg font-extrabold leading-none tabular-nums tracking-tight text-white">
-                  {stat.value}
+        {/* En-tête Éditorial Structuré & Professionnel */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_16px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-6 py-5 lg:flex-row lg:items-center">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
+                <FileText className="h-5 w-5 text-emerald-300" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+                    Personnel de l&apos;Établissement
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {schoolName}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs sm:text-sm text-slate-500">
+                  Répertoire officiel, informations complémentaires (corps, catégorie, diplômes, carrière) et export Excel.
                 </p>
               </div>
-            ))}
+            </div>
 
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              disabled={isExporting || filteredStaff.length === 0}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-white/12 px-4 text-xs sm:text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-md transition-all hover:bg-white/20 disabled:opacity-50"
-            >
-              {isExporting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4 text-emerald-300" />
-              )}
-              Exporter Excel
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting || filteredStaff.length === 0}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-50"
+              >
+                {isExporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                ) : (
+                  <Download className="h-4 w-4 text-blue-600" />
+                )}
+                Exporter Excel
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setIsImportModalOpen(true)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs sm:text-sm font-extrabold text-slate-950 shadow-md transition-all hover:bg-emerald-400 active:scale-95"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              Importer Excel
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(true)}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs sm:text-sm font-bold text-emerald-900 transition-colors hover:bg-emerald-100"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+                Importer Excel
+              </button>
 
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="group inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 text-xs sm:text-sm font-extrabold text-slate-900 shadow-md transition-all hover:-translate-y-0.5 hover:bg-indigo-50 active:scale-95"
-            >
-              <UserPlus className="h-4 w-4 text-indigo-700 transition-transform group-hover:scale-110" />
-              Inviter
-            </button>
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-xs sm:text-sm font-bold text-white shadow-xs transition-colors hover:bg-slate-800"
+              >
+                <UserPlus className="h-4 w-4 text-emerald-300" />
+                Inviter
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 divide-x divide-slate-200/80 bg-slate-50/70 px-2 py-2.5 text-center sm:px-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Effectif total
+              </p>
+              <p className="mt-0.5 text-base sm:text-lg font-extrabold tabular-nums text-slate-900">
+                {totalStaff}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Enseignants
+              </p>
+              <p className="mt-0.5 text-base sm:text-lg font-extrabold tabular-nums text-emerald-700">
+                {teacherCount}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Direction &amp; Adm.
+              </p>
+              <p className="mt-0.5 text-base sm:text-lg font-extrabold tabular-nums text-blue-700">
+                {adminStaffCount}
+              </p>
+            </div>
           </div>
         </div>
 

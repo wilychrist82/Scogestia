@@ -154,7 +154,7 @@ export function ImportStaffModal({ isOpen, schoolName, onClose, onImported }: Pr
                 Besoin d&apos;un modèle prêt à remplir ?
               </p>
               <p className="text-xs text-slate-600">
-                Téléchargez le fichier Excel officiel avec les 20 colonnes (diplômes, corps, 1er poste, banque, etc.).
+                Téléchargez le fichier Excel officiel avec les 21 colonnes (diplômes, catégorie, corps, 1er poste, banque, etc.).
               </p>
             </div>
             <button
@@ -275,6 +275,7 @@ export function ImportStaffModal({ isOpen, schoolName, onClose, onImported }: Pr
                           <div>
                             {row.academic_diploma || '—'}
                             {row.academic_diploma_year ? ` (${row.academic_diploma_year})` : ''}
+                            {row.category ? ` • Cat. ${row.category}` : ''}
                           </div>
                           <div className="text-slate-500">
                             {row.professional_diploma || '—'}
