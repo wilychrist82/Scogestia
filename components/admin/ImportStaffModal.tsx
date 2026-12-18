@@ -154,7 +154,7 @@ export function ImportStaffModal({ isOpen, schoolName, onClose, onImported }: Pr
                 Besoin d&apos;un modèle prêt à remplir ?
               </p>
               <p className="text-xs text-slate-600">
-                Téléchargez le fichier Excel officiel avec les 19 colonnes (diplômes, 1er poste, banque, etc.).
+                Téléchargez le fichier Excel officiel avec les 20 colonnes (diplômes, corps, 1er poste, banque, etc.).
               </p>
             </div>
             <button
@@ -261,7 +261,10 @@ export function ImportStaffModal({ isOpen, schoolName, onClose, onImported }: Pr
                         <td className="px-3 py-2 font-semibold">{row.gender || '—'}</td>
                         <td className="px-3 py-2 font-mono text-[11px]">{row.matricule || '—'}</td>
                         <td className="px-3 py-2">
-                          <div className="font-semibold text-slate-800">{row.job_function || '—'}</div>
+                          <div className="font-semibold text-slate-800">
+                            {row.job_function || '—'}
+                            {row.corps ? ` • Corps ${row.corps}` : ''}
+                          </div>
                           {row.assigned_class && (
                             <div className="text-[10.5px] text-indigo-700 font-semibold">
                               Classe : {row.assigned_class}

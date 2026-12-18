@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.staff_profiles (
   assigned_class TEXT,
   date_of_birth TEXT,
   job_function TEXT,
+  corps TEXT,
 
   -- Diplômes & Qualifications
   academic_diploma TEXT,

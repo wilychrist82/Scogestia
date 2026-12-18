@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 import {
+  adaptFunctionToGender,
   computeStaffDossierCompletion,
   inferStaffRoleFromFunction,
   parseStaffExcelWorkbook,
   splitStaffFullName,
+  STAFF_ACADEMIC_DIPLOMAS,
+  STAFF_PROFESSIONAL_DIPLOMAS,
+  STAFF_YEAR_OPTIONS,
 } from '@/lib/staff-profiles'
 
 function buildWorkbookBuffer(aoa: unknown[][]): ArrayBuffer {
@@ -16,7 +20,7 @@ function buildWorkbookBuffer(aoa: unknown[][]): ArrayBuffer {
 }
 
 describe('staff-profiles helpers & Excel import', () => {
-  it('splits full names accurately and computes dossier completion across 19 fields', () => {
+  it('splits full names accurately and computes dossier completion across 20 fields', () => {
     expect(splitStaffFullName('GNAMAVO Kodjo')).toEqual({
       last_name: 'GNAMAVO',
       first_name: 'Kodjo',
@@ -30,23 +34,34 @@ describe('staff-profiles helpers & Excel import', () => {
       last_name: 'GNAMAVO',
       first_name: 'Kodjo',
       gender: 'M',
-      matricule: 'MAT-001',
+      matricule: 'Privé',
       job_function: 'Directeur',
+      corps: 'I',
       phone: '+228 90 00 00 00',
     })
-    expect(comp.total).toBe(19)
-    expect(comp.filled).toBe(6)
-    expect(comp.percent).toBe(32)
+    expect(comp.total).toBe(20)
+    expect(comp.filled).toBe(7)
+    expect(comp.percent).toBe(35)
   })
 
-  it('infers system role from job function', () => {
+  it('adapts job function to gender (M: Directeur/Adjoint, F: Directrice/Adjointe) and validates option lists', () => {
+    expect(adaptFunctionToGender('Directrice', 'M')).toBe('Directeur')
+    expect(adaptFunctionToGender('Adjointe', 'M')).toBe('Adjoint')
+    expect(adaptFunctionToGender('Directeur', 'F')).toBe('Directrice')
+    expect(adaptFunctionToGender('Adjoint', 'F')).toBe('Adjointe')
+
+    expect(STAFF_ACADEMIC_DIPLOMAS).toEqual(['CEP', 'BEPC', 'BAC 1', 'BAC 2', 'Licence', 'Master'])
+    expect(STAFF_PROFESSIONAL_DIPLOMAS).toEqual(['CAP', 'DPE', 'BT', 'BTS'])
+    expect(STAFF_YEAR_OPTIONS[0]).toBe('1980')
+    expect(STAFF_YEAR_OPTIONS[STAFF_YEAR_OPTIONS.length - 1]).toBe('2030')
+
     expect(inferStaffRoleFromFunction('Directeur')).toBe('directeur')
-    expect(inferStaffRoleFromFunction('Agente')).toBe('enseignant')
-    expect(inferStaffRoleFromFunction('Secrétaire')).toBe('secretaire')
-    expect(inferStaffRoleFromFunction('Comptable')).toBe('comptable')
+    expect(inferStaffRoleFromFunction('Directrice')).toBe('directeur')
+    expect(inferStaffRoleFromFunction('Adjoint')).toBe('enseignant')
+    expect(inferStaffRoleFromFunction('Adjointe')).toBe('enseignant')
   })
 
-  it('parses all 19 staff dossier columns from an Excel workbook', () => {
+  it('parses all 20 staff dossier columns (including Corps) from an Excel workbook', () => {
     const aoa = [
       ['RÉPERTOIRE DU PERSONNEL - EPL LE ROI'],
       [
@@ -66,6 +81,7 @@ describe('staff-profiles helpers & Excel import', () => {
         'Année 1er poste',
         'Poste actuel',
         'Fonction occupée',
+        'Corps',
         'Téléphone',
         'Personne à prévenir',
         'Banque',
@@ -88,6 +104,7 @@ describe('staff-profiles helpers & Excel import', () => {
         '2000',
         'EPL LE ROI',
         'Directeur',
+        'IS',
         '90 11 22 33',
         'GNAMAVO Akouavi (91 44 55 66)',
         'UTB',
@@ -98,18 +115,19 @@ describe('staff-profiles helpers & Excel import', () => {
         'ADANOU',
         'Kafui',
         'F',
-        'MAT-2016-088',
+        'Privé',
         'CE1',
         '05/08/1990',
-        'BAC',
+        'BAC 2',
         '2011',
-        'CEAP',
+        'DPE',
         '2015',
         '01/10/2016',
         'EPP Baguida',
         '2016',
         'EPL LE ROI',
-        'Agente',
+        'Adjointe',
+        'I',
         '92 00 11 22',
         'ADANOU Koffi (90 88 77 66)',
         'Ecobank',
@@ -137,6 +155,7 @@ describe('staff-profiles helpers & Excel import', () => {
       first_post_year: '2000',
       current_post: 'EPL LE ROI',
       job_function: 'Directeur',
+      corps: 'IS',
       role: 'directeur',
       phone: '90 11 22 33',
       emergency_contact: 'GNAMAVO Akouavi (91 44 55 66)',
@@ -144,7 +163,9 @@ describe('staff-profiles helpers & Excel import', () => {
       bank_account_number: 'TG001-0123456-78',
     })
     expect(rows[1].gender).toBe('F')
-    expect(rows[1].job_function).toBe('Agente')
-    expect(rows[1].bank_name).toBe('Ecobank')
+    expect(rows[1].matricule).toBe('Privé')
+    expect(rows[1].job_function).toBe('Adjointe')
+    expect(rows[1].corps).toBe('I')
+    expect(rows[1].professional_diploma).toBe('DPE')
   })
 })

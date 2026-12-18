@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useMemo, FormEvent } from 'react'
+import { useState, useTransition, useMemo, useEffect, FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   inviteStaff,
@@ -12,7 +12,6 @@ import { TeacherAssignmentModal } from '@/components/admin/TeacherAssignmentModa
 import { StaffDossierModal } from '@/components/admin/StaffDossierModal'
 import { ImportStaffModal } from '@/components/admin/ImportStaffModal'
 import {
-  computeStaffDossierCompletion,
   exportStaffDirectoryExcel,
   formatStaffRoleLabel,
   type StaffMemberRecord,
@@ -21,7 +20,6 @@ import toast from 'react-hot-toast'
 import {
   UserPlus,
   Search,
-  Clock,
   MoreVertical,
   Edit2,
   ListOrdered,
@@ -32,11 +30,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Download,
-  FolderOpen,
-  Phone,
-  Landmark,
-  GraduationCap,
-  Briefcase,
+  FileText,
   Loader2,
 } from 'lucide-react'
 
@@ -102,6 +96,13 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
   const [roleFilter, setRoleFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
 
+  useEffect(() => {
+    if (!openActionId) return
+    const closeMenu = () => setOpenActionId(null)
+    window.addEventListener('click', closeMenu)
+    return () => window.removeEventListener('click', closeMenu)
+  }, [openActionId])
+
   const rowKey = (s: StaffMemberRecord) =>
     s.user_school_role_id || s.profile_id || s.full_name
 
@@ -115,10 +116,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
           staff.phone,
           staff.job_function,
           staff.assigned_class,
-          staff.academic_diploma,
-          staff.professional_diploma,
-          staff.current_post,
-          staff.bank_name,
+          staff.corps,
         ]
           .filter(Boolean)
           .join(' ')
@@ -173,7 +171,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
             Supprimer {staff.full_name} ?
           </p>
           <p className="text-xs font-medium text-slate-700">
-            Cette action supprimera définitivement ce dossier.
+            Cette action est irréversible.
           </p>
           <div className="flex gap-2 mt-1">
             <button
@@ -261,12 +259,10 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
   const totalStaff = staffList?.length || 0
   const teacherCount = staffList?.filter(s => s.role === 'enseignant').length || 0
   const adminStaffCount = totalStaff - teacherCount
-  const completeDossiersCount =
-    staffList?.filter(s => computeStaffDossierCompletion(s).percent >= 80).length || 0
 
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--color-surface)] p-4 md:p-6 lg:p-8">
-      <div className="mx-auto max-w-[1340px] space-y-6">
+      <div className="mx-auto max-w-[1280px] space-y-6">
         {/* En-tête Exécutif */}
         <div className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#312E81] px-6 py-5 text-white shadow-[0_14px_34px_-12px_rgba(30,41,59,0.45)] ring-1 ring-indigo-400/25 sm:px-7 sm:py-6 xl:flex-row xl:items-center">
           <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -277,13 +273,13 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
           <div className="relative z-10">
             <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-50 ring-1 ring-inset ring-white/25 backdrop-blur-md">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              Ressources Humaines &amp; Dossiers Administratifs
+              Ressources Humaines &amp; Corps Professoral
             </div>
             <h2 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
               Personnel de l&apos;Établissement
             </h2>
             <p className="mt-1 text-[13px] font-medium text-indigo-100/90 sm:text-sm">
-              Dossiers complets (identité, diplômes, carrière, prise de service, banque) avec import &amp; export Excel.
+              Gérez le personnel enseignant et administratif de l&apos;établissement.
             </p>
           </div>
 
@@ -292,7 +288,6 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
               { label: 'Effectif', value: totalStaff },
               { label: 'Enseignants', value: teacherCount },
               { label: 'Direction / Adm.', value: adminStaffCount },
-              { label: 'Dossiers ≥80%', value: completeDossiersCount },
             ].map(stat => (
               <div
                 key={stat.label}
@@ -356,7 +351,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className={`${toolbarFieldCls} w-full pl-10 pr-4`}
-              placeholder="Rechercher par nom, matricule, fonction, diplôme, classe, téléphone ou banque..."
+              placeholder="Rechercher par nom et prénom, fonction ou numéro de téléphone..."
               type="text"
             />
           </div>
@@ -384,190 +379,112 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
               <option value="">Tous les statuts</option>
               <option value="actif">Compte actif</option>
               <option value="inactif">En attente</option>
-              <option value="rh_only">Fiche RH importée</option>
+              <option value="rh_only">Fiche importée</option>
             </select>
           </div>
         </div>
 
-        {/* Tableau du Personnel */}
+        {/* Tableau principal épuré : N° | Nom et Prénom | Sexe | Fonction | Numéro de téléphone | Actions (⋮) */}
         <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-          <div className="min-h-[320px] overflow-x-auto pb-28">
-            <table className="w-full min-w-[960px] border-collapse text-left">
+          <div className="min-h-[320px] overflow-x-auto pb-40">
+            <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                  <th className="px-5 py-3.5">Personnel &amp; Matricule</th>
-                  <th className="px-4 py-3.5">Fonction &amp; Classe</th>
-                  <th className="px-4 py-3.5">Diplômes &amp; Carrière</th>
-                  <th className="px-4 py-3.5">Contacts &amp; Banque</th>
-                  <th className="px-4 py-3.5 text-center">Dossier</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th className="w-16 px-5 py-3.5 text-center">N°</th>
+                  <th className="px-5 py-3.5">Nom et Prénom</th>
+                  <th className="w-24 px-4 py-3.5 text-center">Sexe</th>
+                  <th className="px-5 py-3.5">Fonction</th>
+                  <th className="px-5 py-3.5">Numéro de téléphone</th>
+                  <th className="w-20 px-5 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredStaff.map((staff) => {
+                {filteredStaff.map((staff, index) => {
                   const key = rowKey(staff)
-                  const comp = computeStaffDossierCompletion(staff)
-                  const compTone =
-                    comp.percent >= 80
-                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                      : comp.percent >= 40
-                        ? 'bg-amber-50 text-amber-800 ring-amber-200'
-                        : 'bg-slate-100 text-slate-600 ring-slate-200'
 
                   return (
                     <tr
                       key={key}
-                      onClick={() => setDossierStaff(staff)}
-                      className="cursor-pointer transition-colors hover:bg-indigo-50/35"
+                      className="transition-colors hover:bg-slate-50/80"
                     >
+                      <td className="px-5 py-3.5 text-center font-bold tabular-nums text-slate-500">
+                        {index + 1}
+                      </td>
+
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ring-1 ring-inset ${avatarTone(key)}`}
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ring-1 ring-inset ${avatarTone(key)}`}
                           >
                             {getInitials(staff.full_name)}
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-extrabold text-slate-900 truncate">
-                                {staff.full_name}
-                              </span>
-                              {staff.gender && (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                                  {staff.gender}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                              <span className="font-mono font-semibold text-slate-600">
-                                {staff.matricule ? `Mle: ${staff.matricule}` : 'Matricule non renseigné'}
-                              </span>
-                              {staff.date_of_birth && (
-                                <span>• Né(e) {staff.date_of_birth}</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-col items-start gap-1">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-inset ${
-                              ROLE_TONES[staff.role] || 'bg-slate-100 text-slate-800 ring-slate-200'
-                            }`}
-                          >
-                            {staff.job_function || formatStaffRoleLabel(staff.role)}
+                          <span className="font-bold text-slate-900">
+                            {staff.full_name}
                           </span>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                            {staff.assigned_class && (
-                              <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-800">
-                                Classe : {staff.assigned_class}
-                              </span>
-                            )}
-                            {!staff.has_account ? (
-                              <span className="text-slate-400">Fiche RH</span>
-                            ) : !staff.is_active ? (
-                              <span className="inline-flex items-center gap-1 text-amber-700">
-                                <Clock className="h-3 w-3" /> En attente
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3.5 text-xs">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-slate-800 font-medium">
-                            <GraduationCap className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                            <span className="truncate max-w-[230px]">
-                              {[
-                                staff.academic_diploma
-                                  ? `${staff.academic_diploma}${staff.academic_diploma_year ? ` (${staff.academic_diploma_year})` : ''}`
-                                  : '',
-                                staff.professional_diploma
-                                  ? `${staff.professional_diploma}${staff.professional_diploma_year ? ` (${staff.professional_diploma_year})` : ''}`
-                                  : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' • ') || 'Diplômes à renseigner'}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-slate-500">
-                            <Briefcase className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                            <span className="truncate max-w-[230px]">
-                              {staff.current_post || staff.first_post || 'Poste à renseigner'}
-                              {staff.first_service_date ? ` • Prise : ${staff.first_service_date}` : ''}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3.5 text-xs">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 font-semibold tabular-nums text-slate-800">
-                            <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                            <span>{staff.phone || '—'}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-slate-500">
-                            <Landmark className="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                            <span className="truncate max-w-[190px]">
-                              {[staff.bank_name, staff.bank_account_number].filter(Boolean).join(' · ') || 'Banque non renseignée'}
-                            </span>
-                          </div>
                         </div>
                       </td>
 
                       <td className="px-4 py-3.5 text-center">
+                        {staff.gender ? (
+                          <span
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ring-1 ring-inset ${
+                              staff.gender === 'F'
+                                ? 'bg-rose-50 text-rose-700 ring-rose-200'
+                                : 'bg-sky-50 text-sky-700 ring-sky-200'
+                            }`}
+                          >
+                            {staff.gender}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-3.5">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ring-1 ring-inset ${compTone}`}
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${
+                            ROLE_TONES[staff.role] || 'bg-slate-100 text-slate-800 ring-slate-200'
+                          }`}
                         >
-                          {comp.filled}/{comp.total}
+                          {staff.job_function || formatStaffRoleLabel(staff.role)}
                         </span>
+                      </td>
+
+                      <td className="px-5 py-3.5 font-semibold tabular-nums text-slate-800">
+                        {staff.phone || '—'}
                       </td>
 
                       <td
                         className="relative px-5 py-3.5 text-right"
                         onClick={e => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setDossierStaff(staff)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition-colors"
-                          >
-                            <FolderOpen className="h-3.5 w-3.5" />
-                            Dossier
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setOpenActionId(openActionId === key ? null : key)}
-                            aria-label="Actions"
-                            className="inline-block rounded-lg p-1.5 text-slate-600 transition-all hover:bg-slate-100 hover:text-slate-900"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenActionId(openActionId === key ? null : key)}
+                          aria-label="Menu d'actions"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
 
                         {openActionId === key && (
-                          <div className="absolute right-5 top-12 z-20 flex w-48 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl">
+                          <div className="absolute right-5 top-11 z-30 flex w-60 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl">
                             <button
                               type="button"
-                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-indigo-50 hover:text-indigo-900"
+                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-indigo-900 transition-colors hover:bg-indigo-50"
                               onClick={() => {
                                 setOpenActionId(null)
                                 setDossierStaff(staff)
                               }}
                             >
-                              <FolderOpen className="h-4 w-4 text-indigo-600" />
-                              Ouvrir fiche complète
+                              <FileText className="h-4 w-4 text-indigo-600 shrink-0" />
+                              Informations complémentaires
                             </button>
 
                             {staff.user_school_role_id && (
                               <button
                                 type="button"
-                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-900"
+                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
                                 onClick={() => {
                                   setOpenActionId(null)
                                   setStaffToEdit(staff)
@@ -575,15 +492,15 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                                   setIsEditModalOpen(true)
                                 }}
                               >
-                                <Edit2 className="h-4 w-4" />
-                                Modifier mot de passe / rôle
+                                <Edit2 className="h-4 w-4 text-slate-500 shrink-0" />
+                                Modifier accès / rôle
                               </button>
                             )}
 
                             {staff.role === 'enseignant' && staff.user_id && (
                               <button
                                 type="button"
-                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-900"
+                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
                                 onClick={() => {
                                   setOpenActionId(null)
                                   setSelectedTeacherId(staff.user_id)
@@ -591,10 +508,12 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                                   setIsAssignmentModalOpen(true)
                                 }}
                               >
-                                <ListOrdered className="h-4 w-4" />
+                                <ListOrdered className="h-4 w-4 text-slate-500 shrink-0" />
                                 Affectations classes
                               </button>
                             )}
+
+                            <div className="my-1 h-px bg-slate-100" />
 
                             <button
                               type="button"
@@ -605,7 +524,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                               disabled={isPending}
                               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4 shrink-0" />
                               Supprimer
                             </button>
                           </div>
@@ -618,7 +537,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-sm font-semibold text-slate-600">
                       {staffList?.length === 0
-                        ? 'Aucun membre du personnel enregistré. Utilisez « Imprimer / Importer Excel » ou « Inviter ».'
+                        ? 'Aucun membre du personnel enregistré.'
                         : 'Aucun membre ne correspond à votre recherche.'}
                     </td>
                   </tr>
@@ -631,7 +550,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
             <span>
               Affichage de {filteredStaff.length} membre{filteredStaff.length > 1 ? 's' : ''} sur {staffList?.length || 0}
             </span>
-            <span>Cliquez sur une ligne pour consulter ou compléter la fiche RH complète.</span>
+            <span>Utilisez le menu (⋮) sur une ligne pour ouvrir les informations complémentaires.</span>
           </div>
         </div>
       </div>
@@ -771,7 +690,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                       type="text"
                     />
                     <p className="mt-1 text-xs font-medium text-slate-600">
-                      Laissez vide pour générer un code d&apos;invitation WhatsApp. Vous pourrez ensuite compléter son dossier RH complet.
+                      Laissez vide pour générer un code d&apos;invitation WhatsApp.
                     </p>
                   </div>
                 </div>
@@ -912,7 +831,7 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
         </div>
       )}
 
-      {/* Modal Dossier Administratif & RH complet (19 champs) */}
+      {/* Modal Informations complémentaires */}
       <StaffDossierModal
         isOpen={Boolean(dossierStaff)}
         staff={dossierStaff}

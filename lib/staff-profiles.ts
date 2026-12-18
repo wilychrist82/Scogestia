@@ -19,6 +19,7 @@ export interface StaffProfileFields {
   first_post_year: string
   current_post: string
   job_function: string
+  corps: string
   phone: string
   emergency_contact: string
   bank_name: string
@@ -38,20 +39,57 @@ export interface StaffMemberRecord extends StaffProfileFields {
   has_account: boolean
 }
 
-export const STAFF_JOB_FUNCTION_SUGGESTIONS = [
-  'Agent',
-  'Agente',
+export const STAFF_JOB_FUNCTION_OPTIONS = [
   'Directeur',
   'Directrice',
-  'Enseignant',
-  'Enseignante',
-  'Censeur',
-  'Surveillant',
-  'Surveillante',
-  'Secrétaire',
-  'Comptable',
-  'Conseiller',
+  'Adjoint',
+  'Adjointe',
 ] as const
+
+export const STAFF_ACADEMIC_DIPLOMAS = [
+  'CEP',
+  'BEPC',
+  'BAC 1',
+  'BAC 2',
+  'Licence',
+  'Master',
+] as const
+
+export const STAFF_PROFESSIONAL_DIPLOMAS = [
+  'CAP',
+  'DPE',
+  'BT',
+  'BTS',
+] as const
+
+export const STAFF_CORPS_OPTIONS = [
+  { value: 'I', label: 'I (italique)' },
+  { value: 'IS', label: 'IS' },
+] as const
+
+export const STAFF_YEAR_OPTIONS: string[] = Array.from(
+  { length: 2030 - 1980 + 1 },
+  (_, i) => String(1980 + i)
+)
+
+/**
+ * Adapte automatiquement la fonction occupée selon le sexe choisi :
+ * - Homme (M) : Directeur ou Adjoint
+ * - Femme (F) : Directrice ou Adjointe
+ */
+export function adaptFunctionToGender(jobFunction: string, gender: StaffGender): string {
+  const trimmed = (jobFunction || '').trim()
+  if (!trimmed || !gender) return trimmed
+  const lower = trimmed.toLowerCase()
+  if (gender === 'M') {
+    if (lower === 'directrice') return 'Directeur'
+    if (lower === 'adjointe') return 'Adjoint'
+  } else if (gender === 'F') {
+    if (lower === 'directeur') return 'Directrice'
+    if (lower === 'adjoint') return 'Adjointe'
+  }
+  return trimmed
+}
 
 export const STAFF_ROLE_LABELS: Record<string, string> = {
   admin: 'Administrateur',
@@ -152,6 +190,7 @@ const DOSSIER_KEYS: (keyof StaffProfileFields)[] = [
   'first_post_year',
   'current_post',
   'job_function',
+  'corps',
   'phone',
   'emergency_contact',
   'bank_name',
@@ -186,7 +225,7 @@ export function inferStaffRoleFromFunction(jobFunction?: string | null, fallback
   if (n.includes('surveill')) return 'surveillant'
   if (n.includes('conseil')) return 'conseiller'
   if (n.includes('admin')) return 'admin'
-  if (n.includes('enseign') || n.includes('maitr') || n.includes('prof') || n.includes('institut')) return 'enseignant'
+  if (n.includes('enseign') || n.includes('maitr') || n.includes('prof') || n.includes('institut') || n.includes('adjoint')) return 'enseignant'
   return fallbackRole
 }
 
@@ -215,7 +254,8 @@ const EXCEL_HEADER_ALIASES: Array<{
   { field: 'first_post', aliases: ['premier poste', '1er poste', 'poste initial'] },
   { field: 'first_post_year', aliases: ['annee premier poste', 'annee d obtention du premier poste', 'annee obtention premier poste', 'annee 1er poste'] },
   { field: 'current_post', aliases: ['poste actuel', 'affectation actuelle', 'etablissement actuel'] },
-  { field: 'job_function', aliases: ['fonction occupee', 'fonction', 'qualite', 'statut agent', 'agent directeur'] },
+  { field: 'job_function', aliases: ['fonction occupee', 'fonction', 'qualite', 'statut agent', 'adjoint directeur'] },
+  { field: 'corps', aliases: ['corps', 'corps enseignant', 'categorie corps'] },
   { field: 'role', aliases: ['role', 'role systeme', 'profil acces'] },
   { field: 'phone', aliases: ['telephone', 'numero de telephone', 'n telephone', 'tel', 'contact'] },
   { field: 'emergency_contact', aliases: ['personne a prevenir', 'contact urgence', 'a prevenir', 'personne urgence'] },
@@ -381,6 +421,7 @@ export function parseStaffExcelWorkbook(
       first_post_year: getVal('first_post_year'),
       current_post: getVal('current_post'),
       job_function: jobFunction,
+      corps: getVal('corps'),
       role,
       phone: getVal('phone'),
       emergency_contact: getVal('emergency_contact'),
@@ -415,7 +456,8 @@ const STAFF_EXCEL_COLUMNS: Array<{
   { header: '1er poste', key: 'first_post', width: 22 },
   { header: 'Année 1er poste', key: 'first_post_year', width: 16 },
   { header: 'Poste actuel', key: 'current_post', width: 22 },
-  { header: 'Fonction occupée', key: 'job_function', width: 20 },
+  { header: 'Fonction occupée', key: 'job_function', width: 18 },
+  { header: 'Corps', key: 'corps', width: 12 },
   { header: 'Téléphone', key: 'phone', width: 18 },
   { header: 'Personne à prévenir', key: 'emergency_contact', width: 26 },
   { header: 'Banque', key: 'bank_name', width: 16 },
@@ -486,7 +528,7 @@ export async function exportStaffDirectoryExcel(params: {
           last_name: 'KODJO',
           first_name: 'Afiavi',
           gender: 'F',
-          matricule: 'MAT-2018-042',
+          matricule: 'Privé',
           assigned_class: 'CE1',
           date_of_birth: '14/05/1989',
           academic_diploma: 'Licence',
@@ -497,7 +539,8 @@ export async function exportStaffDirectoryExcel(params: {
           first_post: 'EPP Agodéké',
           first_post_year: '2015',
           current_post: schoolName,
-          job_function: 'Agente',
+          job_function: 'Adjointe',
+          corps: 'I',
           phone: '+228 90 00 00 00',
           emergency_contact: 'KODJO Komi (+228 91 00 00 00)',
           bank_name: 'UTB',
