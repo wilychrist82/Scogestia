@@ -478,7 +478,12 @@ export function TopHeader({
       </div>
 
       {/* Command Palette Modal */}
-      <CommandPalette isOpen={showSearch} onClose={() => setShowSearch(false)} role={navVariant} />
+      <CommandPalette
+        isOpen={showSearch}
+        onClose={() => setShowSearch(false)}
+        onToggle={() => setShowSearch((prev) => !prev)}
+        role={navVariant}
+      />
     </header>
   )
 }

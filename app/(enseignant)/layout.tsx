@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { UnauthorizedAccess } from '@/components/shared/UnauthorizedAccess'
 import { SchoolSuspendedScreen } from '@/components/shared/SchoolSuspendedScreen'
-import { getSchoolSubscriptionStatus } from '@/lib/subscription'
+import { getSchoolSubscriptionStatus, getSubscriptionBannerState } from '@/lib/subscription'
+import { AlertTriangle } from 'lucide-react'
 
 export default async function EnseignantLayout({
   children,
@@ -44,12 +45,37 @@ export default async function EnseignantLayout({
   // Vérifier si l'établissement est actif (ou en période de grâce / lecture seule)
   let isPro = true
   let isReadOnly = false
+  let isInGracePeriod = false
+  let isExpired = false
+  let teacherBanner: React.ReactNode = null
+
   if (roleData.school_id) {
     const subStatus = await getSchoolSubscriptionStatus(supabase, roleData.school_id)
     isPro = subStatus.isPro
     isReadOnly = subStatus.isReadOnly
-    if (subStatus.isExpired && !subStatus.isInGracePeriod && !subStatus.isReadOnly) {
+    isInGracePeriod = subStatus.isInGracePeriod
+    isExpired = subStatus.isExpired
+
+    if (subStatus.isHardBlocked) {
       return <SchoolSuspendedScreen schoolName={schoolName} userRole="enseignant" />
+    }
+
+    const bannerState = getSubscriptionBannerState(subStatus)
+    if (bannerState.showBanner && (subStatus.isInGracePeriod || subStatus.isReadOnly)) {
+      teacherBanner = (
+        <div
+          className={`px-4 py-2.5 flex items-center gap-2 text-white text-xs sm:text-sm font-medium shadow-sm ${
+            bannerState.variant === 'grace' ? 'bg-amber-600' : 'bg-[#d93025]'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            {subStatus.isReadOnly
+              ? "L'abonnement de l'établissement est en mode lecture seule. Contactez la direction pour réactiver les saisies."
+              : `Licence de l'établissement en période de grâce (${subStatus.graceDaysRemaining} jour(s) restant(s)). Pensez à en informer la direction.`}
+          </span>
+        </div>
+      )
     }
   }
 
@@ -62,9 +88,12 @@ export default async function EnseignantLayout({
       userAvatar={userAvatar}
       navVariant="enseignant"
       schoolName={schoolName}
+      isExpired={isExpired}
+      isInGracePeriod={isInGracePeriod}
       isPro={isPro}
       isReadOnly={isReadOnly}
       schoolCity={schoolCity}
+      banner={teacherBanner}
     >
       {children}
     </AdminLayoutWrapper>

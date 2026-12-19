@@ -22,6 +22,7 @@ import { globalSearch, SearchResult } from '@/app/actions/search'
 interface CommandPaletteProps {
   isOpen?: boolean
   onClose?: () => void
+  onToggle?: () => void
   role?: 'admin' | 'comptable' | 'enseignant' | 'super_admin'
 }
 
@@ -56,7 +57,7 @@ const teacherQuickLinks = [
   { title: 'Messagerie parents', subtitle: 'Échanger avec les familles des élèves', href: '/enseignant/messages', icon: MessageSquare },
 ]
 
-export function CommandPalette({ isOpen: controlledIsOpen, onClose: controlledOnClose, role = 'admin' }: CommandPaletteProps) {
+export function CommandPalette({ isOpen: controlledIsOpen, onClose: controlledOnClose, onToggle: controlledOnToggle, role = 'admin' }: CommandPaletteProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false)
   const isControlled = controlledIsOpen !== undefined
   const isOpen = isControlled ? controlledIsOpen : internalIsOpen
@@ -95,8 +96,12 @@ export function CommandPalette({ isOpen: controlledIsOpen, onClose: controlledOn
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (isControlled && controlledOnClose) {
-          if (isOpen) controlledOnClose()
+        if (isControlled) {
+          if (controlledOnToggle) {
+            controlledOnToggle()
+          } else if (isOpen && controlledOnClose) {
+            controlledOnClose()
+          }
         } else {
           setInternalIsOpen(prev => !prev)
         }
@@ -109,7 +114,7 @@ export function CommandPalette({ isOpen: controlledIsOpen, onClose: controlledOn
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isControlled, controlledOnClose])
+  }, [isOpen, isControlled, controlledOnClose, controlledOnToggle])
 
   // Focus automatique lors de l'ouverture
   useEffect(() => {

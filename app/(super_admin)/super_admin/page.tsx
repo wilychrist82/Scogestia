@@ -61,7 +61,7 @@ export default async function SuperAdminDashboard() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-4">
-        <MRRChart />
+        <MRRChart data={metrics.monthlyRevenue} />
       </div>
     </div>
   )

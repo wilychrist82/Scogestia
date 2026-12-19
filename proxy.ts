@@ -1,8 +1,22 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { ADMIN_SPACE_ROLES } from '@/lib/roles'
+import { isOwnerEmail } from '@/lib/owner'
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl
+
+  // Court-circuit immédiat pour les endpoints machine-à-machine et publics
+  // (évite une latence Auth inutile et ne dépend pas de Supabase Auth pour les webhooks Chariow)
+  if (
+    pathname.startsWith('/api/webhooks') ||
+    pathname.startsWith('/api/cron') ||
+    pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/plans')
+  ) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -32,8 +46,6 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const { pathname } = request.nextUrl
-
   // Allow auth routes and public landing page to be accessed by non-authenticated users
   const isAuthRoute =
     pathname === '/' ||
@@ -48,26 +60,15 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/confidentialite') ||
     pathname.startsWith('/conditions-utilisation') ||
     pathname.startsWith('/mentions-legales') ||
-    pathname.startsWith('/api/auth') ||
-    pathname === '/api/health' ||
-    pathname.startsWith('/api/health') ||
-    pathname.startsWith('/api/plans') ||
-    // Endpoints machine-à-machine : authentifiés par leur propre mécanisme (signature / secret)
-    pathname.startsWith('/api/webhooks') ||
-    pathname.startsWith('/api/cron')
-
-  // Les webhooks, le cron, le catalogue public /api/plans et le health check ne doivent JAMAIS être redirigés
-  if (
-    pathname.startsWith('/api/webhooks') ||
-    pathname.startsWith('/api/cron') ||
-    pathname.startsWith('/api/health') ||
-    pathname.startsWith('/api/plans')
-  ) {
-    return supabaseResponse
-  }
+    pathname.startsWith('/api/auth')
 
   if (!user && isAuthRoute) {
     return supabaseResponse
+  }
+
+  // Pour les routes API protégées, laisser le Route Handler renvoyer un vrai 401 JSON au lieu d'une redirection HTML
+  if (!user && pathname.startsWith('/api/')) {
+    return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
   }
 
   // Redirect to login if unauthenticated and not on auth pages
@@ -78,7 +79,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Vérifier en parallèle le statut Super Admin et le rôle établissement
-  const [{ data: isSuperAdmin }, { data: roles }] = await Promise.all([
+  const [{ data: isSuperAdminRpc }, { data: roles }] = await Promise.all([
     supabase.rpc('is_super_admin'),
     supabase
       .from('user_school_roles')
@@ -86,6 +87,8 @@ export async function proxy(request: NextRequest) {
       .eq('user_id', user.id)
       .limit(1),
   ])
+
+  const isSuperAdmin = Boolean(isSuperAdminRpc) || isOwnerEmail(user.email)
 
   let userRole = roles && roles.length > 0 ? roles[0].role : null
   const schoolId = roles && roles.length > 0 ? roles[0].school_id : null

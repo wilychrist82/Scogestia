@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { BULLETIN_GENERATION_ROLES } from '@/lib/roles'
 import { chunkArray, runInBatches } from '@/lib/collections'
+import { assertSchoolWritable } from '@/lib/subscription'
 import { renderToStream, Document } from '@react-pdf/renderer'
 import { BulletinDocument, BulletinPage, BulletinData } from '@/components/pdf/BulletinDocument'
 import React from 'react'
@@ -185,15 +186,35 @@ export async function POST(request: Request) {
       }, { status: 403 })
     }
 
-    const body = await request.json()
-    const { dataList, action } = body as { dataList: BulletinData[], action?: 'download' | 'publish' }
+    let body: { dataList?: BulletinData[]; action?: 'download' | 'publish' }
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Corps de requête JSON invalide.' }, { status: 400 })
+    }
+    const { dataList, action } = body
 
-    if (!dataList || dataList.length === 0) {
+    if (!Array.isArray(dataList) || dataList.length === 0) {
       return NextResponse.json({ error: 'Missing dataList' }, { status: 400 })
+    }
+
+    if (dataList.length > 200) {
+      return NextResponse.json(
+        { error: 'Limite dépassée : maximum 200 bulletins par lot de génération.' },
+        { status: 400 },
+      )
     }
 
     // 2. Publication individuelle OU par classe entière
     if (action === 'publish') {
+      try {
+        await assertSchoolWritable(supabase, roleData.school_id)
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || 'Abonnement expiré : publication impossible en mode lecture seule.' },
+          { status: 403 },
+        )
+      }
       const candidateIds = dataList.map(getStudentId)
       if (candidateIds.some((id) => !id)) {
         return NextResponse.json(

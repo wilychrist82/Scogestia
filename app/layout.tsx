@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     template: '%s | Scogestia',
   },
   description:
-    'Plateforme moderne de gestion scolaire pour écoles, collèges et lycées en Afrique : gestion des élèves, notes, bulletins trimestriels automatiques, caisse et communication parents via WhatsApp et SMS.',
+    'Plateforme moderne de gestion scolaire pour écoles, collèges et lycées en Afrique : gestion des élèves, notes, bulletins trimestriels automatiques, caisse et communication parents via notifications push et WhatsApp.',
   keywords: [
     'plateforme de gestion de l\'école',
     'plateforme de gestion d\'école au Togo',
@@ -189,7 +189,7 @@ const jsonLd = {
         'Saisie des notes et génération automatique des bulletins scolaires PDF',
         'Suivi de caisse journalière et recouvrement des frais de scolarité',
         'Portails dédiés direction, enseignants et parents',
-        'Notifications WhatsApp et SMS pour les absences et paiements',
+        'Notifications push dans l\'application et alertes WhatsApp pour les absences et paiements',
         'Emplois du temps et suivi rigoureux des présences',
       ],
     },

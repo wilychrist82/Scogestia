@@ -18,7 +18,6 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { getDynamicAcademicYear } from '@/lib/academic-year'
 import { AudioRecorder } from '@/components/ui/AudioRecorder'
 import { generateSchoolCertificatePDF, generateHonorRollPDF } from '@/lib/pdf/student-documents'
-import { SchoolIdCardStudioModal } from '@/components/admin/SchoolIdCardStudioModal'
 
 type Student = {
   id: string
@@ -126,13 +125,12 @@ export function StudentDetailTabs({
 
   const [isContactModalOpen, setIsContactModalOpen] = useState(false)
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
-  const [isCardStudioOpen, setIsCardStudioOpen] = useState(false)
 
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isUploading, setIsUploading] = useState(false)
 
-  const [activeContactView, setActiveContactView] = useState<'list' | 'vocal' | 'sms'>('list')
+  const [activeContactView, setActiveContactView] = useState<'list' | 'vocal' | 'push'>('list')
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
 
   const handleStudentDelete = () => {
@@ -191,7 +189,7 @@ export function StudentDetailTabs({
     })
   }
 
-  const handleTextSubmit = async (e: React.FormEvent<HTMLFormElement>, channel: 'sms' | 'email' | 'whatsapp') => {
+  const handleTextSubmit = async (e: React.FormEvent<HTMLFormElement>, channel: 'push' | 'email' | 'whatsapp') => {
     e.preventDefault()
     const formData = new FormData(e.currentTarget)
     const textMessage = formData.get('message') as string
@@ -204,10 +202,9 @@ export function StudentDetailTabs({
     const payload = new FormData()
     payload.append('recipientType', 'parent')
     payload.append('selectedParent', student.id)
-    payload.append('subject', `Message ${channel.toUpperCase()}`)
+    payload.append('subject', channel === 'push' ? 'Message de l\'établissement' : `Message ${channel.toUpperCase()}`)
     payload.append('message', textMessage)
 
-    if (channel === 'sms') payload.append('sendSms', 'true')
     if (channel === 'email') payload.append('sendEmail', 'true')
     if (channel === 'whatsapp') payload.append('sendWhatsapp', 'true')
 
@@ -1219,7 +1216,7 @@ export function StudentDetailTabs({
                   </button>
 
                   <button
-                    onClick={() => setActiveContactView('sms')}
+                    onClick={() => setActiveContactView('push')}
                     className="w-full flex items-center justify-between p-4 rounded-lg border border-[var(--color-outline-variant)] hover:border-[var(--color-primary)] hover:bg-[#eff4ff] transition-all group cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
@@ -1227,8 +1224,8 @@ export function StudentDetailTabs({
                         <MessageSquare className="w-5 h-5" />
                       </div>
                       <div className="text-left">
-                        <p className="font-semibold text-[var(--color-on-surface)] text-sm">Envoyer un SMS</p>
-                        <p className="text-xs text-[var(--color-on-surface-variant)]">Écrire un SMS via la plateforme</p>
+                        <p className="font-semibold text-[var(--color-on-surface)] text-sm">Message Direct (Push)</p>
+                        <p className="text-xs text-[var(--color-on-surface-variant)]">Notification push instantanée dans l&apos;application</p>
                       </div>
                     </div>
                     <ChevronRight className="w-5 h-5 text-[var(--color-on-surface-variant)] group-hover:text-[var(--color-primary)]" />
@@ -1307,7 +1304,7 @@ export function StudentDetailTabs({
                   </div>
                 </form>
               </div>
-            ) : activeContactView === 'sms' ? (
+            ) : activeContactView === 'push' ? (
               <div className="p-6 space-y-4">
                 <button
                   onClick={() => setActiveContactView('list')}
@@ -1317,10 +1314,10 @@ export function StudentDetailTabs({
                   Retour aux options
                 </button>
                 <h3 className="font-semibold text-[var(--color-on-surface)]">
-                  Envoyer un SMS au parent de {student.first_name}
+                  Envoyer un message direct au parent de {student.first_name}
                 </h3>
 
-                <form onSubmit={(e) => handleTextSubmit(e, 'sms')} className="flex flex-col gap-4">
+                <form onSubmit={(e) => handleTextSubmit(e, 'push')} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
                     <textarea
                       name="message"
@@ -1329,7 +1326,7 @@ export function StudentDetailTabs({
                       className="w-full px-4 py-3 bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] rounded-lg text-base focus:outline-none focus:border-[var(--color-primary)] focus:border-2 transition-all resize-y"
                     ></textarea>
                     <p className="text-xs text-[var(--color-on-surface-variant)]">
-                      Ce message sera envoyé directement sur le téléphone du parent si ses coordonnées sont enregistrées.
+                      Ce message sera délivré instantanément dans l&apos;Espace Parent avec une notification push sonore (sans frais SMS).
                     </p>
                   </div>
                   <div className="flex justify-end gap-3 mt-2">
@@ -1339,7 +1336,7 @@ export function StudentDetailTabs({
                       className="bg-[var(--color-primary)] text-white px-6 py-2.5 rounded-lg font-semibold hover:opacity-90 transition-opacity flex items-center gap-2 disabled:opacity-50"
                     >
                       <Send className="w-4 h-4" />
-                      {isPending ? 'Envoi en cours...' : 'Envoyer le SMS'}
+                      {isPending ? 'Envoi en cours...' : 'Envoyer le message'}
                     </button>
                   </div>
                 </form>

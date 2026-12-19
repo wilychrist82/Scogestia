@@ -19,7 +19,7 @@ export function ShortcutsButton({ modalOnly = false }: { modalOnly?: boolean }) 
     { name: 'Liste des élèves', icon: Users, href: '/admin/eleves', category: 'Élèves' },
     { name: 'Créer une classe', icon: BookOpen, href: '/admin/classes', category: 'Académique' },
     { name: 'Générer des échéances', icon: CalendarPlus, href: '/admin/finance/echeances', category: 'Finance' },
-    { name: 'Encaisser un paiement', icon: Banknote, href: '/admin/finance/paiements', category: 'Finance' },
+    { name: 'Encaisser un paiement', icon: Banknote, href: '/admin/finance/caisse', category: 'Finance' },
     { name: 'Gérer les impayés', icon: Wallet, href: '/admin/finance/impayes', category: 'Finance' },
     { name: 'Gérer le personnel', icon: Users, href: '/admin/personnel', category: 'Administration' },
     { name: 'Devoirs et Notes', icon: BookOpen, href: '/admin/academique', category: 'Académique' },

@@ -51,6 +51,7 @@ export type SidebarProps = {
   isOpen?: boolean
   onClose?: () => void
   isExpired?: boolean
+  isHardBlocked?: boolean
   isReadOnly?: boolean
   isInGracePeriod?: boolean
   isPro?: boolean
@@ -163,6 +164,7 @@ type NavGroupProps = {
   onToggleDropdown: (href: string) => void
   onClose?: () => void
   isExpired?: boolean
+  isHardBlocked?: boolean
   isReadOnly?: boolean
   isInGracePeriod?: boolean
   isPro?: boolean
@@ -179,6 +181,7 @@ function NavGroup({
   onToggleDropdown,
   onClose,
   isExpired,
+  isHardBlocked = false,
   isReadOnly,
   isInGracePeriod,
   isPro = true,
@@ -201,7 +204,9 @@ function NavGroup({
           const isOpen = openDropdowns[item.href] ?? isActive
           const Icon = item.icon
           const isAbonnement = item.href === '/admin/abonnement'
-          const isExpiredLocked = Boolean(isExpired && !isInGracePeriod && !isReadOnly && !isAbonnement)
+          const isExpiredLocked = Boolean(
+            (isHardBlocked || (isExpired && !isInGracePeriod && !isReadOnly)) && !isAbonnement,
+          )
           const requiredItemFeature = !isSuperAdmin ? getRequiredFeatureForPath(item.href) : null
           const isItemProLocked = Boolean(requiredItemFeature && !isPro)
 
@@ -398,6 +403,7 @@ export function Sidebar({
   isOpen,
   onClose,
   isExpired,
+  isHardBlocked = false,
   isReadOnly = false,
   isInGracePeriod = false,
   isPro = true,
@@ -524,6 +530,7 @@ export function Sidebar({
               onToggleDropdown={handleToggleDropdown}
               onClose={onClose}
               isExpired={isExpired}
+              isHardBlocked={isHardBlocked}
               isReadOnly={isReadOnly}
               isInGracePeriod={isInGracePeriod}
               isPro={isPro}
@@ -540,6 +547,7 @@ export function Sidebar({
               onToggleDropdown={handleToggleDropdown}
               onClose={onClose}
               isExpired={isExpired}
+              isHardBlocked={isHardBlocked}
               isReadOnly={isReadOnly}
               isInGracePeriod={isInGracePeriod}
               isPro={isPro}
@@ -557,6 +565,7 @@ export function Sidebar({
                 onToggleDropdown={handleToggleDropdown}
                 onClose={onClose}
                 isExpired={isExpired}
+                isHardBlocked={isHardBlocked}
                 isReadOnly={isReadOnly}
                 isInGracePeriod={isInGracePeriod}
                 isPro={isPro}

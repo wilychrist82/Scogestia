@@ -286,7 +286,7 @@ export default async function AdminDashboard() {
 
   const schoolName = schoolData?.name || 'Mon École'
   const todayLabel = format(new Date(), "EEEE d MMMM yyyy", { locale: fr })
-  const firstName = roleData?.full_name?.split(' ')[0] || 'Wilfried'
+  const firstName = roleData?.full_name?.split(' ')[0] || 'Administrateur'
   const resteARecouvrer = Math.max(0, totalAttendu - totalEncaisse)
   const presenceRate = totalAtt > 0 ? Math.round((pCount / totalAtt) * 100) : 0
   const absenceRate = totalAtt > 0 ? Math.round((aCount / totalAtt) * 100) : 0
@@ -297,7 +297,7 @@ export default async function AdminDashboard() {
     { href: '/admin/eleves/nouveau', label: 'Ajouter un élève', hint: 'Inscription', icon: UserPlus, grad: 'from-emerald-400 to-emerald-600 shadow-emerald-500/30', id: 'add-student' },
     { href: '/admin/classes', label: 'Créer une classe', hint: 'Structure', icon: PlusSquare, grad: 'from-sky-400 to-blue-600 shadow-blue-500/30', id: 'create-class' },
     { href: '/admin/finance/echeances', label: 'Générer échéance', hint: 'Finance', icon: CalendarPlus, grad: 'from-amber-300 to-orange-500 shadow-amber-500/30', id: 'generate-due' },
-    { href: '/admin/finance/paiements', label: 'Encaisser paiement', hint: 'Caisse', icon: Banknote, grad: 'from-violet-400 to-purple-600 shadow-violet-500/30', id: 'collect-payment' },
+    { href: '/admin/finance/caisse', label: 'Encaisser paiement', hint: 'Caisse', icon: Banknote, grad: 'from-violet-400 to-purple-600 shadow-violet-500/30', id: 'collect-payment' },
     { href: '/admin/academique/devoirs', label: 'Publier un devoir', hint: 'Pédagogie', icon: BookOpenCheck, grad: 'from-rose-400 to-pink-600 shadow-rose-500/30', id: 'publish-homework' },
   ]
 

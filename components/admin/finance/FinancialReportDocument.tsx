@@ -227,10 +227,11 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
               <span>I. Synthèse Globale des Écritures</span>
               <span className="text-[11px] font-normal text-slate-500">Unité monétaire : FCFA</span>
             </h3>
-            <table className="w-full text-xs border border-slate-300 border-collapse">
-              <thead>
-                <tr className="bg-slate-100 text-slate-800 border-b border-slate-300 font-bold">
-                  <th className="p-2.5 text-left border-r border-slate-300">Indicateur Comptable</th>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border border-slate-300 border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 border-b border-slate-300 font-bold">
+                    <th className="p-2.5 text-left border-r border-slate-300">Indicateur Comptable</th>
                   <th className="p-2.5 text-right border-r border-slate-300">Montant / Valeur</th>
                   <th className="p-2.5 text-left">Observations & Niveau d&apos;Exécution</th>
                 </tr>
@@ -315,6 +316,7 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* ════════ TABLEAU 2 : VENTILATION PAR MODE DE RÈGLEMENT ════════ */}
@@ -327,6 +329,7 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
                 Aucun encaissement enregistré pour la période.
               </p>
             ) : (
+              <div className="overflow-x-auto">
               <table className="w-full text-xs border border-slate-300 border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-800 border-b border-slate-300 font-bold">
@@ -361,6 +364,7 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
                   </tr>
                 </tbody>
               </table>
+              </div>
             )}
           </div>
 
@@ -370,6 +374,7 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-300 pb-1 mb-3">
                 III. Historique Chronologique des Encaissements Mensuels
               </h3>
+              <div className="overflow-x-auto">
               <table className="w-full text-xs border border-slate-300 border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-800 border-b border-slate-300 font-bold">
@@ -390,6 +395,7 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 

@@ -34,22 +34,59 @@ async function verifySuperAdmin(supabase: any) {
 }
 
 export async function getSaaSDashboardMetrics() {
+  const MONTH_LABELS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc']
+  const buildEmptyMonthlySeries = () => {
+    const now = new Date()
+    const series: Array<{ key: string; name: string; total: number }> = []
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      series.push({ key, name: MONTH_LABELS[d.getMonth()], total: 0 })
+    }
+    return series
+  }
+
   try {
     const supabase = await createClient()
     await verifySuperAdmin(supabase)
+    const adminClient = createAdminClient()
 
-    const [{ data: schools, error }, plansPrices] = await Promise.all([
+    const twelveMonthsAgo = new Date()
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11, 1)
+    twelveMonthsAgo.setHours(0, 0, 0, 0)
+
+    const [{ data: schools, error }, plansPrices, { data: payments }] = await Promise.all([
       supabase
         .from('schools')
         .select(
           'id, subscription_status, subscription_plan, billing_cycle, is_test_school, founder_discount_percent, founder_discount_expires_at',
         ),
       fetchActivePlansPrices(supabase),
+      adminClient
+        .from('saas_payments')
+        .select('amount, paid_at, created_at')
+        .eq('status', 'succeeded')
+        .gte('created_at', twelveMonthsAgo.toISOString()),
     ])
+
+    const series = buildEmptyMonthlySeries()
+    const seriesMap = new Map(series.map((s) => [s.key, s]))
+    for (const p of payments || []) {
+      const ts = p.paid_at || p.created_at
+      if (!ts) continue
+      const d = new Date(ts)
+      if (Number.isNaN(d.getTime())) continue
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const bucket = seriesMap.get(key)
+      if (bucket) {
+        bucket.total += Math.round(Number(p.amount) || 0)
+      }
+    }
+    const monthlyRevenue = series.map(({ name, total }) => ({ name, total }))
 
     if (error) {
       console.error('Erreur métriques:', error)
-      return { totalSchools: 0, activeSchools: 0, suspendedSchools: 0, mrr: 0 }
+      return { totalSchools: 0, activeSchools: 0, suspendedSchools: 0, mrr: 0, monthlyRevenue }
     }
 
     const totalSchools = schools?.length || 0
@@ -77,10 +114,16 @@ export async function getSaaSDashboardMetrics() {
       }
     })
 
-    return { totalSchools, activeSchools, suspendedSchools, mrr }
+    return { totalSchools, activeSchools, suspendedSchools, mrr, monthlyRevenue }
   } catch (err: any) {
     console.error('Erreur getSaaSDashboardMetrics:', err)
-    return { totalSchools: 0, activeSchools: 0, suspendedSchools: 0, mrr: 0 }
+    return {
+      totalSchools: 0,
+      activeSchools: 0,
+      suspendedSchools: 0,
+      mrr: 0,
+      monthlyRevenue: buildEmptyMonthlySeries().map(({ name, total }) => ({ name, total })),
+    }
   }
 }
 

@@ -24,11 +24,12 @@ const PAYMENT_STATUS_META: Record<string, { label: string; badgeClass: string }>
 }
 
 export default async function AbonnementPage() {
-  try {
-    const supabase = await createClient()
+  const supabase = await createClient()
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) redirect('/connexion')
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/connexion')
+
+  try {
 
     const { data: roleData } = await supabase
       .from('user_school_roles')

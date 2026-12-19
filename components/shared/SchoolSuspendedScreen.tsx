@@ -14,7 +14,7 @@ export function SchoolSuspendedScreen({ schoolName, userRole = 'enseignant' }: P
   return (
     <div className="min-h-screen bg-[var(--color-surface)] flex items-center justify-center p-4">
       <div className="bg-[var(--color-surface-container-lowest)] p-8 md:p-10 rounded-3xl shadow-2xl max-w-lg w-full text-center border border-[var(--color-outline-variant)]">
-        <div className="w-20 h-20 bg-amber-50 dark:bg-amber-950/40 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner border border-amber-200 dark:border-amber-800">
+        <div className="w-20 h-20 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner border border-amber-200">
           <ShieldAlert size={36} strokeWidth={2.2} />
         </div>
         <h2 className="text-2xl font-bold text-[var(--color-on-surface)] mb-2">Établissement temporairement suspendu</h2>

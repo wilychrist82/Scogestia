@@ -49,8 +49,8 @@ export async function generateSchedule(prevState: ActionState, formData: FormDat
   const dueDate = formData.get('dueDate') as string;
   const academicYear = getDynamicAcademicYear();
 
-  if (!label || !amount || !dueDate) {
-    return { error: 'Veuillez remplir les champs obligatoires (libellé, montant, date).' };
+  if (!label || !Number.isFinite(amount) || amount <= 0 || !dueDate) {
+    return { error: 'Veuillez remplir les champs obligatoires avec un montant strictement positif.' };
   }
 
   try {
@@ -240,37 +240,54 @@ export async function sendPaymentReminder(
   daysLate: number,
   label: string
 ) {
-  const supabase = await createClient()
+  try {
+    const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Non authentifié' }
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Non authentifié' }
 
-  const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
+    const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
 
-  const formatCFA = (amount: number) => {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
+    // Vérifier que le parent cible est bien rattaché à un élève de cette école
+    const { data: parentLink } = await supabase
+      .from('parent_student_links')
+      .select('id')
+      .eq('parent_user_id', parentUserId)
+      .eq('school_id', schoolId)
+      .limit(1)
+      .maybeSingle()
+
+    if (!parentLink) {
+      return { error: 'Ce parent n\'est pas rattaché à votre établissement.' }
+    }
+
+    const formatCFA = (amount: number) => {
+      return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
+    }
+
+    const subject = `Relance : Retard de paiement pour ${studentName}`
+    const content = `Bonjour,\n\nSauf erreur de notre part, le paiement de "${label}" pour votre enfant ${studentName} est en retard de ${daysLate} jours.\n\nLe montant restant à payer est de ${formatCFA(amountDue)}.\n\nMerci de bien vouloir régulariser la situation dans les plus brefs délais.\n\nCordialement,\nLa Direction`
+
+    const { error } = await supabase
+      .from('communications')
+      .insert({
+        school_id: schoolId,
+        sender_id: user.id,
+        recipient_type: 'parent',
+        recipient_id: parentUserId,
+        subject,
+        content
+      })
+
+    if (error) {
+      console.error('Erreur lors de l\'envoi de la relance :', error)
+      return { error: 'Erreur lors de l\'envoi de la relance' }
+    }
+
+    return { success: true }
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors de l\'envoi de la relance.' }
   }
-
-  const subject = `Relance : Retard de paiement pour ${studentName}`
-  const content = `Bonjour,\n\nSauf erreur de notre part, le paiement de "${label}" pour votre enfant ${studentName} est en retard de ${daysLate} jours.\n\nLe montant restant à payer est de ${formatCFA(amountDue)}.\n\nMerci de bien vouloir régulariser la situation dans les plus brefs délais.\n\nCordialement,\nLa Direction`
-
-  const { error } = await supabase
-    .from('communications')
-    .insert({
-      school_id: schoolId,
-      sender_id: user.id,
-      recipient_type: 'parent',
-      recipient_id: parentUserId,
-      subject,
-      content
-    })
-
-  if (error) {
-    console.error('Erreur lors de l\'envoi de la relance :', error)
-    return { error: 'Erreur lors de l\'envoi de la relance' }
-  }
-
-  return { success: true }
 }
 
 export async function sendBulkPaymentReminders(
@@ -282,40 +299,59 @@ export async function sendBulkPaymentReminders(
     label: string
   }[]
 ) {
-  const supabase = await createClient()
+  try {
+    const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: 'Non authentifié' }
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'Non authentifié' }
 
-  const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
+    const schoolId = await getActiveSchoolId(ALLOWED_FINANCE_ROLES)
 
-  const formatCFA = (amount: number) => {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
+    const parentIds = Array.from(new Set(reminders.map((r) => r.parentUserId).filter(Boolean)))
+    if (parentIds.length === 0) {
+      return { error: 'Aucune relance à envoyer' }
+    }
+
+    const { data: validLinks } = await supabase
+      .from('parent_student_links')
+      .select('parent_user_id')
+      .eq('school_id', schoolId)
+      .in('parent_user_id', parentIds)
+
+    const allowedParentIds = new Set((validLinks || []).map((l) => l.parent_user_id))
+
+    const formatCFA = (amount: number) => {
+      return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(amount).replace('XOF', 'FCFA')
+    }
+
+    const communications = reminders
+      .filter((r) => allowedParentIds.has(r.parentUserId))
+      .map(reminder => ({
+        school_id: schoolId,
+        sender_id: user.id,
+        recipient_type: 'parent',
+        recipient_id: reminder.parentUserId,
+        subject: `Relance : Retard de paiement pour ${reminder.studentName}`,
+        content: `Bonjour,\n\nSauf erreur de notre part, le paiement de "${reminder.label}" pour votre enfant ${reminder.studentName} est en retard de ${reminder.daysLate} jours.\n\nLe montant restant à payer est de ${formatCFA(reminder.amountDue)}.\n\nMerci de bien vouloir régulariser la situation dans les plus brefs délais.\n\nCordialement,\nLa Direction`
+      }))
+
+    if (communications.length === 0) {
+      return { error: 'Aucune relance valide à envoyer pour cet établissement.' }
+    }
+
+    const { error } = await supabase
+      .from('communications')
+      .insert(communications)
+
+    if (error) {
+      console.error('Erreur lors de l\'envoi des relances massives :', error)
+      return { error: 'Erreur lors de l\'envoi des relances' }
+    }
+
+    return { success: true }
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors de l\'envoi des relances.' }
   }
-
-  const communications = reminders.map(reminder => ({
-    school_id: schoolId,
-    sender_id: user.id,
-    recipient_type: 'parent',
-    recipient_id: reminder.parentUserId,
-    subject: `Relance : Retard de paiement pour ${reminder.studentName}`,
-    content: `Bonjour,\n\nSauf erreur de notre part, le paiement de "${reminder.label}" pour votre enfant ${reminder.studentName} est en retard de ${reminder.daysLate} jours.\n\nLe montant restant à payer est de ${formatCFA(reminder.amountDue)}.\n\nMerci de bien vouloir régulariser la situation dans les plus brefs délais.\n\nCordialement,\nLa Direction`
-  }))
-
-  if (communications.length === 0) {
-    return { error: 'Aucune relance à envoyer' }
-  }
-
-  const { error } = await supabase
-    .from('communications')
-    .insert(communications)
-
-  if (error) {
-    console.error('Erreur lors de l\'envoi des relances massives :', error)
-    return { error: 'Erreur lors de l\'envoi des relances' }
-  }
-
-  return { success: true }
 }
 
 export async function addFeeType(prevState: ActionState, formData: FormData): Promise<ActionState> {

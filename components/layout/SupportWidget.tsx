@@ -85,7 +85,7 @@ export function SupportWidget({
   ]
 
   return (
-    <div className="fixed bottom-6 right-6 z-[8000] flex flex-col items-end gap-3">
+    <div className="fixed bottom-6 right-6 z-[8000] flex flex-col items-end gap-3 print:hidden">
       {/* Panel d'aide (si Tawk pas configuré ou pas encore chargé) */}
       <AnimatePresence>
         {isOpen && !tawkLoaded && (

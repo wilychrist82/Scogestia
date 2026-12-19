@@ -103,6 +103,13 @@ export async function registerSchool(prevState: AuthState, formData: FormData): 
     return { error: 'Veuillez remplir tous les champs.' };
   }
 
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+  const rateLimit = await checkRateLimit(authRateLimit, `register_school_${ip}`);
+  if (!rateLimit.success) {
+    return { error: 'Trop de tentatives d\'inscription. Veuillez réessayer dans quelques minutes.' };
+  }
+
   const supabase = await createClient();
 
   // 1. Inscription de l'utilisateur sur Supabase Auth
@@ -192,6 +199,17 @@ export async function completeOnboarding(prevState: AuthState, formData: FormDat
     return { error: 'Non authentifié. Veuillez vous reconnecter.' };
   }
 
+  // Empêcher la création illimitée d'écoles / essais gratuits par un utilisateur déjà rattaché à une école
+  const { data: existingRoles } = await supabase
+    .from('user_school_roles')
+    .select('id, role')
+    .eq('user_id', user.id)
+    .limit(1);
+
+  if (existingRoles && existingRoles.length > 0 && existingRoles[0].role !== 'super_admin') {
+    return { error: 'Votre compte est déjà rattaché à un établissement existant.' };
+  }
+
   // Appel de la fonction RPC pour créer l'école et le rôle
   const { data: schoolId, error: rpcError } = await supabase.rpc('register_new_school', {
     p_school_name: schoolName,
@@ -262,14 +280,25 @@ export async function logout() {
 }
 
 export async function requestPasswordReset(prevState: AuthState, formData: FormData): Promise<AuthState> {
-  const email = formData.get('email') as string;
+  const email = (formData.get('email') as string || '').trim();
 
   if (!email) {
     return { error: 'Veuillez renseigner votre adresse email.' };
   }
 
   const headerList = await headers();
-  const origin = headerList.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+  const rateLimit = await checkRateLimit(authRateLimit, `reset_pwd_${ip}`);
+  if (!rateLimit.success) {
+    return { error: 'Trop de tentatives. Veuillez réessayer dans quelques minutes.' };
+  }
+
+  const origin = (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    headerList.get('origin') ||
+    'http://localhost:3000'
+  ).replace(/\/$/, '');
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {

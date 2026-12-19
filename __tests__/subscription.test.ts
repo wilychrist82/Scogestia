@@ -103,9 +103,11 @@ describe('SaaS Subscription & Multi-Tenant Entitlements', () => {
 
     const status = await getSchoolSubscriptionStatus(mockSupabase, 'school-suspended');
     expect(status.isExpired).toBe(true);
+    expect(status.isHardBlocked).toBe(true);
     expect(status.isReadOnly).toBe(true);
     expect(status.status).toBe('expired');
     expect(status.daysRemaining).toBe(0);
+    expect(getSubscriptionBannerState(status).variant).toBe('expired');
 
     await expect(assertActiveSubscription(mockSupabase, 'school-suspended')).rejects.toThrow(
       /Abonnement requis/,
@@ -131,8 +133,11 @@ describe('SaaS Subscription & Multi-Tenant Entitlements', () => {
 
     const status = await getSchoolSubscriptionStatus(mockSupabase, 'school-exp');
     expect(status.isExpired).toBe(true);
+    expect(status.isTrialExpired).toBe(true);
+    expect(status.isHardBlocked).toBe(true);
     expect(status.status).toBe('expired');
     expect(status.daysRemaining).toBe(0);
+    expect(getSubscriptionBannerState(status).variant).toBe('expired');
     await expect(assertActiveSubscription(mockSupabase, 'school-exp')).rejects.toThrow(/Abonnement requis/);
   });
 
@@ -279,6 +284,7 @@ describe('SaaS Subscription & Multi-Tenant Entitlements', () => {
     const graceStatus = await getSchoolSubscriptionStatus(mockGrace, 'school-grace');
     expect(graceStatus.status).toBe('grace');
     expect(graceStatus.isInGracePeriod).toBe(true);
+    expect(graceStatus.isHardBlocked).toBe(false);
     expect(graceStatus.isReadOnly).toBe(false);
     expect(graceStatus.graceDaysRemaining).toBe(4);
     expect(getSubscriptionBannerState(graceStatus).variant).toBe('grace');

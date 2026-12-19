@@ -166,7 +166,7 @@ export function ChariowCheckout({
                 <Calendar className="w-3.5 h-3.5" />
                 Nouvelle expiration
               </span>
-              <span className="font-extrabold text-emerald-700 dark:text-emerald-400">
+              <span className="font-extrabold text-emerald-700">
                 {nextExpirationFormatted}
               </span>
             </div>

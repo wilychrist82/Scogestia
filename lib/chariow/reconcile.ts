@@ -14,6 +14,8 @@ import {
   inferPlanDetails,
 } from '@/lib/subscription'
 
+const processedFallbackSaleIds = new Set<string>()
+
 async function applySchoolAndSubscriptionActivation(
   supabase: SupabaseClient,
   params: {
@@ -230,14 +232,33 @@ export async function reconcileChariowPayment(providerSaleId: string, client?: S
 
     const now = new Date()
 
-    const { error: payUpdateError } = await supabase
+    // Verrou atomique anti-double-activation : seule la première requête qui fait passer le statut à 'succeeded' prolonge la licence
+    const updateQuery = supabase
       .from('saas_payments')
       .update({ status: 'succeeded', updated_at: now.toISOString() })
       .eq('id', payment.id)
 
+    let claimedRows: Array<{ id?: string }> | null = null
+    let payUpdateError: { message?: string } | null = null
+
+    if (typeof (updateQuery as any).neq === 'function') {
+      const atomicRes = await (updateQuery as any).neq('status', 'succeeded').select('id')
+      claimedRows = atomicRes?.data ?? null
+      payUpdateError = atomicRes?.error ?? null
+    } else {
+      const simpleRes = await updateQuery
+      payUpdateError = simpleRes?.error ?? null
+      claimedRows = payUpdateError ? null : [{ id: payment.id }]
+    }
+
     if (payUpdateError) {
       console.error('Erreur mise à jour saas_payments:', payUpdateError)
       return false
+    }
+
+    // Une requête concurrente (webhook + page retour simultanés) a déjà traité ce paiement : idempotence garantie
+    if (Array.isArray(claimedRows) && claimedRows.length === 0) {
+      return true
     }
 
     await applySchoolAndSubscriptionActivation(supabase, {
@@ -284,6 +305,10 @@ export async function reconcilePendingCheckoutToken(
   },
 ): Promise<boolean> {
   const { saleId, schoolId, planName, expectedAmount, planPriceId } = params
+
+  if (processedFallbackSaleIds.has(saleId)) {
+    return true
+  }
 
   let sale: {
     status?: string
@@ -332,10 +357,17 @@ export async function reconcilePendingCheckoutToken(
     console.warn('Upsert saas_payments fallback ignoré:', upsertErr.message)
   }
 
-  return applySchoolAndSubscriptionActivation(supabase, {
+  const activated = await applySchoolAndSubscriptionActivation(supabase, {
     schoolId,
     planName,
     planPriceId: planPriceId || null,
     now,
   })
+  if (activated) {
+    if (processedFallbackSaleIds.size > 500) {
+      processedFallbackSaleIds.clear()
+    }
+    processedFallbackSaleIds.add(saleId)
+  }
+  return activated
 }

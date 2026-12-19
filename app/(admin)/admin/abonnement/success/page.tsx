@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle2, Clock, AlertTriangle } from 'lucide-react'
 import { resolveChariowReturnSaleId } from '@/lib/chariow/api'
 
-export default function AbonnementSuccessPage() {
+function AbonnementSuccessContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const saleId = resolveChariowReturnSaleId(searchParams)
@@ -139,5 +139,19 @@ export default function AbonnementSuccessPage() {
 
       </div>
     </div>
+  )
+}
+
+export default function AbonnementSuccessPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-80px)]">
+          <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
+        </div>
+      }
+    >
+      <AbonnementSuccessContent />
+    </Suspense>
   )
 }

@@ -22,6 +22,8 @@ export { addMonthsSafe }
 
 export type SubscriptionStatus = {
   isExpired: boolean
+  isTrialExpired: boolean
+  isHardBlocked: boolean
   isInGracePeriod: boolean
   graceDaysRemaining: number
   isReadOnly: boolean
@@ -128,6 +130,8 @@ export async function getSchoolSubscriptionStatus(
     const planDef = PLAN_DEFINITIONS[partial.planKey]
     return {
       isExpired: false,
+      isTrialExpired: false,
+      isHardBlocked: false,
       isInGracePeriod: false,
       graceDaysRemaining: 0,
       isReadOnly: false,
@@ -162,6 +166,8 @@ export async function getSchoolSubscriptionStatus(
       planKey: 'standard',
       status: 'expired',
       isExpired: true,
+      isTrialExpired: false,
+      isHardBlocked: true,
       isReadOnly: true,
       daysRemaining: 0,
       planName: 'Plan Standard',
@@ -208,6 +214,8 @@ export async function getSchoolSubscriptionStatus(
       planKey: schoolPlanDefaults.planKey,
       status: 'expired',
       isExpired: true,
+      isTrialExpired: false,
+      isHardBlocked: true,
       isReadOnly: true,
       daysRemaining: 0,
       planName: schoolPlan,
@@ -259,18 +267,21 @@ export async function getSchoolSubscriptionStatus(
       const meta = inferPlanDetails(resolvedPlanName)
       const resolvedMaxStudents = limitOverride ?? meta.maxStudents
       const isTrial = subStatusRaw === 'trial'
+      const looksLikeTrialPlan = /\b(essai|trial)\b/i.test(resolvedPlanName || '')
 
       if (subStatusRaw === 'expired') {
         const endMs = effectiveEndIso ? new Date(effectiveEndIso).getTime() : NaN
         const msPast = Number.isFinite(endMs) ? Math.max(0, nowMs - endMs) : LICENSE_GRACE_PERIOD_DAYS * 86400_000 + 1
         const graceWindowMs = LICENSE_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000
-        if (!isTrial && Number.isFinite(endMs) && msPast > 0 && msPast <= graceWindowMs) {
+        if (!isTrial && !looksLikeTrialPlan && Number.isFinite(endMs) && msPast > 0 && msPast <= graceWindowMs) {
           const graceDaysRemaining = Math.max(1, Math.ceil((graceWindowMs - msPast) / 86400_000))
           return buildResult({
             planKey: meta.planKey,
             billingPeriod: meta.periode,
             status: 'grace',
             isExpired: true,
+            isTrialExpired: false,
+            isHardBlocked: false,
             isInGracePeriod: true,
             graceDaysRemaining,
             isReadOnly: false,
@@ -290,6 +301,8 @@ export async function getSchoolSubscriptionStatus(
           billingPeriod: meta.periode,
           status: 'expired',
           isExpired: true,
+          isTrialExpired: looksLikeTrialPlan,
+          isHardBlocked: looksLikeTrialPlan,
           isInGracePeriod: false,
           graceDaysRemaining: 0,
           isReadOnly: true,
@@ -311,13 +324,15 @@ export async function getSchoolSubscriptionStatus(
             const msPast = Math.abs(msRemaining)
             const graceWindowMs = LICENSE_GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000
 
-            // Fin d'essai gratuit de 14 jours => expiré (paywall)
+            // Fin d'essai gratuit de 14 jours => expiré (paywall bloquant hors /admin/abonnement)
             if (isTrial) {
               return buildResult({
                 planKey: meta.planKey,
                 billingPeriod: meta.periode,
                 status: 'expired',
                 isExpired: true,
+                isTrialExpired: true,
+                isHardBlocked: true,
                 isInGracePeriod: false,
                 graceDaysRemaining: 0,
                 isReadOnly: true,
@@ -455,7 +470,7 @@ export function getSubscriptionBannerState(
   subStatus: Pick<
     SubscriptionStatus,
     'isExpired' | 'daysRemaining' | 'status' | 'isInGracePeriod' | 'graceDaysRemaining' | 'isReadOnly'
-  >,
+  > & { isTrialExpired?: boolean; isHardBlocked?: boolean },
 ): SubscriptionBannerState {
   if (subStatus.isInGracePeriod) {
     const gDays = Math.max(1, subStatus.graceDaysRemaining)
@@ -465,6 +480,16 @@ export function getSubscriptionBannerState(
       variant: 'grace',
       message: `Votre licence est expirée. Période de grâce active : ${gDays} ${dayWord} restant(s) avant le passage en lecture seule.`,
       ctaLabel: 'Renouveler',
+    }
+  }
+
+  if (subStatus.isTrialExpired || subStatus.isHardBlocked) {
+    return {
+      showBanner: true,
+      variant: 'expired',
+      message:
+        "Votre période d'essai ou abonnement a expiré. Veuillez souscrire à un abonnement afin de poursuivre correctement l'utilisation.",
+      ctaLabel: "S'abonner",
     }
   }
 

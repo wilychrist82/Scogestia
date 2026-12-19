@@ -118,7 +118,6 @@ export function CommunicationManager({ currentUserId, classes, students, teacher
   const [selectedClass, setSelectedClass] = useState('')
   const [selectedParent, setSelectedParent] = useState(initialStudentId || '')
   const [selectedEnseignant, setSelectedEnseignant] = useState('')
-  const [sendSmsOption, setSendSmsOption] = useState(false)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
 
   const [isPending, startTransition] = useTransition()
@@ -152,7 +151,6 @@ export function CommunicationManager({ currentUserId, classes, students, teacher
     if (recipientType === 'class') formData.append('selectedClass', selectedClass)
     if (recipientType === 'parent') formData.append('selectedParent', selectedParent)
     if (recipientType === 'enseignant') formData.append('selectedEnseignant', selectedEnseignant)
-    if (sendSmsOption) formData.append('sendSms', 'true')
     if (payload.audioUrl) formData.append('audioUrl', payload.audioUrl)
     if (payload.fileUrl) formData.append('fileUrl', payload.fileUrl)
     if (payload.fileType) formData.append('fileType', payload.fileType)
@@ -296,7 +294,7 @@ export function CommunicationManager({ currentUserId, classes, students, teacher
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-100 ring-1 ring-white/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-sky-300 animate-pulse" />
-                  Messagerie directe & SMS
+                  Messagerie directe &amp; Notifications Push
                 </span>
               </div>
               <h1 className="mt-1 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
@@ -517,22 +515,15 @@ export function CommunicationManager({ currentUserId, classes, students, teacher
                 </div>
               </div>
 
-              {/* SMS uniquement pour les parents */}
+              {/* Badge Notifications Push temps réel */}
               {(recipientType === 'all' || recipientType === 'class' || recipientType === 'parent') && (
-                <label
-                  htmlFor="sendSms"
-                  title="Envoyer aussi par SMS (coûts applicables)"
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-900 ring-1 ring-inset ring-slate-300 transition-colors hover:bg-white hover:ring-emerald-600"
+                <div
+                  title="Les parents reçoivent automatiquement une notification push sonore dans leur application Scogestia (sans frais SMS)"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-200"
                 >
-                  <input
-                    type="checkbox"
-                    id="sendSms"
-                    checked={sendSmsOption}
-                    onChange={(e) => setSendSmsOption(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-400 text-emerald-700 focus:ring-emerald-600"
-                  />
-                  <span><span className="hidden sm:inline">Envoyer aussi par </span>SMS<span className="hidden xl:inline"> (coûts applicables)</span></span>
-                </label>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Push temps réel <span className="hidden sm:inline">inclus</span></span>
+                </div>
               )}
             </div>
 

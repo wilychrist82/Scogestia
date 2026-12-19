@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { authRateLimit, checkRateLimit } from '@/lib/ratelimit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ALL_STAFF_ROLES } from '@/lib/roles'
+import { assertSchoolWritable } from '@/lib/subscription'
 
 // Fonction cryptographiquement sûre pour générer un code alphanumérique aléatoire
 function generateRandomCode(length: number = 6): string {
@@ -48,6 +49,12 @@ export async function generateParentCode(studentId: string): Promise<{ code?: st
 
   if (!staffRole) {
     return { error: 'Action réservée au personnel autorisé de cet établissement.' }
+  }
+
+  try {
+    await assertSchoolWritable(supabase, student.school_id)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
   }
 
   // Vérifier si un code actif existe déjà
@@ -118,56 +125,12 @@ export async function activateParentAccount(prevState: any, formData: FormData):
   const supabase = await createClient()
   const adminClient = createAdminClient()
 
-  // 1. Inscrire l'utilisateur (Supabase)
-  const isEmail = identifier.includes('@')
-  const signUpOptions = isEmail 
-    ? { email: identifier, password } 
-    : { phone: identifier, password }
-
-  let parentUserId: string | undefined = undefined
-
-  // 1. Tenter la connexion en premier (si le parent existe déjà)
-  const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword(signUpOptions)
-
-  if (signInError) {
-    // Si la connexion échoue (identifiants invalides = n'existe pas ou mauvais mot de passe)
-    // Tentons de créer le compte avec auto-confirmation
-    const { data: newUserData, error: createUserError } = await adminClient.auth.admin.createUser({
-      ...signUpOptions,
-      email_confirm: true,
-      phone_confirm: true
-    })
-
-    if (createUserError) {
-      // S'il existe déjà mais mauvais mot de passe, createUser échouera avec 'already registered'
-      if (createUserError.message.includes('already registered')) {
-        return { error: 'Ce numéro de téléphone est déjà enregistré avec un autre mot de passe.' }
-      }
-      return { error: `Erreur d'inscription: ${createUserError.message}` }
-    }
-
-    // Le compte est créé et confirmé, on le connecte
-    const { data: newSignInData, error: newSignInError } = await supabase.auth.signInWithPassword(signUpOptions)
-    if (newSignInError) {
-      return { error: `Erreur de connexion automatique: ${newSignInError.message}` }
-    }
-    parentUserId = newSignInData.user?.id
-  } else {
-    // Il existait déjà et le mot de passe est bon
-    parentUserId = signInData.user?.id
-  }
-
-  if (!parentUserId) {
-    return { error: 'Erreur inattendue lors de la récupération du compte.' }
-  }
-
-  // 2. Consommer le code manuellement via l'Admin Client (contourne le bug RPC "ambiguous column")
-  
-  // A. Trouver l'invitation valide
+  // 1. Vérifier la validité du code d'invitation AVANT toute création/confirmation de compte Auth
+  const cleanCode = code.trim().toUpperCase()
   const { data: inv, error: invError } = await adminClient
     .from('parent_invitation_codes')
     .select('*')
-    .eq('code', code.toUpperCase())
+    .eq('code', cleanCode)
     .is('used_at', null)
     .gt('expires_at', new Date().toISOString())
     .maybeSingle()
@@ -176,15 +139,55 @@ export async function activateParentAccount(prevState: any, formData: FormData):
     return { error: 'Le code d\'activation est invalide, expiré ou déjà utilisé.' }
   }
 
-  // B. Marquer comme utilisé
-  const { error: markUsedError } = await adminClient
+  // 2. Inscrire ou connecter le parent (Supabase)
+  const isEmail = identifier.includes('@')
+  const signUpOptions = isEmail 
+    ? { email: identifier, password } 
+    : { phone: identifier, password }
+
+  let parentUserId: string | undefined = undefined
+
+  // Tenter la connexion en premier (si le parent existe déjà)
+  const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword(signUpOptions)
+
+  if (signInError) {
+    const { data: newUserData, error: createUserError } = await adminClient.auth.admin.createUser({
+      ...signUpOptions,
+      email_confirm: true,
+      phone_confirm: true
+    })
+
+    if (createUserError) {
+      if (createUserError.message.includes('already registered')) {
+        return { error: 'Ce numéro de téléphone est déjà enregistré avec un autre mot de passe.' }
+      }
+      return { error: `Erreur d'inscription: ${createUserError.message}` }
+    }
+
+    const { data: newSignInData, error: newSignInError } = await supabase.auth.signInWithPassword(signUpOptions)
+    if (newSignInError) {
+      return { error: `Erreur de connexion automatique: ${newSignInError.message}` }
+    }
+    parentUserId = newSignInData.user?.id || newUserData.user?.id
+  } else {
+    parentUserId = signInData.user?.id
+  }
+
+  if (!parentUserId) {
+    return { error: 'Erreur inattendue lors de la récupération du compte.' }
+  }
+
+  // 3. Marquer le code comme utilisé de façon atomique (anti-race-condition)
+  const { data: claimedInv, error: markUsedError } = await adminClient
     .from('parent_invitation_codes')
     .update({ used_at: new Date().toISOString() })
     .eq('id', inv.id)
+    .is('used_at', null)
+    .select('id')
 
-  if (markUsedError) {
+  if (markUsedError || !claimedInv || claimedInv.length === 0) {
     console.error("Erreur mise à jour used_at:", markUsedError)
-    return { error: "Erreur lors de la validation de l'invitation." }
+    return { error: "Ce code d'activation a déjà été utilisé ou est invalide." }
   }
 
   // C. Lier le parent à l'étudiant
@@ -234,6 +237,13 @@ export async function linkChildWithCode(code: string): Promise<{ error?: string,
     return { error: 'Votre session a expiré. Veuillez vous reconnecter.' }
   }
 
+  const headerList = await headers()
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1'
+  const rateLimit = await checkRateLimit(authRateLimit, `link_child_${user.id}_${ip}`)
+  if (!rateLimit.success) {
+    return { error: 'Trop de tentatives. Veuillez réessayer dans quelques minutes.' }
+  }
+
   const adminClient = createAdminClient()
 
   // 1. Trouver l'invitation valide (avec adminClient et repli supabase)
@@ -257,16 +267,8 @@ export async function linkChildWithCode(code: string): Promise<{ error?: string,
     console.error('Erreur recherche invitation:', invError)
   }
 
-  if (!inv) {
-    return { error: `Code "${cleanCode}" introuvable. Veuillez vérifier le code affiché sur la fiche de l'élève.` }
-  }
-
-  if (inv.used_at) {
-    return { error: `Ce code a déjà été utilisé le ${new Date(inv.used_at).toLocaleDateString('fr-FR')}.` }
-  }
-
-  if (new Date(inv.expires_at) < new Date()) {
-    return { error: 'Ce code d\'activation a expiré. Demandez un nouveau code à l\'administration.' }
+  if (!inv || inv.used_at || new Date(inv.expires_at) < new Date()) {
+    return { error: "Code d'activation invalide, expiré ou déjà utilisé. Veuillez vérifier auprès de l'administration." }
   }
 
   // 2. Vérifier si l'élève est déjà lié à ce parent
@@ -311,15 +313,17 @@ export async function linkChildWithCode(code: string): Promise<{ error?: string,
       return { error: 'Impossible de lier l\'élève. Veuillez réessayer.' }
     }
   } else {
-    // 5. Marquer le code comme consommé
-    const { error: markUsedError } = await adminClient
+    // 5. Marquer le code comme consommé de manière atomique
+    const { data: claimedCode, error: markUsedError } = await adminClient
       .from('parent_invitation_codes')
       .update({ used_at: new Date().toISOString() })
       .eq('id', inv.id)
+      .is('used_at', null)
+      .select('id')
 
-    if (markUsedError) {
+    if (markUsedError || !claimedCode || claimedCode.length === 0) {
       console.error('Erreur consommation code:', markUsedError)
-      return { error: 'Impossible de valider ce code d\'activation.' }
+      return { error: 'Impossible de valider ce code d\'activation (déjà utilisé).' }
     }
 
     // 6. S'assurer que le rôle parent existe pour cette école
@@ -395,6 +399,12 @@ export async function sendParentPasswordReset(parentUserId: string, studentId: s
     return { error: 'Action réservée aux administrateurs de l\'établissement.' }
   }
 
+  try {
+    await assertSchoolWritable(supabase, student.school_id)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
+
   const rateLimit = await checkRateLimit(authRateLimit, `parent_reset_${user.id}_${parentUserId}`)
   if (!rateLimit.success) {
     return { error: 'Trop de demandes. Veuillez réessayer plus tard.' }
@@ -420,7 +430,7 @@ export async function sendParentPasswordReset(parentUserId: string, studentId: s
   }
 
   const headerList = await headers()
-  const origin = headerList.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+  const origin = process.env.NEXT_PUBLIC_SITE_URL || headerList.get('origin') || 'http://localhost:3000'
   const { error: resetError } = await supabase.auth.resetPasswordForEmail(parentEmail, {
     redirectTo: `${origin}/api/auth/callback?next=/nouveau-mot-de-passe`,
   })
@@ -470,6 +480,12 @@ export async function unlinkParentFromStudent(linkId: string, studentId: string)
 
   if (!roleData) {
     return { error: 'Accès non autorisé pour cette école.' }
+  }
+
+  try {
+    await assertSchoolWritable(adminClient, link.school_id)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
   }
 
   // 3. Supprimer avec filtrage strict sur l'ID et l'école
@@ -534,11 +550,18 @@ export async function createDirectParentAccess(studentId: string, identifier: st
     return { error: 'Action non autorisée pour cet établissement.' }
   }
 
+  try {
+    await assertSchoolWritable(supabase, student.school_id)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
+
   const cleanId = identifier.trim().replace(/\s+/g, '')
   const isEmail = cleanId.includes('@')
+  const normalizedPhone = cleanId.startsWith('+') ? cleanId : `+${cleanId}`
   const userCredentials = isEmail
     ? { email: cleanId, password, email_confirm: true, user_metadata: { full_name: fullName || 'Parent' } }
-    : { phone: cleanId.startsWith('+') ? cleanId : cleanId, password, phone_confirm: true, user_metadata: { full_name: fullName || 'Parent' } }
+    : { phone: normalizedPhone, password, phone_confirm: true, user_metadata: { full_name: fullName || 'Parent' } }
 
   const adminClient = createAdminClient()
   const { data: newUserData, error: createError } = await adminClient.auth.admin.createUser(userCredentials)

@@ -73,7 +73,7 @@ export function HomeworkList({
             
             {hw.attachment_url && (
               <a 
-                href={hw.attachment_url.startsWith('http') ? hw.attachment_url : `${process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://juhlayflzogtomarshpx.supabase.co'}/storage/v1/object/public/homework-attachments/${hw.attachment_url}`}
+                href={hw.attachment_url.startsWith('http') ? hw.attachment_url : `${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/storage/v1/object/public/homework-attachments/${hw.attachment_url}`}
                 target="_blank" 
                 rel="noreferrer" 
                 className="flex items-center justify-center gap-2 w-full py-2.5 mt-2 bg-gradient-to-r from-[#e8f0fe] to-[#f3e8fd] text-[var(--color-primary)] rounded-lg font-semibold text-sm hover:opacity-90 transition-opacity"

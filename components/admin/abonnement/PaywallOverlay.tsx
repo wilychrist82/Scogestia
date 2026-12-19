@@ -15,16 +15,16 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-300">
-      <div className="w-full max-w-3xl bg-[var(--color-surface-container-lowest)] rounded-3xl border border-red-200/60 dark:border-red-900/40 shadow-2xl p-6 sm:p-10 relative overflow-hidden">
+      <div className="w-full max-w-3xl bg-[var(--color-surface-container-lowest)] rounded-3xl border border-red-200/80 shadow-2xl p-6 sm:p-10 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-80 h-80 bg-red-500/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl -ml-20 -mb-20 pointer-events-none" />
 
         <div className="relative z-10 text-center max-w-xl mx-auto mb-8">
-          <div className="w-20 h-20 mx-auto rounded-3xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-center justify-center text-red-600 shadow-inner mb-6">
+          <div className="w-20 h-20 mx-auto rounded-3xl bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shadow-inner mb-6">
             <ShieldAlert size={38} strokeWidth={2.2} />
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-300 text-xs font-bold uppercase tracking-wider mb-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold uppercase tracking-wider mb-3">
             <Lock size={13} />
             <span>Accès suspendu • Abonnement requis</span>
           </div>
@@ -40,7 +40,7 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
             souscrire à un abonnement afin de poursuivre correctement l&apos;utilisation de la plateforme (élèves, notes, bulletins, caisse et rapports).
           </p>
 
-          <div className="mt-4 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+          <div className="mt-4 p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-emerald-900 font-medium">
             <strong>Vos données sont protégées :</strong> Tous vos élèves, inscriptions et notes déjà saisis restent sauvegardés et seront immédiatement réactivés dès votre paiement.
           </div>
         </div>
@@ -51,7 +51,7 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="font-bold text-sm text-[var(--color-on-surface)]">Plan Standard</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-semibold text-[var(--color-on-surface-variant)]">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 font-semibold text-slate-700">
                   Petites écoles
                 </span>
               </div>
@@ -65,17 +65,17 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                  <span>Notes, bulletins, présences &amp; reçus auto</span>
+                  <span>Notes, bulletins, devoirs, présences &amp; reçus auto</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                  <span>Portail Parents (notes &amp; absences)</span>
+                  <span>Portail Parents, Push, RH/Paie &amp; analytics</span>
                 </li>
               </ul>
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl border-2 border-emerald-500/70 bg-emerald-50/20 dark:bg-emerald-950/20 flex flex-col justify-between relative overflow-hidden">
+          <div className="p-5 rounded-2xl border-2 border-emerald-500/70 bg-emerald-50/40 flex flex-col justify-between relative overflow-hidden">
             <div className="absolute top-2 right-2 text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white px-2 py-0.5 rounded-full">
               Recommandé
             </div>
@@ -84,7 +84,7 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
                 <Sparkles size={14} className="text-amber-500" />
                 <span className="font-bold text-sm text-[var(--color-on-surface)]">Plan Pro</span>
               </div>
-              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-3">
+              <p className="text-xs font-semibold text-emerald-700 mb-3">
                 Mensuel ou Annuel (2 mois offerts)
               </p>
               <ul className="space-y-2 text-xs text-[var(--color-on-surface-variant)]">
@@ -94,11 +94,11 @@ export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                  <span>Cartes scolaires, Devoirs, RH/Paie &amp; Analytics</span>
+                  <span>Génération automatique des <strong>cartes scolaires</strong></span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                  <span>Notifications push dans l&apos;application &amp; WhatsApp</span>
+                  <span>Multi-campus, formation équipe &amp; support WhatsApp</span>
                 </li>
               </ul>
             </div>

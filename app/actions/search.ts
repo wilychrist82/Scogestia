@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { ADMIN_SPACE_ROLES } from '@/lib/roles'
 
 export type SearchResult = {
   id: string
@@ -10,8 +11,18 @@ export type SearchResult = {
   type: 'student' | 'invoice' | 'staff' | 'class'
 }
 
+function sanitizeSearchToken(raw: string): string {
+  return raw
+    .trim()
+    .slice(0, 80)
+    .replace(/[,()\\*%]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export async function globalSearch(query: string, overrideRole?: string): Promise<SearchResult[]> {
-  if (!query || query.length < 2) return []
+  const cleanQuery = sanitizeSearchToken(query || '')
+  if (cleanQuery.length < 2) return []
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -27,11 +38,19 @@ export async function globalSearch(query: string, overrideRole?: string): Promis
   const schoolId = roleData?.school_id
   if (!schoolId) return []
 
-  const role = overrideRole || roleData.role
-  const isEnseignant = role === 'enseignant'
+  // Ne jamais faire confiance à `overrideRole` pour élargir les droits :
+  // seul un utilisateur admin peut éventuellement restreindre la vue au mode enseignant.
+  const actualRole = roleData.role
+  const isAdminSpace = (ADMIN_SPACE_ROLES as readonly string[]).includes(actualRole) || actualRole === 'super_admin'
+  const isEnseignant = actualRole === 'enseignant' || (isAdminSpace && overrideRole === 'enseignant')
+
+  if (!isEnseignant && !isAdminSpace) {
+    // Les parents et rôles non autorisés n'ont pas accès à la recherche globale de l'établissement
+    return []
+  }
 
   const results: SearchResult[] = []
-  const searchQuery = `%${query}%`
+  const searchQuery = `%${cleanQuery}%`
 
   // ── ESPACE ENSEIGNANT : RECHERCHE STRICTEMENT RESTREINTE AUX ÉLÈVES DE SES CLASSES ──
   if (isEnseignant) {
@@ -143,7 +162,7 @@ export async function globalSearch(query: string, overrideRole?: string): Promis
         id: c.id,
         title: c.name,
         subtitle: `Classe`,
-        href: `/admin/classes`,
+        href: `/admin/classes/${c.id}`,
         type: 'class'
       })
     })

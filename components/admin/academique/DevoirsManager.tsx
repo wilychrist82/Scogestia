@@ -263,7 +263,7 @@ export function DevoirsManager({ homeworks, classes, subjects, students = [] }: 
                     </p>
                     <div className="flex gap-2 mt-auto">
                       {hw.attachment_url && (
-                        <a href={hw.attachment_url.startsWith('http') ? hw.attachment_url : `https://mxttnddswkntrryshqzl.supabase.co/storage/v1/object/public/homework-attachments/${hw.attachment_url}`} target="_blank" rel="noreferrer" className="flex-1 bg-[#f0f4ff] text-[var(--color-primary)] border border-[#cce0ff] hover:bg-[#e0edff] py-2 rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1">
+                        <a href={hw.attachment_url.startsWith('http') ? hw.attachment_url : `${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/storage/v1/object/public/homework-attachments/${hw.attachment_url}`} target="_blank" rel="noreferrer" className="flex-1 bg-[#f0f4ff] text-[var(--color-primary)] border border-[#cce0ff] hover:bg-[#e0edff] py-2 rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1">
                           <Paperclip className="w-4 h-4" /> Pièce jointe
                         </a>
                       )}
@@ -548,7 +548,7 @@ export function DevoirsManager({ homeworks, classes, subjects, students = [] }: 
 
               {selectedHomework.attachment_url && (
                 <div className="mt-4 pt-4 border-t border-[var(--color-outline-variant)]">
-                  <a href={selectedHomework.attachment_url.startsWith('http') ? selectedHomework.attachment_url : `https://mxttnddswkntrryshqzl.supabase.co/storage/v1/object/public/homework-attachments/${selectedHomework.attachment_url}`} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 w-full bg-[#f0f4ff] text-[var(--color-primary)] border border-[#cce0ff] hover:bg-[#e0edff] py-2.5 rounded-lg text-sm font-semibold transition-colors">
+                  <a href={selectedHomework.attachment_url.startsWith('http') ? selectedHomework.attachment_url : `${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/storage/v1/object/public/homework-attachments/${selectedHomework.attachment_url}`} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 w-full bg-[#f0f4ff] text-[var(--color-primary)] border border-[#cce0ff] hover:bg-[#e0edff] py-2.5 rounded-lg text-sm font-semibold transition-colors">
                     <Download className="w-4 h-4" /> Télécharger la pièce jointe
                   </a>
                 </div>

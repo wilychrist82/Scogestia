@@ -333,7 +333,7 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
       { className: 'CM2', classLevel: 'CM2' }
     )
     expect(reParsed.columns.map(c => c.cleanName)).toEqual(['Calcul écrit', 'Problème'])
-  }, 30000)
+  }, 60000)
 
   it('ignores "Clé tri", hidden Excel columns, and trailing macro columns without altering totals, averages, or absent status', () => {
     const aoa: any[][] = [

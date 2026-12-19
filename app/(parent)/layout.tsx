@@ -36,10 +36,10 @@ export default async function ParentLayout({
     return <UnauthorizedAccess role="parent" />
   }
 
-  // Vérifier si l'établissement est actif
+  // Vérifier si l'établissement est actif (ne pas bloquer les parents pendant la période de grâce 7j ni en consultation lecture seule)
   if (roleData.school_id) {
     const subStatus = await getSchoolSubscriptionStatus(supabase, roleData.school_id)
-    if (subStatus.isExpired) {
+    if (subStatus.isHardBlocked) {
       const schoolJoin = roleData.schools as unknown as { name: string } | { name: string }[] | null
       const school = Array.isArray(schoolJoin) ? schoolJoin[0] ?? null : schoolJoin
       const schoolName = school?.name || 'Votre établissement'
@@ -60,7 +60,7 @@ export default async function ParentLayout({
         <ParentHeader fullName={roleData.full_name} userAvatar={userAvatar} />
 
         {/* Contenu principal avec padding bottom pour la nav fixe */}
-        <main 
+        <main
           className="flex-1 bg-[#f4f7f6] overflow-y-auto scrollbar-light"
           style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
         >

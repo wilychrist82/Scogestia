@@ -15,6 +15,26 @@ type NotificationParams = {
 
 export async function sendNotification(params: NotificationParams) {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    return { success: false, error: 'Non authentifié.' }
+  }
+
+  // Vérifier que l'utilisateur connecté appartient bien à cet établissement (ou est super admin)
+  const [{ data: isSuperAdmin }, { data: membership }] = await Promise.all([
+    supabase.rpc('is_super_admin'),
+    supabase
+      .from('user_school_roles')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('school_id', params.schoolId)
+      .limit(1)
+      .maybeSingle(),
+  ])
+
+  if (!isSuperAdmin && !membership) {
+    return { success: false, error: 'Accès non autorisé pour cet établissement.' }
+  }
 
   try {
     await assertSchoolWritable(supabase, params.schoolId)
@@ -95,7 +115,7 @@ export async function removeDeviceToken(fcmToken?: string) {
 
     const adminClient = await createAdminClient()
     if (fcmToken) {
-      await adminClient.from('user_devices').delete().eq('fcm_token', fcmToken)
+      await adminClient.from('user_devices').delete().eq('fcm_token', fcmToken).eq('user_id', user.id)
     } else {
       await adminClient.from('user_devices').delete().eq('user_id', user.id)
     }

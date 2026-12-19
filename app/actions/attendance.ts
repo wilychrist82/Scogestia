@@ -148,6 +148,8 @@ export async function submitAbsenceJustification(
       }
     }
 
+    await assertSchoolWritable(adminClient, record.school_id)
+
     const nextStatus = record.status === 'absent' ? 'absent_justifie' : record.status
 
     // 3. Mettre à jour le motif de justification (avec fallback si la colonne justification n'est pas encore migrée)
@@ -187,7 +189,7 @@ export async function submitAbsenceJustification(
         user_id: a.user_id,
         school_id: record.school_id,
         title: `Justification d'absence — ${studentName}`,
-        body: `Motif transmis pour le ${formattedDate} : "${cleanText}"`,
+        message: `Motif transmis pour le ${formattedDate} : "${cleanText}"`,
         type: 'attendance',
         is_read: false,
       }))

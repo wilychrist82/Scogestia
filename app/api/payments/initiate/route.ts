@@ -49,8 +49,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Non autorisé à payer pour cet élève.' }, { status: 403 })
     }
 
-    // 3. Vérifier la disponibilité de la passerelle Mobile Money
-    // Tant que l'API CinetPay / Chariow n'est pas configurée, les paiements se font main à main à la caisse.
+    // 3. Vérifier la disponibilité de la passerelle Mobile Money (Chariow)
+    // Tant que la passerelle Chariow scolaire n'est pas configurée, les paiements se font main à main à la caisse.
     // IMPORTANT : On n'insère JAMAIS de ligne dans `payments` avant la confirmation effective du paiement.
     const CHARIOW_API_KEY = process.env.CHARIOW_API_KEY
     const CHARIOW_PRODUCT_ID = process.env.CHARIOW_PRODUCT_ID

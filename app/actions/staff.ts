@@ -1,11 +1,14 @@
 'use server'
 
+import crypto from 'crypto'
+import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { sortClasses } from '@/lib/classes'
 import { assertSchoolWritable } from '@/lib/subscription'
 import { canonicalClassKey } from '@/lib/student-import-utils'
+import { authRateLimit, checkRateLimit } from '@/lib/ratelimit'
 import {
   formatStaffFullName,
   formatStaffRoleLabel,
@@ -23,7 +26,20 @@ export type ActionState = {
   code?: string;
 } | null;
 
-async function getActiveSchoolId(requireAdmin = true) {
+const ALLOWED_STAFF_ASSIGNABLE_ROLES = new Set([
+  'enseignant',
+  'comptable',
+  'secretaire',
+  'directeur',
+  'censeur',
+  'surveillant',
+  'conseiller',
+  'admin',
+])
+
+const PRIVILEGED_STAFF_ROLES = new Set(['admin', 'directeur'])
+
+async function getActiveSchoolContext(requireAdmin = true) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Non authentifié');
@@ -45,7 +61,16 @@ async function getActiveSchoolId(requireAdmin = true) {
   if (requireAdmin) {
     await assertSchoolWritable(supabase, roleData.school_id);
   }
-  return roleData.school_id;
+  return {
+    school_id: roleData.school_id as string,
+    actorRole: roleData.role as string,
+    actorUserId: user.id,
+  };
+}
+
+async function getActiveSchoolId(requireAdmin = true) {
+  const ctx = await getActiveSchoolContext(requireAdmin);
+  return ctx.school_id;
 }
 
 export async function inviteStaff(prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -59,6 +84,9 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
   if (!fullName || !role) {
     return { error: 'Veuillez remplir les champs obligatoires (nom, rôle).' };
   }
+  if (!ALLOWED_STAFF_ASSIGNABLE_ROLES.has(role)) {
+    return { error: 'Rôle invalide ou non autorisé.' };
+  }
 
   // Identifier for user
   const identifier = email || phone;
@@ -67,7 +95,10 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
   }
 
   try {
-    const school_id = await getActiveSchoolId();
+    const { school_id, actorRole } = await getActiveSchoolContext(true);
+    if (PRIVILEGED_STAFF_ROLES.has(role) && !['admin', 'super_admin'].includes(actorRole)) {
+      return { error: "Seul l'administrateur principal peut attribuer un rôle de direction ou d'administrateur." };
+    }
     const serviceClient = createServiceRoleClient();
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -154,7 +185,7 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
       while (!isUnique) {
         code = '';
         for (let i = 0; i < 6; i++) {
-          code += chars.charAt(Math.floor(Math.random() * chars.length));
+          code += chars.charAt(crypto.randomInt(0, chars.length));
         }
         const { count } = await serviceClient
           .from('staff_invitation_codes')
@@ -222,23 +253,43 @@ export async function inviteStaff(prevState: ActionState, formData: FormData): P
 }
 
 export async function activateStaffAccount(prevState: any, formData: FormData): Promise<{ error?: string, success?: boolean }> {
-  const identifier = formData.get('identifier') as string;
-  const code = formData.get('code') as string;
+  const identifier = (formData.get('identifier') as string || '').trim();
+  const code = (formData.get('code') as string || '').trim().toUpperCase();
   const password = formData.get('password') as string;
 
   if (!identifier || !code || !password) {
     return { error: 'Veuillez remplir tous les champs.' };
   }
 
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+  const rateLimit = await checkRateLimit(authRateLimit, `activate_staff_${ip}`);
+  if (!rateLimit.success) {
+    return { error: 'Trop de tentatives. Veuillez réessayer plus tard.' };
+  }
+
   const supabase = await createClient();
   const adminClient = createServiceRoleClient();
+
+  // 1. Vérifier la validité du code d'invitation AVANT toute création de compte Auth
+  const { data: inv, error: invError } = await adminClient
+    .from('staff_invitation_codes')
+    .select('*')
+    .eq('code', code)
+    .is('used_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .maybeSingle();
+
+  if (invError || !inv) {
+    return { error: 'Le code d\'activation est invalide, expiré ou déjà utilisé.' };
+  }
 
   const isEmail = identifier.includes('@');
   const signUpOptions = isEmail
     ? { email: identifier, password }
     : { phone: identifier, password };
 
-  const { data: authData, error: authError } = await supabase.auth.signUp(signUpOptions);
+  const { error: authError } = await supabase.auth.signUp(signUpOptions);
 
   if (authError && !authError.message.includes('already registered')) {
     return { error: `Erreur d'inscription: ${authError.message}` };
@@ -253,20 +304,8 @@ export async function activateStaffAccount(prevState: any, formData: FormData): 
   const staffUserId = signInData.user?.id;
   if (!staffUserId) return { error: 'Erreur inattendue.' };
 
-  const { data: inv, error: invError } = await adminClient
-    .from('staff_invitation_codes')
-    .select('*')
-    .eq('code', code.toUpperCase())
-    .is('used_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .maybeSingle();
-
-  if (invError || !inv) {
-    return { error: 'Le code d\'activation est invalide, expiré ou déjà utilisé.' };
-  }
-
   const { error: rpcError } = await adminClient.rpc('consume_staff_invitation', {
-    invitation_code: code.toUpperCase(),
+    invitation_code: code,
     staff_user_id: staffUserId
   });
 
@@ -348,15 +387,19 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
   if (!fullName || !role) {
     return { error: 'Nom et rôle sont obligatoires.' };
   }
+  if (!ALLOWED_STAFF_ASSIGNABLE_ROLES.has(role)) {
+    return { error: 'Rôle invalide ou non autorisé.' };
+  }
 
   try {
-    const school_id = await getActiveSchoolId();
+    const { school_id, actorRole } = await getActiveSchoolContext(true);
+    const isTopAdmin = ['admin', 'super_admin'].includes(actorRole);
     const serviceClient = createServiceRoleClient();
 
-    // Récupérer l'user_id correspondant (en vérifiant qu'il appartient bien à cette école)
+    // Récupérer l'user_id et le rôle actuel (en vérifiant qu'il appartient bien à cette école)
     const { data: roleData, error: fetchError } = await serviceClient
       .from('user_school_roles')
-      .select('user_id')
+      .select('user_id, role')
       .eq('id', staffRoleId)
       .eq('school_id', school_id)
       .single();
@@ -365,7 +408,32 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
       return { error: 'Membre introuvable.' };
     }
 
+    if (roleData.role === 'super_admin') {
+      return { error: 'Impossible de modifier un compte Super Admin.' };
+    }
+
+    if ((PRIVILEGED_STAFF_ROLES.has(role) || PRIVILEGED_STAFF_ROLES.has(roleData.role)) && !isTopAdmin) {
+      return { error: "Seul l'administrateur principal peut modifier ce niveau de rôle." };
+    }
+
     if (password && roleData.user_id) {
+      if (!isTopAdmin) {
+        return { error: "Seul l'administrateur principal peut réinitialiser un mot de passe." };
+      }
+      // Vérifier que cet utilisateur n'appartient pas à d'autres établissements
+      const { count: otherSchoolsCount } = await serviceClient
+        .from('user_school_roles')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', roleData.user_id)
+        .neq('school_id', school_id);
+
+      if ((otherSchoolsCount ?? 0) > 0) {
+        return {
+          error:
+            "Ce compte est rattaché à plusieurs établissements : demandez à l'utilisateur d'utiliser « Mot de passe oublié ».",
+        };
+      }
+
       const { error: updateAuthError } = await serviceClient.auth.admin.updateUserById(
         roleData.user_id,
         { password: password }
@@ -447,7 +515,9 @@ export async function editStaff(staffRoleId: string, formData: FormData): Promis
 
 export async function getTeacherAssignments(teacherUserId: string) {
   try {
-    const school_id = await getActiveSchoolId(false);
+    const { school_id, actorRole, actorUserId } = await getActiveSchoolContext(false);
+    if (actorRole === 'parent') return [];
+    if (actorRole === 'enseignant' && actorUserId !== teacherUserId) return [];
     const serviceClient = createServiceRoleClient();
 
     const [{ data: tcsData, error }, { data: mainClasses }] = await Promise.all([
@@ -550,6 +620,23 @@ export async function assignTeacherToClass(prevState: ActionState, formData: For
       .eq('id', classId)
       .eq('school_id', school_id)
       .maybeSingle();
+
+    if (!targetCls) {
+      return { error: 'Classe introuvable dans cet établissement.' };
+    }
+
+    const { data: memberCheck } = await serviceClient
+      .from('user_school_roles')
+      .select('id')
+      .eq('school_id', school_id)
+      .eq('user_id', teacherUserId)
+      .neq('role', 'parent')
+      .limit(1)
+      .maybeSingle();
+
+    if (!memberCheck) {
+      return { error: "Ce membre du personnel n'appartient pas à cet établissement." };
+    }
 
     const { data: existingAssign } = await serviceClient
       .from('teacher_class_subjects')
@@ -760,21 +847,33 @@ export async function saveStaffProfile(
   }
 
   try {
-    const school_id = await getActiveSchoolId();
+    const { school_id, actorRole: callerRole } = await getActiveSchoolContext();
     const serviceClient = createServiceRoleClient();
     const fullName = formatStaffFullName(lastName, firstName);
     const cleanRole = (payload.role || 'enseignant').trim() || 'enseignant';
+
+    if (!ALLOWED_STAFF_ASSIGNABLE_ROLES.has(cleanRole)) {
+      return { error: 'Rôle invalide ou non autorisé.' };
+    }
+
+    const isTopAdmin = callerRole === 'admin' || callerRole === 'super_admin';
 
     let userId: string | null = null;
     if (payload.userSchoolRoleId) {
       const { data: roleRow } = await serviceClient
         .from('user_school_roles')
-        .select('id, user_id')
+        .select('id, user_id, role')
         .eq('id', payload.userSchoolRoleId)
         .eq('school_id', school_id)
         .maybeSingle();
 
       if (roleRow) {
+        if (!isTopAdmin && roleRow.role !== cleanRole && PRIVILEGED_STAFF_ROLES.has(cleanRole)) {
+          return { error: 'Seul l\'administrateur principal peut attribuer ce rôle.' };
+        }
+        if (!isTopAdmin && PRIVILEGED_STAFF_ROLES.has(roleRow.role) && roleRow.role !== cleanRole) {
+          return { error: 'Seul l\'administrateur principal peut modifier le rôle d\'un administrateur ou directeur.' };
+        }
         userId = roleRow.user_id;
         await serviceClient
           .from('user_school_roles')
@@ -786,6 +885,8 @@ export async function saveStaffProfile(
           .eq('id', roleRow.id)
           .eq('school_id', school_id);
       }
+    } else if (!isTopAdmin && PRIVILEGED_STAFF_ROLES.has(cleanRole)) {
+      return { error: 'Seul l\'administrateur principal peut créer un profil avec ce rôle.' };
     }
 
     const dbPayload = {

@@ -49,6 +49,7 @@ export default async function AdminLayout({
   let ctaLabel = "S'abonner"
   let bannerVariant: 'warning' | 'grace' | 'readonly' | 'expired' | null = null
   let isExpired = false
+  let isHardBlocked = false
   let isInGracePeriod = false
   let isReadOnly = false
   let isPro = true
@@ -57,11 +58,13 @@ export default async function AdminLayout({
   if (isPrivileged) {
     // Le Super Admin / Propriétaire du SaaS a accès illimité et n'est jamais bloqué
     isExpired = false
+    isHardBlocked = false
     showBanner = false
     isPro = true
   } else if (roleData?.school_id) {
     const subStatus = await getRequestSubscriptionStatus(roleData.school_id)
     isExpired = subStatus.isExpired
+    isHardBlocked = subStatus.isHardBlocked
     isInGracePeriod = subStatus.isInGracePeriod
     isReadOnly = subStatus.isReadOnly
     isPro = subStatus.isPro
@@ -84,6 +87,7 @@ export default async function AdminLayout({
         schoolName={schoolName}
         schoolCity={schoolCity}
         isExpired={isExpired}
+        isHardBlocked={isHardBlocked}
         isInGracePeriod={isInGracePeriod}
         isReadOnly={isReadOnly}
         isPro={isPro}

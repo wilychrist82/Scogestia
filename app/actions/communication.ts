@@ -591,6 +591,12 @@ export async function deleteCommunication(id: string, type: 'for_me' | 'for_ever
   }
 
   // 2. Traitement selon le type
+  try {
+    await assertSchoolWritable(adminClient, message.school_id)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
+
   if (type === 'for_everyone') {
     // Seul l'auteur peut effacer pour tous
     if (message.sender_id !== user.id) return { error: 'Vous ne pouvez pas effacer ce message pour tout le monde' }
@@ -729,6 +735,11 @@ export async function deleteCommunicationPermanently(id: string, schoolId?: stri
   }
 
   const adminClient = createAdminClient()
+  try {
+    await assertSchoolWritable(adminClient, authResult.schoolId)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
   const { error } = await adminClient
     .from('communications')
     .delete()
@@ -761,6 +772,11 @@ export async function deleteMultipleCommunications(ids: string[], schoolId?: str
   }
 
   const adminClient = createAdminClient()
+  try {
+    await assertSchoolWritable(adminClient, authResult.schoolId)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
   const { error } = await adminClient
     .from('communications')
     .delete()
@@ -791,6 +807,11 @@ export async function clearAllCommunicationsHistory(schoolId?: string) {
   }
 
   const adminClient = createAdminClient()
+  try {
+    await assertSchoolWritable(adminClient, authResult.schoolId)
+  } catch (err: any) {
+    return { error: err?.message || 'Abonnement expiré : mode lecture seule.' }
+  }
   const { error } = await adminClient
     .from('communications')
     .delete()

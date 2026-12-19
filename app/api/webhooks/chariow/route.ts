@@ -34,10 +34,12 @@ export async function POST(req: Request) {
       process.env.CHARIOW_PULSE_SIGNING_SECRET || '',
     ].filter(Boolean)
 
-    if (
-      configuredSecrets.length > 0 &&
-      !verifyChariowWebhookRequest(req, rawBody, configuredSecrets)
-    ) {
+    if (configuredSecrets.length === 0) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('[Chariow Webhook] Aucun secret webhook configuré en production — requête refusée (fail-closed)')
+        return NextResponse.json({ error: 'Configuration webhook manquante' }, { status: 500 })
+      }
+    } else if (!verifyChariowWebhookRequest(req, rawBody, configuredSecrets)) {
       console.warn('[Chariow Webhook] Signature ou secret invalide depuis', ip)
       return NextResponse.json({ error: 'Signature invalide' }, { status: 401 })
     }

@@ -37,11 +37,11 @@ function buildFakeSupabase(options: {
               ? options.subscription ?? null
               : table === 'schools'
                 ? options.school ?? {
-                    id: options.payment?.school_id ?? 'school-1',
-                    subscription_status: 'active',
-                    subscription_plan: 'starter',
-                    max_students: 150,
-                  }
+                  id: options.payment?.school_id ?? 'school-1',
+                  subscription_status: 'active',
+                  subscription_plan: 'starter',
+                  max_students: 150,
+                }
                 : null;
         return {
           eq: vi.fn(() => ({
@@ -56,11 +56,34 @@ function buildFakeSupabase(options: {
     })),
     update: vi.fn((payload: any) => ({
       eq: vi.fn((col: string, val: any) => {
-        updates.push({ table, payload, match: { col, val } });
-        if (table === 'saas_payments' && options.payment && payload.status) {
-          options.payment.status = payload.status;
-        }
-        return Promise.resolve({ error: null });
+        const applySimpleUpdate = () => {
+          updates.push({ table, payload, match: { col, val } });
+          if (table === 'saas_payments' && options.payment && payload.status) {
+            options.payment.status = payload.status;
+          }
+          return Promise.resolve({ error: null });
+        };
+
+        const chain: any = {
+          neq: vi.fn((neqCol: string, neqVal: any) => ({
+            select: vi.fn(() => {
+              if (table === 'saas_payments' && options.payment) {
+                if (options.payment[neqCol] === neqVal) {
+                  return Promise.resolve({ data: [], error: null });
+                }
+                updates.push({ table, payload, match: { col, val, neqCol, neqVal } });
+                if (payload.status) {
+                  options.payment.status = payload.status;
+                }
+                return Promise.resolve({ data: [{ id: options.payment.id }], error: null });
+              }
+              updates.push({ table, payload, match: { col, val, neqCol, neqVal } });
+              return Promise.resolve({ data: [{ id: val }], error: null });
+            }),
+          })),
+          then: (resolve: any, reject: any) => applySimpleUpdate().then(resolve, reject),
+        };
+        return chain;
       }),
     })),
     insert: vi.fn((payload: any) => {
@@ -202,5 +225,46 @@ describe('reconcileChariowPayment', () => {
       subscription_plan: 'starter',
       max_students: 150,
     });
+  });
+
+  it('prevents double license extension on concurrent webhook + verify calls', async () => {
+    mockGetChariowSaleStatus.mockResolvedValue({
+      status: 'settled',
+      amount: { value: 25000 },
+    });
+
+    const { client, updates, inserts } = buildFakeSupabase({
+      payment: {
+        id: 'pay-race-1',
+        school_id: 'school-race',
+        provider_sale_id: 'sale_race_1',
+        amount: 25000,
+        status: 'pending',
+        plan_name: 'Plan Pro',
+        plan_price_id: 'pro_monthly',
+        duration_months: 1,
+        max_students: 400,
+      },
+      plansPrice: {
+        id: 'pro_monthly',
+        plan: 'pro',
+        periode: 'monthly',
+        prix: 25000,
+        duree_en_mois: 1,
+        limite_eleves: 400,
+        active: true,
+      },
+      subscription: null,
+    });
+
+    const [r1, r2] = await Promise.all([
+      reconcileChariowPayment('sale_race_1', client),
+      reconcileChariowPayment('sale_race_1', client),
+    ]);
+
+    expect(r1).toBe(true);
+    expect(r2).toBe(true);
+    expect(inserts.filter((i) => i.table === 'saas_subscriptions')).toHaveLength(1);
+    expect(updates.filter((u) => u.table === 'schools')).toHaveLength(1);
   });
 });

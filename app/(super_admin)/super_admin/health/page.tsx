@@ -84,9 +84,14 @@ export default async function HealthDashboard() {
   // 3. Vérification des configurations des services tiers
   const adminClient = createAdminClient()
 
-  const hasCinetPay = Boolean(process.env.CINETPAY_API_KEY && process.env.CINETPAY_SITE_ID)
-  const hasAfricasTalking = Boolean(process.env.AFRICASTALKING_API_KEY && process.env.AFRICASTALKING_USERNAME)
   const hasChariow = Boolean(process.env.CHARIOW_API_KEY)
+  const hasChariowWebhookSecret = Boolean(
+    process.env.CHARIOW_WEBHOOK_SECRET || process.env.CHARIOW_PULSE_SIGNING_SECRET,
+  )
+  const hasPushFcm = Boolean(
+    process.env.FIREBASE_SERVICE_ACCOUNT_KEY ||
+      (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PRIVATE_KEY),
+  )
   const hasResend = Boolean(process.env.RESEND_API_KEY)
 
   // 4. Derniers logs de webhooks de paiement
@@ -150,7 +155,7 @@ export default async function HealthDashboard() {
           </span>
         </div>
         <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white shadow-2xs border border-slate-200 text-slate-700">
-          Uptime 99.98%
+          {isGlobalHealthy ? `DB ${dbStatus.latency} ms` : 'Incident DB'}
         </span>
       </div>
 
@@ -225,16 +230,20 @@ export default async function HealthDashboard() {
             </div>
           </div>
 
-          {/* CinetPay (Paiements) */}
+          {/* Passerelle Chariow (Webhooks & Checkout) */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <CreditCard size={20} />
                 </div>
-                {hasCinetPay ? (
+                {hasChariow && hasChariowWebhookSecret ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    <CheckCircle2 size={13} /> Configuré
+                    <CheckCircle2 size={13} /> Sécurisé
+                  </span>
+                ) : hasChariow ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                    <AlertTriangle size={13} /> Secret webhook requis
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
@@ -242,41 +251,41 @@ export default async function HealthDashboard() {
                   </span>
                 )}
               </div>
-              <h3 className="font-bold text-slate-900 text-sm">Passerelle CinetPay</h3>
-              <p className="text-xs text-slate-500 mt-1">Paiements Mobile Money & Cartes</p>
+              <h3 className="font-bold text-slate-900 text-sm">Passerelle Chariow</h3>
+              <p className="text-xs text-slate-500 mt-1">Paiements Mobile Money & Cartes (Abonnements)</p>
             </div>
             
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500">Statut Webhook :</span>
-              <span className="font-bold text-emerald-700 font-mono">/api/webhooks/cinetpay</span>
+              <span className="text-slate-500">Endpoint Webhook :</span>
+              <span className="font-bold text-emerald-700 font-mono">/api/webhooks/chariow</span>
             </div>
           </div>
 
-          {/* Africa's Talking (SMS) */}
+          {/* Notifications Push (FCM / In-App) */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                   <MessageSquare size={20} />
                 </div>
-                {hasAfricasTalking ? (
+                {hasPushFcm ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    <CheckCircle2 size={13} /> Configuré
+                    <CheckCircle2 size={13} /> FCM Actif
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                    <AlertTriangle size={13} /> Optionnel
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">
+                    <CheckCircle2 size={13} /> In-App Actif
                   </span>
                 )}
               </div>
-              <h3 className="font-bold text-slate-900 text-sm">Passerelle SMS</h3>
-              <p className="text-xs text-slate-500 mt-1">Africa's Talking API</p>
+              <h3 className="font-bold text-slate-900 text-sm">Notifications Push</h3>
+              <p className="text-xs text-slate-500 mt-1">Alertes temps réel Parents & Enseignants</p>
             </div>
             
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500">Envoi de SMS :</span>
+              <span className="text-slate-500">Canal mobile FCM :</span>
               <span className="font-bold text-slate-800">
-                {hasAfricasTalking ? 'Opérationnel' : 'Mode simulation'}
+                {hasPushFcm ? 'Configuré' : 'In-App uniquement'}
               </span>
             </div>
           </div>

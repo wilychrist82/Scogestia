@@ -275,7 +275,7 @@ export default async function ParentDashboardPage() {
             <div className="rounded-[1.65rem] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_30px_-18px_rgba(15,23,42,0.2)] ring-1 ring-slate-100 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#006039] to-[#043323] text-2xl font-extrabold text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.3),0_8px_20px_-8px_rgba(0,96,57,0.7)] ring-2 ring-amber-200">
-                  {child.first_name[0]}{child.last_name[0]}
+                  {`${child.first_name?.[0] || ''}${child.last_name?.[0] || ''}`.toUpperCase() || '?'}
                 </div>
                 <div className="min-w-0">
                   <h3 className="truncate text-xl font-extrabold leading-tight tracking-tight text-slate-900">{child.first_name}</h3>

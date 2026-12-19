@@ -346,6 +346,7 @@ export async function saveClassMonthPrimaryGrades(
 
     const school_id = roleData.school_id;
     const admin = createAdminClient();
+    await assertSchoolWritable(admin, school_id);
 
     // 1. Vérifier que la classe appartient bien à l'école
     const { data: clsData, error: clsErr } = await admin
@@ -598,11 +599,14 @@ export async function saveSecondaryGrades(
     }
 
     if (gradesToUpsert.length > 0) {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from("secondary_grades")
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, term, academic_year",
         });
+      if (upsertErr) {
+        return { error: `Erreur d'enregistrement des notes : ${upsertErr.message}` };
+      }
     }
 
     revalidatePath("/admin/academique/notes");
@@ -748,11 +752,14 @@ export async function saveBulletinPrimaryGrades(
     }
 
     if (gradesToUpsert.length > 0) {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from("primary_grades")
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, month_number, academic_year",
         });
+      if (upsertErr) {
+        return { error: `Erreur d'enregistrement des notes : ${upsertErr.message}` };
+      }
     }
 
     if (gradesToDelete.length > 0) {
@@ -777,9 +784,12 @@ export async function saveBulletinPrimaryGrades(
       .filter((r) => r.rank_text.trim() !== "");
 
     if (ranksToUpsert.length > 0) {
-      await supabase
+      const { error: ranksErr } = await supabase
         .from("primary_monthly_ranks")
         .upsert(ranksToUpsert, { onConflict: "student_id, month_number" });
+      if (ranksErr) {
+        return { error: `Erreur d'enregistrement des rangs : ${ranksErr.message}` };
+      }
     }
 
     const hasExtras = Boolean(
@@ -857,11 +867,14 @@ export async function saveBulletinSecondaryGrades(
     }
 
     if (gradesToUpsert.length > 0) {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from("secondary_grades")
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, term, academic_year",
         });
+      if (upsertErr) {
+        return { error: `Erreur d'enregistrement des notes : ${upsertErr.message}` };
+      }
     }
 
     revalidatePath("/admin/academique/bulletins");
@@ -1227,6 +1240,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
 
     const school_id = roleData.school_id;
     const admin = createAdminClient();
+    await assertSchoolWritable(admin, school_id);
 
     // Vérifier que la classe appartient bien à l'établissement
     const { data: clsData, error: clsErr } = await admin
@@ -1348,7 +1362,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
       }
 
       const subStatus = await getSchoolSubscriptionStatus(admin as any, school_id);
-      if (subStatus.isExpired) {
+      if (subStatus.isReadOnly || subStatus.isHardBlocked) {
         return { error: "Votre abonnement a expiré. Impossible de créer de nouveaux élèves." };
       }
 
@@ -1439,9 +1453,9 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
           const officialMax = explicitMax
             ? Math.max(explicitMax, safeVal > 10 ? 20 : explicitMax)
             : Math.max(
-                getPrimarySubjectMaxScore(mapping.name, clsData.name, clsData.level),
-                safeVal > 10 ? 20 : 10
-              );
+              getPrimarySubjectMaxScore(mapping.name, clsData.name, clsData.level),
+              safeVal > 10 ? 20 : 10
+            );
 
           const dedupKey = `${stuId}_${mapping.subjectId}`;
           const existing = upsertsMap.get(dedupKey);

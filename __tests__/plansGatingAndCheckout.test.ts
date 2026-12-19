@@ -260,7 +260,8 @@ describe('Vérifications finales : Plans, Quotas, Gating serveur, Panier & Lectu
       ...PLAN_DEFINITIONS.premium.highlights,
     ]
     expect(allHighlights.some((h) => /envoi de sms/i.test(h))).toBe(false)
-    expect(PLAN_DEFINITIONS.pro.highlights.some((h) => /notifications push/i.test(h))).toBe(true)
+    expect(PLAN_DEFINITIONS.standard.highlights.some((h) => /notifications push/i.test(h))).toBe(true)
+    expect(PLAN_DEFINITIONS.pro.highlights.some((h) => /cartes scolaires/i.test(h))).toBe(true)
     expect(buildPremiumWhatsAppUrl('22892102868', 'Groupe Scolaire Roi')).toContain('https://wa.me/22892102868?text=')
 
     mockGetChariowProducts.mockResolvedValue([

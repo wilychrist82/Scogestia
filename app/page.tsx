@@ -182,6 +182,7 @@ export default function Home() {
               <div className="flex flex-col p-4 gap-4">
                 <Link href="#accueil" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Accueil</Link>
                 <Link href="#fonctionnalites" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Fonctionnalités</Link>
+                <Link href="#espaces" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Espaces</Link>
                 <Link href="#apercu" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Aperçu</Link>
                 <Link href="#tarifs" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Tarifs</Link>
                 <Link href="#temoignages" onClick={() => setMobileMenuOpen(false)} className="text-base font-medium text-slate-200 p-2 hover:bg-white/[0.06] rounded-lg">Témoignages</Link>
@@ -978,7 +979,7 @@ export default function Home() {
               {[
                 { 
                   q: "Pourquoi choisir Scogestia comme logiciel de gestion d'école ?", 
-                  a: "Scogestia (Sco-ges / Eco Gestia) est l'application moderne tout-en-un conçue pour les écoles primaires, collèges, lycées et universités. Elle regroupe la gestion complète des élèves, l'automatisation des bulletins de notes, la comptabilité et le suivi des frais de scolarité, ains que la communication directe avec les parents via notifications push dans l'application." 
+                  a: "Scogestia (Sco-ges / Eco Gestia) est l'application moderne tout-en-un conçue pour les écoles primaires, collèges, lycées et universités. Elle regroupe la gestion complète des élèves, l'automatisation des bulletins de notes, la comptabilité et le suivi des frais de scolarité, ainsi que la communication directe avec les parents via notifications push dans l'application." 
                 },
                 { 
                   q: "Comment fonctionne la gestion des notes et la génération des bulletins scolaires ?", 

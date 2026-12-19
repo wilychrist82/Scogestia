@@ -1,5 +1,6 @@
 'use server'
 
+import crypto from 'crypto'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { assertSchoolWritable } from '@/lib/subscription'
@@ -49,6 +50,10 @@ export async function processCashPayment(data: {
     const totalPaidBefore = existingPayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0
     const remaining = Number(due.amount_due) - totalPaidBefore
 
+    if (!Number.isFinite(data.amount_paid) || data.amount_paid <= 0) {
+      throw new Error('Le montant encaissé doit être strictement supérieur à 0.')
+    }
+
     if (data.amount_paid > remaining) {
       throw new Error(`Le montant payé (${data.amount_paid}) dépasse le reste à payer (${remaining})`)
     }
@@ -56,7 +61,7 @@ export async function processCashPayment(data: {
     // 4. Créer le paiement avec un numéro de reçu unique
     // Format: REC-{SCHOOL_ID_SHORT}-{YYMMDD}-{RANDOM}
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '')
-    const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase()
+    const randomCode = crypto.randomBytes(2).toString('hex').toUpperCase()
     const receiptNumber = `REC-${dateStr}-${randomCode}`
 
     const { data: payment, error: paymentError } = await supabase

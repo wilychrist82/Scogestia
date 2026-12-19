@@ -1694,6 +1694,7 @@ export function ImportGradesModal({
                     <div className="bg-[#1B365D] text-white px-4 py-2 font-bold text-xs uppercase">
                       Répartition par tranche d&apos;appréciation
                     </div>
+                    <div className="overflow-x-auto">
                     <table className="w-full text-xs border-collapse">
                       <thead>
                         <tr className="bg-slate-100 text-slate-700 font-bold">
@@ -1718,6 +1719,7 @@ export function ImportGradesModal({
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1800,6 +1802,7 @@ export function ImportGradesModal({
                     <div className="bg-[#1B365D] text-white px-4 py-2.5 text-xs font-bold uppercase">
                       Association des rubriques Excel → Matières Scogestia
                     </div>
+                    <div className="overflow-x-auto">
                     <table className="w-full text-xs border-collapse">
                       <thead>
                         <tr className="bg-slate-100 text-slate-700 font-bold">
@@ -1909,6 +1912,7 @@ export function ImportGradesModal({
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </div>
 
                   {/* Correspondance Élèves */}
@@ -1962,7 +1966,7 @@ export function ImportGradesModal({
                             n&apos;ont pas encore été associés : vérifiez si un nom est abrégé ou orthographié différemment dans Excel avant d&apos;ajouter des élèves.
                           </div>
                         )}
-                        <div className="max-h-80 overflow-y-auto">
+                        <div className="max-h-80 overflow-y-auto overflow-x-auto">
                           <table className="w-full text-xs border-collapse">
                             <thead>
                               <tr className="bg-slate-100 text-slate-700 font-bold sticky top-0 z-10">

@@ -310,12 +310,13 @@ export function AbonnementManager({
 
             <button
               type="button"
+              disabled={!selectedPro || !proTransition?.allowed}
               onClick={() => {
                 if (selectedPro && proTransition?.allowed) {
                   setCheckoutTarget({ priceRow: selectedPro, transition: proTransition })
                 }
               }}
-              className="w-full py-3.5 rounded-xl bg-white font-bold text-[#004d2e] hover:bg-emerald-50 transition-colors text-center relative z-10 shadow-lg block mt-auto cursor-pointer"
+              className="w-full py-3.5 rounded-xl bg-white font-bold text-[#004d2e] hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-center relative z-10 shadow-lg block mt-auto cursor-pointer"
             >
               {getCtaLabel('pro', isProCurrent)}
             </button>

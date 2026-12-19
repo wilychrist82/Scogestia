@@ -133,14 +133,18 @@ export async function updateTimetableSlot(
     return { success: false, error: 'L\'heure de fin doit être après l\'heure de début.' }
   }
 
+  const safeUpdate: Record<string, any> = {}
+  if (updates.day_of_week !== undefined) safeUpdate.day_of_week = updates.day_of_week
+  if (updates.start_time !== undefined) safeUpdate.start_time = updates.start_time
+  if (updates.end_time !== undefined) safeUpdate.end_time = updates.end_time
+  if (updates.subject_name !== undefined) safeUpdate.subject_name = updates.subject_name.trim()
+  if (updates.teacher_name !== undefined) safeUpdate.teacher_name = updates.teacher_name?.trim() || null
+  if (updates.room !== undefined) safeUpdate.room = updates.room?.trim() || null
+  if (updates.color !== undefined) safeUpdate.color = updates.color
+
   const { data, error } = await supabase
     .from('timetable_slots')
-    .update({
-      ...updates,
-      subject_name: updates.subject_name?.trim(),
-      teacher_name: updates.teacher_name?.trim() || null,
-      room: updates.room?.trim() || null,
-    })
+    .update(safeUpdate)
     .eq('id', slotId)
     .eq('school_id', roleData.school_id)
     .select()
