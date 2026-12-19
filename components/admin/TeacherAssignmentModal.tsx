@@ -1,7 +1,15 @@
 'use client'
 
 import { useState, useTransition, useEffect, FormEvent } from 'react'
-import { getTeacherAssignments, assignTeacherToClass, removeTeacherAssignment, getSchoolClassesAndSubjects } from '@/app/actions/staff'
+import {
+  getTeacherAssignments,
+  assignTeacherToClass,
+  removeTeacherAssignment,
+  getSchoolClassesAndSubjects,
+  getStaffProfileAssignments,
+  assignClassToStaffProfile,
+  removeClassFromStaffProfile,
+} from '@/app/actions/staff'
 import { X, PlusCircle, ListOrdered, UserCheck, BookOpen, Trash2, Loader2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 
@@ -9,10 +17,19 @@ type Props = {
   isOpen: boolean
   onClose: () => void
   teacherId: string
+  staffProfileId?: string | null
+  staffInvitationId?: string | null
   teacherName: string
 }
 
-export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName }: Props) {
+export function TeacherAssignmentModal({
+  isOpen,
+  onClose,
+  teacherId,
+  staffProfileId,
+  staffInvitationId,
+  teacherName,
+}: Props) {
   const [isPending, startTransition] = useTransition()
   const [assignments, setAssignments] = useState<any[]>([])
   const [classes, setClasses] = useState<any[]>([])
@@ -20,16 +37,28 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
-  
-  const [selectedClassId, setSelectedClassId] = useState<string>('')
 
-  const loadData = async () => {
+  const [selectedClassId, setSelectedClassId] = useState<string>('')
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(staffProfileId || null)
+
+  useEffect(() => {
+    setActiveProfileId(staffProfileId || null)
+  }, [staffProfileId])
+
+  const isProfileOnlyMode = !teacherId
+
+  const loadData = async (overrideProfileId?: string | null) => {
+    const effectiveProfileId = overrideProfileId !== undefined ? overrideProfileId : activeProfileId
     setIsLoading(true)
     setError(null)
     try {
       const [assignmentsData, metaData] = await Promise.all([
-        getTeacherAssignments(teacherId),
-        getSchoolClassesAndSubjects()
+        teacherId
+          ? getTeacherAssignments(teacherId)
+          : effectiveProfileId
+            ? getStaffProfileAssignments(effectiveProfileId)
+            : Promise.resolve([]),
+        getSchoolClassesAndSubjects(),
       ])
       setAssignments(assignmentsData)
       setClasses(metaData.classes)
@@ -42,28 +71,45 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
   }
 
   useEffect(() => {
-    if (isOpen && teacherId) {
-      loadData()
+    if (isOpen) {
+      loadData(staffProfileId || null)
       setSelectedClassId('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, teacherId])
+  }, [isOpen, teacherId, staffProfileId, staffInvitationId])
 
   const handleAssign = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setError(null)
     const formData = new FormData(e.currentTarget)
-    formData.append('teacherUserId', teacherId)
-    
+    const classId = (formData.get('classId') as string) || ''
+
     startTransition(async () => {
-      const result = await assignTeacherToClass(null, formData)
-      if (result?.error) {
-        setError(result.error)
+      if (teacherId) {
+        formData.append('teacherUserId', teacherId)
+        const result = await assignTeacherToClass(null, formData)
+        if (result?.error) {
+          setError(result.error)
+        } else {
+          await loadData()
+          const form = e.target as HTMLFormElement
+          form.reset()
+          setSelectedClassId('')
+        }
+      } else if (activeProfileId || staffInvitationId) {
+        const result = await assignClassToStaffProfile(activeProfileId, classId, staffInvitationId)
+        if (result?.error) {
+          setError(result.error)
+        } else {
+          const nextPid = result?.profileId || activeProfileId
+          if (nextPid) setActiveProfileId(nextPid)
+          await loadData(nextPid)
+          const form = e.target as HTMLFormElement
+          form.reset()
+          setSelectedClassId('')
+        }
       } else {
-        await loadData() // Refresh list
-        const form = e.target as HTMLFormElement
-        form.reset() // Clear form after success
-        setSelectedClassId('')
+        setError("Ce membre n'a pas encore de fiche ou de compte actif.")
       }
     })
   }
@@ -71,8 +117,8 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
   const selectedClassObj = classes.find(c => c.id === selectedClassId)
   const isPrimary = selectedClassObj
     ? ['cp1', 'cp2', 'cp', 'ce1', 'ce2', 'ce', 'cm1', 'cm2', 'cm', 'ci', 'primaire', 'maternelle', 's1', 's2', 'section1', 'section2', 'ps', 'ms', 'gs'].some(
-        k => `${selectedClassObj.level || ''} ${selectedClassObj.name || ''}`.toLowerCase().includes(k)
-      )
+      k => `${selectedClassObj.level || ''} ${selectedClassObj.name || ''}`.toLowerCase().includes(k)
+    )
     : false
 
 
@@ -84,7 +130,14 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
     if (!confirmRemoveId) return
     const assignmentId = confirmRemoveId
     startTransition(async () => {
-      const result = await removeTeacherAssignment(assignmentId)
+      let result
+      if (assignmentId.startsWith('profile_') && activeProfileId) {
+        const sepIdx = assignmentId.indexOf('__')
+        const className = sepIdx > -1 ? assignmentId.slice(sepIdx + 2) : ''
+        result = await removeClassFromStaffProfile(activeProfileId, className)
+      } else {
+        result = await removeTeacherAssignment(assignmentId)
+      }
       setConfirmRemoveId(null)
       if (result?.error) {
         setError(result.error)
@@ -127,7 +180,7 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
             <form onSubmit={handleAssign} className="flex flex-col sm:flex-row gap-4 items-end">
               <div className="flex-1 w-full">
                 <label className="text-xs font-semibold text-[var(--color-on-surface-variant)] block mb-1">Classe</label>
-                <select 
+                <select
                   name="classId"
                   required
                   value={selectedClassId}
@@ -145,15 +198,15 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
               </div>
               <div className="flex-1 w-full">
                 <label className="text-xs font-semibold text-[var(--color-on-surface-variant)] block mb-1">Matière</label>
-                {isPrimary ? (
+                {isPrimary || isProfileOnlyMode ? (
                   <>
                     <input type="hidden" name="subjectName" value="Toutes les matières" />
                     <div className="w-full px-3 py-2 bg-[var(--color-surface-container-high)] border border-[var(--color-outline-variant)] rounded-lg text-sm text-[var(--color-on-surface-variant)] h-10 flex items-center cursor-not-allowed">
-                      Toutes les matières (Primaire)
+                      {isPrimary ? 'Toutes les matières (Primaire)' : 'Titulaire / Chargé du cours'}
                     </div>
                   </>
                 ) : (
-                  <select 
+                  <select
                     name="subjectName"
                     required
                     className="w-full px-3 py-2 bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] rounded-lg text-sm focus:outline-none focus:border-[var(--color-primary)] focus:border-2 transition-all h-10"
@@ -168,8 +221,8 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
                   </select>
                 )}
               </div>
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={isPending || isLoading}
                 className="w-full sm:w-auto px-5 h-10 rounded-lg bg-[var(--color-primary)] text-white font-semibold text-sm hover:opacity-90 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
@@ -184,7 +237,7 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
               <ListOrdered className="w-5 h-5 text-[var(--color-primary)]" />
               Classes assignées
             </h3>
-            
+
             {isLoading ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
@@ -208,7 +261,7 @@ export function TeacherAssignmentModal({ isOpen, onClose, teacherId, teacherName
                         {assignment.subject_name}
                       </p>
                     </div>
-                    <button 
+                    <button
                       onClick={() => handleRemove(assignment.id)}
                       disabled={isPending}
                       className="p-2 text-red-500 hover:bg-red-50 rounded-full transition-colors disabled:opacity-50"

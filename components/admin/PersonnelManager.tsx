@@ -7,6 +7,7 @@ import {
   deleteStaff,
   deleteStaffProfileOnly,
   editStaff,
+  editStaffProfileAccess,
 } from '@/app/actions/staff'
 import { TeacherAssignmentModal } from '@/components/admin/TeacherAssignmentModal'
 import { StaffDossierModal } from '@/components/admin/StaffDossierModal'
@@ -90,6 +91,8 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
 
   const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false)
   const [selectedTeacherId, setSelectedTeacherId] = useState<string | null>(null)
+  const [selectedStaffProfileId, setSelectedStaffProfileId] = useState<string | null>(null)
+  const [selectedStaffInvitationId, setSelectedStaffInvitationId] = useState<string | null>(null)
   const [selectedTeacherName, setSelectedTeacherName] = useState<string>('')
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -229,18 +232,26 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
 
   const handleEditSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!staffToEdit?.user_school_role_id) return
+    if (!staffToEdit) return
     setError(null)
     const formData = new FormData(e.currentTarget)
 
     startTransition(async () => {
-      const result = await editStaff(staffToEdit.user_school_role_id!, formData)
+      const result = staffToEdit.user_school_role_id
+        ? await editStaff(staffToEdit.user_school_role_id, formData)
+        : await editStaffProfileAccess(
+            {
+              profileId: staffToEdit.profile_id,
+              invitationId: staffToEdit.invitation_id,
+            },
+            formData,
+          )
       if (result?.error) {
         setError(result.error)
       } else {
         setIsEditModalOpen(false)
         setStaffToEdit(null)
-        toast.success('Accès mis à jour.')
+        toast.success('Accès et rôle mis à jour.')
         router.refresh()
       }
     })
@@ -514,6 +525,36 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                               Informations complémentaires
                             </button>
 
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+                              onClick={() => {
+                                setOpenActionId(null)
+                                setStaffToEdit(staff)
+                                setError(null)
+                                setIsEditModalOpen(true)
+                              }}
+                            >
+                              <Edit2 className="h-4 w-4 text-slate-500 shrink-0" />
+                              Modifier accès / rôle
+                            </button>
+
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+                              onClick={() => {
+                                setOpenActionId(null)
+                                setSelectedTeacherId(staff.user_id || null)
+                                setSelectedStaffProfileId(staff.profile_id || null)
+                                setSelectedStaffInvitationId(staff.invitation_id || null)
+                                setSelectedTeacherName(staff.full_name)
+                                setIsAssignmentModalOpen(true)
+                              }}
+                            >
+                              <ListOrdered className="h-4 w-4 text-slate-500 shrink-0" />
+                              Affectations classes
+                            </button>
+
                             {staff.invitation_code && !staff.has_account && (
                               <button
                                 type="button"
@@ -529,38 +570,6 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
                               >
                                 <Copy className="h-4 w-4 text-emerald-600 shrink-0" />
                                 Copier invitation ({staff.invitation_code})
-                              </button>
-                            )}
-
-                            {staff.user_school_role_id && (
-                              <button
-                                type="button"
-                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
-                                onClick={() => {
-                                  setOpenActionId(null)
-                                  setStaffToEdit(staff)
-                                  setError(null)
-                                  setIsEditModalOpen(true)
-                                }}
-                              >
-                                <Edit2 className="h-4 w-4 text-slate-500 shrink-0" />
-                                Modifier accès / rôle
-                              </button>
-                            )}
-
-                            {['enseignant', 'directeur', 'admin', 'censeur'].includes(staff.role) && staff.user_id && (
-                              <button
-                                type="button"
-                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
-                                onClick={() => {
-                                  setOpenActionId(null)
-                                  setSelectedTeacherId(staff.user_id)
-                                  setSelectedTeacherName(staff.full_name)
-                                  setIsAssignmentModalOpen(true)
-                                }}
-                              >
-                                <ListOrdered className="h-4 w-4 text-slate-500 shrink-0" />
-                                Affectations classes
                               </button>
                             )}
 
@@ -879,15 +888,26 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
 
                 <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                   <label className={labelCls} htmlFor="edit-password">
-                    Nouveau mot de passe (Optionnel)
+                    {staffToEdit.user_school_role_id
+                      ? 'Nouveau mot de passe (Optionnel)'
+                      : 'Activer un compte avec mot de passe (Optionnel)'}
                   </label>
                   <input
                     className={fieldCls}
                     id="edit-password"
                     name="password"
-                    placeholder="Laissez vide pour conserver l'actuel"
+                    placeholder={
+                      staffToEdit.user_school_role_id
+                        ? "Laissez vide pour conserver l'actuel"
+                        : 'Min. 6 caractères pour créer son accès connexion'
+                    }
                     type="text"
                   />
+                  {!staffToEdit.user_school_role_id && (
+                    <p className="mt-1 text-xs font-medium text-slate-600">
+                      Laissez vide pour modifier uniquement le nom, le rôle, le téléphone ou la classe attribuée.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -939,9 +959,14 @@ export function PersonnelManager({ staffList, schoolName, availableClasses }: Pr
         isOpen={isAssignmentModalOpen}
         onClose={() => {
           setIsAssignmentModalOpen(false)
+          setSelectedTeacherId(null)
+          setSelectedStaffProfileId(null)
+          setSelectedStaffInvitationId(null)
           router.refresh()
         }}
         teacherId={selectedTeacherId || ''}
+        staffProfileId={selectedStaffProfileId}
+        staffInvitationId={selectedStaffInvitationId}
         teacherName={selectedTeacherName}
       />
     </div>

@@ -1252,3 +1252,380 @@ export async function importStaffProfiles(
     return { error: err?.message || "Erreur inattendue lors de l'importation du personnel." };
   }
 }
+
+/**
+ * Permet de modifier le nom, téléphone, rôle, classe attribuée (et éventuellement d'activer le compte avec un mot de passe)
+ * pour un membre du personnel qui n'a pas encore de ligne `user_school_roles` (invité en attente ou fiche importée).
+ */
+export async function editStaffProfileAccess(
+  target: { profileId?: string | null; invitationId?: string | null },
+  formData: FormData,
+): Promise<ActionState> {
+  const fullName = ((formData.get('fullName') as string) || '').trim();
+  const phone = ((formData.get('phone') as string) || '').trim();
+  const email = ((formData.get('email') as string) || '').trim();
+  const role = ((formData.get('role') as string) || '').trim();
+  const password = ((formData.get('password') as string) || '').trim();
+  const hasAssignedClassField = formData.has('assignedClass');
+  const assignedClass = ((formData.get('assignedClass') as string) || '').trim();
+
+  if (!fullName || !role) {
+    return { error: 'Le nom et le rôle sont obligatoires.' };
+  }
+  if (!ALLOWED_STAFF_ASSIGNABLE_ROLES.has(role)) {
+    return { error: 'Rôle invalide ou non autorisé.' };
+  }
+  if (password && password.length < 6) {
+    return { error: 'Le mot de passe doit contenir au moins 6 caractères.' };
+  }
+
+  try {
+    const { school_id, actorRole } = await getActiveSchoolContext();
+    const isTopAdmin = actorRole === 'admin' || actorRole === 'super_admin';
+    if (!isTopAdmin && PRIVILEGED_STAFF_ROLES.has(role)) {
+      return { error: "Seul l'administrateur principal peut attribuer ce rôle." };
+    }
+
+    const serviceClient = createServiceRoleClient();
+    const split = splitStaffFullName(fullName);
+    let profileId = target.profileId || null;
+
+    if (profileId) {
+      const { data: existingProf } = await serviceClient
+        .from('staff_profiles')
+        .select('id, assigned_class')
+        .eq('id', profileId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (!existingProf) {
+        return { error: 'Fiche personnel introuvable dans cet établissement.' };
+      }
+
+      const updatePayload: Record<string, any> = {
+        last_name: split.last_name,
+        first_name: split.first_name,
+        phone: phone || null,
+        role,
+        job_function: formatStaffRoleLabel(role),
+        updated_at: new Date().toISOString(),
+      };
+      if (hasAssignedClassField) {
+        updatePayload.assigned_class = assignedClass || null;
+      }
+
+      const { error: profErr } = await serviceClient
+        .from('staff_profiles')
+        .update(updatePayload)
+        .eq('id', profileId)
+        .eq('school_id', school_id);
+
+      if (profErr) {
+        return { error: `Erreur de mise à jour : ${profErr.message}` };
+      }
+    } else {
+      const { data: createdProf, error: createProfErr } = await serviceClient
+        .from('staff_profiles')
+        .insert({
+          school_id,
+          role,
+          is_active: false,
+          last_name: split.last_name,
+          first_name: split.first_name,
+          phone: phone || null,
+          assigned_class: assignedClass || null,
+          job_function: formatStaffRoleLabel(role),
+        })
+        .select('id')
+        .single();
+
+      if (createProfErr) {
+        return { error: `Erreur de création de fiche : ${createProfErr.message}` };
+      }
+      profileId = createdProf?.id || null;
+    }
+
+    if (target.invitationId) {
+      await serviceClient
+        .from('staff_invitation_codes')
+        .update({
+          full_name: fullName,
+          phone: phone || null,
+          role,
+        })
+        .eq('id', target.invitationId)
+        .eq('school_id', school_id);
+    }
+
+    // Si un mot de passe est fourni, activer directement le compte de connexion
+    if (password) {
+      const cleanPhone = phone.replace(/\s+/g, '');
+      const normalizedPhone = cleanPhone
+        ? cleanPhone.startsWith('+')
+          ? cleanPhone
+          : `+228${cleanPhone}`
+        : '';
+
+      if (!email && !normalizedPhone) {
+        return { error: 'Veuillez renseigner un numéro de téléphone ou un e-mail pour créer le compte.' };
+      }
+
+      const authPayload = email
+        ? { email, password, email_confirm: true, user_metadata: { full_name: fullName } }
+        : { phone: normalizedPhone, password, phone_confirm: true, user_metadata: { full_name: fullName } };
+
+      const { data: newUserData, error: authErr } = await serviceClient.auth.admin.createUser(authPayload);
+      if (authErr || !newUserData.user) {
+        return { error: `Erreur création du compte : ${authErr?.message || 'inconnue'}` };
+      }
+
+      const newUserId = newUserData.user.id;
+      const { data: roleRow, error: roleInsertErr } = await serviceClient
+        .from('user_school_roles')
+        .insert({
+          user_id: newUserId,
+          school_id,
+          role,
+          full_name: fullName,
+          phone: phone || null,
+          is_active: true,
+        })
+        .select('id')
+        .single();
+
+      if (roleInsertErr) {
+        return { error: `Erreur attribution du rôle : ${roleInsertErr.message}` };
+      }
+
+      if (profileId) {
+        await serviceClient
+          .from('staff_profiles')
+          .update({
+            user_id: newUserId,
+            user_school_role_id: roleRow?.id || null,
+            is_active: true,
+          })
+          .eq('id', profileId)
+          .eq('school_id', school_id);
+      }
+
+      if (target.invitationId) {
+        await serviceClient
+          .from('staff_invitation_codes')
+          .update({ used_at: new Date().toISOString() })
+          .eq('id', target.invitationId)
+          .eq('school_id', school_id);
+      }
+
+      if (assignedClass) {
+        const { data: schoolClasses } = await serviceClient
+          .from('classes')
+          .select('id, name, level')
+          .eq('school_id', school_id);
+        const matched = matchAssignedClassTokensToClasses(assignedClass, schoolClasses || []);
+        for (const cls of matched) {
+          await serviceClient
+            .from('classes')
+            .update({ main_teacher_id: newUserId })
+            .eq('id', cls.id)
+            .eq('school_id', school_id);
+        }
+      }
+    }
+
+    revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
+    return { success: true };
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors de la modification du membre.' };
+  }
+}
+
+export async function getStaffProfileAssignments(profileId: string) {
+  try {
+    const { school_id, actorRole } = await getActiveSchoolContext(false);
+    if (actorRole === 'parent') return [];
+    const serviceClient = createServiceRoleClient();
+
+    const [{ data: prof }, { data: schoolClasses }] = await Promise.all([
+      serviceClient
+        .from('staff_profiles')
+        .select('id, assigned_class')
+        .eq('id', profileId)
+        .eq('school_id', school_id)
+        .maybeSingle(),
+      serviceClient
+        .from('classes')
+        .select('id, name, level')
+        .eq('school_id', school_id),
+    ]);
+
+    if (!prof?.assigned_class) return [];
+
+    const tokens = String(prof.assigned_class)
+      .split(/[,;/]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    return tokens.map((token) => {
+      const matched = (schoolClasses || []).find(
+        (c) => canonicalClassKey(c.name) === canonicalClassKey(token),
+      );
+      return {
+        id: `profile_${profileId}__${token}`,
+        class_id: matched?.id || token,
+        subject_name: 'Titulaire de la classe (Chargé du cours)',
+        coefficient: 1,
+        classes: {
+          name: matched?.name || token,
+          level: matched?.level || null,
+        },
+      };
+    });
+  } catch (err: any) {
+    console.error(err);
+    return [];
+  }
+}
+
+export async function assignClassToStaffProfile(
+  profileId: string | null,
+  classId: string,
+  fallbackInvitationId?: string | null,
+): Promise<{ error?: string; success?: boolean; profileId?: string }> {
+  if ((!profileId && !fallbackInvitationId) || !classId) {
+    return { error: 'Veuillez sélectionner une classe.' };
+  }
+  try {
+    const school_id = await getActiveSchoolId();
+    const serviceClient = createServiceRoleClient();
+
+    const { data: targetCls } = await serviceClient
+      .from('classes')
+      .select('id, name')
+      .eq('id', classId)
+      .eq('school_id', school_id)
+      .maybeSingle();
+
+    if (!targetCls) return { error: 'Classe introuvable dans cet établissement.' };
+
+    const resolvedProfileId = profileId;
+    let currentAssigned = '';
+
+    if (resolvedProfileId) {
+      const { data: prof } = await serviceClient
+        .from('staff_profiles')
+        .select('id, assigned_class')
+        .eq('id', resolvedProfileId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (!prof) return { error: 'Fiche personnel introuvable.' };
+      currentAssigned = prof.assigned_class || '';
+    } else if (fallbackInvitationId) {
+      const { data: inv } = await serviceClient
+        .from('staff_invitation_codes')
+        .select('id, full_name, role, phone')
+        .eq('id', fallbackInvitationId)
+        .eq('school_id', school_id)
+        .maybeSingle();
+
+      if (!inv) return { error: 'Invitation introuvable dans cet établissement.' };
+      const split = splitStaffFullName(inv.full_name || '');
+      const { data: created, error: createErr } = await serviceClient
+        .from('staff_profiles')
+        .insert({
+          school_id,
+          role: inv.role || 'enseignant',
+          is_active: false,
+          last_name: split.last_name,
+          first_name: split.first_name,
+          phone: inv.phone || null,
+          assigned_class: targetCls.name,
+          job_function: formatStaffRoleLabel(inv.role || 'enseignant'),
+        })
+        .select('id')
+        .single();
+
+      if (createErr || !created) {
+        return { error: `Erreur création fiche : ${createErr?.message || 'inconnue'}` };
+      }
+
+      revalidatePath('/admin/personnel');
+      revalidatePath('/admin/classes');
+      revalidatePath('/admin/academique/bulletins');
+      return { success: true, profileId: created.id };
+    }
+
+    const currentTokens = currentAssigned
+      .split(/[,;/]+/)
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+
+    const alreadyIn = currentTokens.some(
+      (t: string) => canonicalClassKey(t) === canonicalClassKey(targetCls.name),
+    );
+    if (alreadyIn) {
+      return { error: 'Cette classe est déjà attribuée à ce membre.' };
+    }
+
+    const nextAssigned = [...currentTokens, targetCls.name].join(', ');
+    const { error } = await serviceClient
+      .from('staff_profiles')
+      .update({ assigned_class: nextAssigned, updated_at: new Date().toISOString() })
+      .eq('id', resolvedProfileId!)
+      .eq('school_id', school_id);
+
+    if (error) return { error: `Erreur d'affectation : ${error.message}` };
+
+    revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
+    return { success: true, profileId: resolvedProfileId! };
+  } catch (err: any) {
+    return { error: err?.message || "Erreur lors de l'affectation." };
+  }
+}
+
+export async function removeClassFromStaffProfile(
+  profileId: string,
+  className: string,
+): Promise<ActionState> {
+  try {
+    const school_id = await getActiveSchoolId();
+    const serviceClient = createServiceRoleClient();
+
+    const { data: prof } = await serviceClient
+      .from('staff_profiles')
+      .select('id, assigned_class')
+      .eq('id', profileId)
+      .eq('school_id', school_id)
+      .maybeSingle();
+
+    if (!prof) return { error: 'Fiche personnel introuvable.' };
+
+    const remaining = String(prof.assigned_class || '')
+      .split(/[,;/]+/)
+      .map((s) => s.trim())
+      .filter((s) => s && canonicalClassKey(s) !== canonicalClassKey(className));
+
+    const { error } = await serviceClient
+      .from('staff_profiles')
+      .update({
+        assigned_class: remaining.length > 0 ? remaining.join(', ') : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', prof.id)
+      .eq('school_id', school_id);
+
+    if (error) return { error: `Erreur de suppression : ${error.message}` };
+
+    revalidatePath('/admin/personnel');
+    revalidatePath('/admin/classes');
+    revalidatePath('/admin/academique/bulletins');
+    return { success: true };
+  } catch (err: any) {
+    return { error: err?.message || 'Erreur lors du retrait de la classe.' };
+  }
+}
