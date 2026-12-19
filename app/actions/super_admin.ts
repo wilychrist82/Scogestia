@@ -11,6 +11,7 @@ import {
   resolveEffectivePrice,
 } from '@/lib/plans'
 import { formatSubscriptionPlanLabel, inferPlanDetails } from '@/lib/subscription'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 export type ActionState = {
   error?: string
@@ -56,12 +57,12 @@ export async function getSaaSDashboardMetrics() {
     twelveMonthsAgo.setHours(0, 0, 0, 0)
 
     const [{ data: schools, error }, plansPrices, { data: payments }] = await Promise.all([
-      supabase
+      adminClient
         .from('schools')
         .select(
           'id, subscription_status, subscription_plan, billing_cycle, is_test_school, founder_discount_percent, founder_discount_expires_at',
         ),
-      fetchActivePlansPrices(supabase),
+      fetchActivePlansPrices(adminClient),
       adminClient
         .from('saas_payments')
         .select('amount, paid_at, created_at')
@@ -131,8 +132,9 @@ export async function getAllSchools() {
   try {
     const supabase = await createClient()
     await verifySuperAdmin(supabase)
+    const adminClient = createAdminClient()
 
-    const { data: schools, error: schoolsError } = await supabase
+    const { data: schools, error: schoolsError } = await adminClient
       .from('schools')
       .select('*')
       .order('created_at', { ascending: false })
@@ -148,22 +150,34 @@ export async function getAllSchools() {
 
     try {
       const schoolIds = schools.map((s) => s.id)
-      const [{ data: subscriptions }, { data: studentRows }] = await Promise.all([
-        supabase
+      const [{ data: subscriptions }, studentRows] = await Promise.all([
+        adminClient
           .from('saas_subscriptions')
-          .select('school_id, status, current_period_end, plan_name, plan_price_id')
-          .in('school_id', schoolIds),
-        supabase.from('students').select('school_id').in('school_id', schoolIds),
+          .select('school_id, status, current_period_end, plan_name, plan_price_id, updated_at')
+          .in('school_id', schoolIds)
+          .order('updated_at', { ascending: false }),
+        fetchAllRows<{ school_id: string }>((from, to) =>
+          adminClient
+            .from('students')
+            .select('school_id')
+            .in('school_id', schoolIds)
+            .order('id')
+            .range(from, to),
+        ),
       ])
 
-      const subMap = new Map()
+      const subMap = new Map<string, any>()
       subscriptions?.forEach((sub) => {
-        subMap.set(sub.school_id, sub)
+        if (!subMap.has(sub.school_id)) {
+          subMap.set(sub.school_id, sub)
+        }
       })
 
       const countMap = new Map<string, number>()
-      studentRows?.forEach((row: any) => {
-        countMap.set(row.school_id, (countMap.get(row.school_id) || 0) + 1)
+      studentRows.forEach((row) => {
+        if (row.school_id) {
+          countMap.set(row.school_id, (countMap.get(row.school_id) || 0) + 1)
+        }
       })
 
       return schools.map((school) => ({

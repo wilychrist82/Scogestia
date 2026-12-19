@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { SchoolRowActions } from '@/components/super_admin/SchoolRowActions'
 import { WhatsAppQuoteSettingCard } from '@/components/super_admin/WhatsAppQuoteSettingCard'
+import { inferPlanDetails } from '@/lib/subscription'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,12 +46,15 @@ export default async function SuperAdminSchools() {
                   const subRaw = school.saas_subscriptions
                   const sub = Array.isArray(subRaw) ? subRaw[0] : subRaw
                   const endDate = sub?.current_period_end ? new Date(sub.current_period_end) : null
+                  const isTrial = sub?.status === 'trial'
                   const isExpired =
                     !school.is_test_school &&
-                    (endDate ? endDate < new Date() : school.subscription_status !== 'active')
+                    (school.subscription_status === 'suspended' ||
+                      (endDate ? endDate < new Date() : school.subscription_status !== 'active'))
+                  const canonicalPlanMax = inferPlanDetails(school.subscription_plan || 'starter').maxStudents
                   const effectiveMax = school.is_test_school
                     ? school.student_limit_override ?? 999999
-                    : school.student_limit_override ?? school.max_students ?? 150
+                    : school.student_limit_override ?? canonicalPlanMax
 
                   return (
                     <tr key={school.id} className="border-b hover:bg-gray-50">
@@ -69,6 +73,11 @@ export default async function SuperAdminSchools() {
                           <Badge variant="outline" className="uppercase text-[10px]">
                             {school.subscription_plan === 'starter' ? 'standard' : school.subscription_plan}
                           </Badge>
+                          {isTrial && !school.is_test_school && (
+                            <Badge className="bg-sky-100 text-sky-800 border-none text-[10px]">
+                              Essai 14j
+                            </Badge>
+                          )}
                           {school.is_test_school && (
                             <Badge className="bg-indigo-100 text-indigo-800 border-none text-[10px]">
                               École Test
@@ -102,9 +111,13 @@ export default async function SuperAdminSchools() {
                           <Badge className="bg-green-100 text-green-700 hover:bg-green-200 border-none">
                             Actif
                           </Badge>
-                        ) : (
+                        ) : school.subscription_status === 'suspended' ? (
                           <Badge className="bg-red-100 text-red-700 hover:bg-red-200 border-none">
                             Suspendu
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-200 border-none">
+                            Expiré
                           </Badge>
                         )}
                       </td>
