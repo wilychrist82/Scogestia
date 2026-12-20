@@ -286,11 +286,11 @@ export default function Home() {
                 </div>
               </motion.div>
 
-              <motion.div variants={fadeIn} className="mt-7 flex flex-col items-center gap-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300/90">
+              <motion.div variants={fadeIn} className="mt-8 flex flex-col items-center gap-3">
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-300/90">
                   Téléchargez l&apos;application mobile Scogestia
                 </span>
-                <AppStoreBadges variant="default" theme="dark" className="justify-center" />
+                <AppStoreBadges variant="large" theme="dark" className="justify-center" />
               </motion.div>
             </motion.div>
 
@@ -1095,12 +1095,6 @@ export default function Home() {
               <p className="text-slate-400 text-sm leading-relaxed">
                 La gestion scolaire simplifiée. Le système d&apos;information de gestion de l&apos;éducation (SIGE) moderne qui connecte les directeurs, les enseignants et les parents.
               </p>
-              <div className="pt-1 space-y-2.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  Application mobile officielle
-                </p>
-                <AppStoreBadges variant="compact" theme="dark" />
-              </div>
             </div>
 
             {/* Colonne 2: Liens Rapides */}
@@ -1148,6 +1142,22 @@ export default function Home() {
               </Link>
             </div>
 
+          </div>
+
+          {/* Bandeau Application Mobile Officielle */}
+          <div className="mb-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-6 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="text-center md:text-left">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-400 mb-1">
+                Application mobile officielle
+              </p>
+              <h4 className="text-lg sm:text-xl font-bold text-white">
+                Emportez Scogestia partout sur Android et iPhone
+              </h4>
+              <p className="text-sm text-slate-400 mt-1">
+                Suivi des notes, présences, devoirs et paiements en temps réel pour la direction, les enseignants et les parents.
+              </p>
+            </div>
+            <AppStoreBadges variant="large" theme="dark" className="justify-center shrink-0" />
           </div>
 
           {/* Copyrights */}

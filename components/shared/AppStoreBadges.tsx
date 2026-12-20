@@ -1,18 +1,18 @@
 'use client'
 
-import React from 'react'
-import toast from 'react-hot-toast'
+import React, { useState } from 'react'
+import { X, Share, PlusSquare, Smartphone, CheckCircle2 } from 'lucide-react'
 
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.scogestia.app'
 
 type AppStoreBadgesProps = {
-  variant?: 'default' | 'compact' | 'sidebar'
+  variant?: 'large' | 'default' | 'compact' | 'sidebar'
   theme?: 'dark' | 'light'
   className?: string
 }
 
-function GooglePlayIcon({ className = 'w-5 h-5' }: { className?: string }) {
+function GooglePlayIcon({ className = 'w-6 h-6' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -40,7 +40,7 @@ function GooglePlayIcon({ className = 'w-5 h-5' }: { className?: string }) {
   )
 }
 
-function AppleIcon({ className = 'w-5 h-5' }: { className?: string }) {
+function AppleIcon({ className = 'w-6 h-6' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -53,134 +53,251 @@ function AppleIcon({ className = 'w-5 h-5' }: { className?: string }) {
   )
 }
 
+function IosInstallModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-6 text-slate-900 shadow-2xl relative text-left"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <AppleIcon className="w-6 h-6" />
+          </div>
+          <div>
+            <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 mb-0.5">
+              Compatible iPhone &amp; iPad
+            </span>
+            <h3 className="text-lg font-extrabold text-slate-900 leading-tight">
+              Installer Scogestia sur iPhone
+            </h3>
+          </div>
+        </div>
+
+        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
+          La version officielle App Store est en cours de préparation. En attendant, vous pouvez installer <strong>Scogestia</strong> directement sur votre iPhone en <strong>10 secondes</strong> :
+        </p>
+
+        <ol className="space-y-3 mb-5">
+          <li className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+              1
+            </span>
+            <div className="text-xs sm:text-sm text-slate-700">
+              <strong className="text-slate-900 flex items-center gap-1.5">
+                <Smartphone className="w-4 h-4 text-emerald-600" />
+                Ouvrez scogestia.com dans Safari
+              </strong>
+              <span className="text-xs text-slate-500">
+                Utilisez le navigateur Safari sur votre iPhone ou iPad.
+              </span>
+            </div>
+          </li>
+
+          <li className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+              2
+            </span>
+            <div className="text-xs sm:text-sm text-slate-700">
+              <strong className="text-slate-900 flex items-center gap-1.5">
+                <Share className="w-4 h-4 text-blue-600" />
+                Appuyez sur le bouton Partager
+              </strong>
+              <span className="text-xs text-slate-500">
+                L&apos;icône carrée avec une flèche vers le haut en bas de l&apos;écran.
+              </span>
+            </div>
+          </li>
+
+          <li className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+              3
+            </span>
+            <div className="text-xs sm:text-sm text-slate-700">
+              <strong className="text-slate-900 flex items-center gap-1.5">
+                <PlusSquare className="w-4 h-4 text-emerald-600" />
+                Appuyez sur « Sur l&apos;écran d&apos;accueil »
+              </strong>
+              <span className="text-xs text-slate-500">
+                Puis sur <strong>Ajouter</strong> : l&apos;icône Scogestia apparaît comme une vraie application !
+              </span>
+            </div>
+          </li>
+        </ol>
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Gratuit &amp; immédiat
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+          >
+            J&apos;ai compris
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function AppStoreBadges({
   variant = 'default',
   theme = 'dark',
   className = '',
 }: AppStoreBadgesProps) {
-  const handleAppStoreClick = () => {
-    toast(
-      "L'application iOS arrive bientôt sur l'App Store ! Sur iPhone, vous pouvez déjà installer Scogestia depuis Safari (Partager → Sur l'écran d'accueil).",
-      { duration: 5000, icon: '📱' },
-    )
-  }
+  const [showIosModal, setShowIosModal] = useState(false)
 
   if (variant === 'sidebar') {
     return (
-      <div className={`px-3 mb-2 print:hidden ${className}`}>
-        <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-0.5">
-            Application mobile
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
-            <a
-              href={PLAY_STORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Télécharger Scogestia sur Google Play"
-              className="flex items-center gap-1.5 rounded-lg bg-black/70 border border-white/15 px-2 py-1.5 text-white hover:border-emerald-400/60 hover:bg-black transition-all group"
-            >
-              <GooglePlayIcon className="w-4 h-4 shrink-0 group-hover:scale-105 transition-transform" />
-              <div className="min-w-0 leading-none">
-                <span className="block text-[7.5px] uppercase tracking-wider text-slate-400 truncate">
-                  Google
-                </span>
-                <span className="block text-[10.5px] font-bold text-white truncate mt-0.5">
-                  Play
-                </span>
-              </div>
-            </a>
-            <button
-              type="button"
-              onClick={handleAppStoreClick}
-              title="Bientôt disponible sur l'App Store"
-              className="flex items-center gap-1.5 rounded-lg bg-black/50 border border-white/10 px-2 py-1.5 text-left text-white/85 hover:border-white/25 hover:bg-black/75 transition-all group cursor-pointer"
-            >
-              <AppleIcon className="w-4 h-4 shrink-0 text-white/90 group-hover:scale-105 transition-transform" />
-              <div className="min-w-0 leading-none">
-                <span className="block text-[7.5px] uppercase tracking-wider text-slate-400 truncate">
-                  Bientôt
-                </span>
-                <span className="block text-[10.5px] font-bold text-white/90 truncate mt-0.5">
-                  App Store
-                </span>
-              </div>
-            </button>
+      <>
+        <div className={`px-3 mb-2 print:hidden ${className}`}>
+          <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 px-0.5">
+              Application mobile
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <a
+                href={PLAY_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Télécharger Scogestia sur Google Play"
+                className="flex items-center gap-1.5 rounded-lg bg-black/75 border border-white/15 px-2 py-2 text-white hover:border-emerald-400/60 hover:bg-black transition-all group"
+              >
+                <GooglePlayIcon className="w-4 h-4 shrink-0 group-hover:scale-105 transition-transform" />
+                <div className="min-w-0 leading-none">
+                  <span className="block text-[7.5px] uppercase tracking-wider text-slate-400 truncate">
+                    Google
+                  </span>
+                  <span className="block text-[10.5px] font-bold text-white truncate mt-0.5">
+                    Play
+                  </span>
+                </div>
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowIosModal(true)}
+                title="Installer Scogestia sur iPhone / iPad"
+                className="flex items-center gap-1.5 rounded-lg bg-black/55 border border-white/12 px-2 py-2 text-left text-white/90 hover:border-white/30 hover:bg-black/80 transition-all group cursor-pointer"
+              >
+                <AppleIcon className="w-4 h-4 shrink-0 text-white group-hover:scale-105 transition-transform" />
+                <div className="min-w-0 leading-none">
+                  <span className="block text-[7.5px] uppercase tracking-wider text-slate-400 truncate">
+                    iPhone / iOS
+                  </span>
+                  <span className="block text-[10.5px] font-bold text-white truncate mt-0.5">
+                    App Store
+                  </span>
+                </div>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+        {showIosModal && <IosInstallModal onClose={() => setShowIosModal(false)} />}
+      </>
     )
   }
 
+  const isLarge = variant === 'large'
   const isCompact = variant === 'compact'
+
   const playCardClasses =
     theme === 'light'
-      ? 'bg-slate-950 text-white border-slate-800 hover:bg-slate-900 hover:border-emerald-500/70 shadow-sm'
-      : 'bg-black/80 text-white border-white/20 hover:bg-black hover:border-emerald-400/60 shadow-[0_8px_24px_-12px_rgba(16,185,129,0.45)]'
+      ? 'bg-slate-950 text-white border-slate-800 hover:bg-slate-900 hover:border-emerald-500/70 shadow-md'
+      : 'bg-black/90 text-white border-white/25 hover:bg-black hover:border-emerald-400/70 shadow-[0_12px_30px_-12px_rgba(16,185,129,0.5)]'
 
   const appleCardClasses =
     theme === 'light'
-      ? 'bg-slate-900/90 text-white border-slate-700 hover:bg-slate-900 hover:border-slate-500 shadow-sm'
-      : 'bg-white/[0.06] text-white border-white/15 hover:bg-white/[0.1] hover:border-white/30'
+      ? 'bg-slate-900 text-white border-slate-700 hover:bg-slate-800 hover:border-slate-500 shadow-md'
+      : 'bg-white/[0.08] text-white border-white/20 hover:bg-white/[0.14] hover:border-white/40 shadow-md'
+
+  const buttonPadding = isLarge
+    ? 'px-5 py-3.5 min-w-[205px] rounded-2xl gap-3.5'
+    : isCompact
+      ? 'px-3.5 py-2.5 rounded-xl gap-2.5'
+      : 'px-4 py-3 min-w-[175px] rounded-xl gap-3'
+
+  const iconSize = isLarge
+    ? 'w-8 h-8 shrink-0'
+    : isCompact
+      ? 'w-5 h-5 shrink-0'
+      : 'w-7 h-7 shrink-0'
+
+  const eyebrowSize = isLarge
+    ? 'text-[10.5px]'
+    : isCompact
+      ? 'text-[8.5px]'
+      : 'text-[9.5px]'
+
+  const titleSize = isLarge
+    ? 'text-[17px]'
+    : isCompact
+      ? 'text-xs'
+      : 'text-[15px]'
 
   return (
-    <div
-      className={`flex flex-wrap items-center gap-2.5 print:hidden ${className}`}
-    >
-      <a
-        href={PLAY_STORE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Télécharger Scogestia sur Google Play"
-        className={`inline-flex items-center gap-2.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 ${
-          isCompact ? 'px-3 py-2' : 'px-4 py-2.5'
-        } ${playCardClasses}`}
+    <>
+      <div
+        className={`flex flex-wrap items-center gap-3 print:hidden ${className}`}
       >
-        <GooglePlayIcon className={isCompact ? 'w-5 h-5 shrink-0' : 'w-6 h-6 shrink-0'} />
-        <div className="text-left leading-tight">
-          <span
-            className={`block uppercase tracking-wider text-slate-300 font-semibold ${
-              isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
-            }`}
-          >
-            Disponible sur
-          </span>
-          <span
-            className={`block font-bold tracking-tight text-white ${
-              isCompact ? 'text-xs' : 'text-sm'
-            }`}
-          >
-            Google Play
-          </span>
-        </div>
-      </a>
+        <a
+          href={PLAY_STORE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Télécharger Scogestia sur Google Play"
+          className={`inline-flex items-center border transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 ${buttonPadding} ${playCardClasses}`}
+        >
+          <GooglePlayIcon className={iconSize} />
+          <div className="text-left leading-tight">
+            <span
+              className={`block uppercase tracking-wider text-slate-300 font-semibold ${eyebrowSize}`}
+            >
+              Disponible sur
+            </span>
+            <span
+              className={`block font-extrabold tracking-tight text-white mt-0.5 ${titleSize}`}
+            >
+              Google Play
+            </span>
+          </div>
+        </a>
 
-      <button
-        type="button"
-        onClick={handleAppStoreClick}
-        aria-label="Scogestia bientôt disponible sur l'App Store"
-        className={`inline-flex items-center gap-2.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer ${
-          isCompact ? 'px-3 py-2' : 'px-4 py-2.5'
-        } ${appleCardClasses}`}
-      >
-        <AppleIcon className={isCompact ? 'w-5 h-5 shrink-0' : 'w-6 h-6 shrink-0'} />
-        <div className="text-left leading-tight">
-          <span
-            className={`block uppercase tracking-wider text-slate-300 font-semibold ${
-              isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
-            }`}
-          >
-            Bientôt sur
-          </span>
-          <span
-            className={`block font-bold tracking-tight text-white ${
-              isCompact ? 'text-xs' : 'text-sm'
-            }`}
-          >
-            App Store
-          </span>
-        </div>
-      </button>
-    </div>
+        <button
+          type="button"
+          onClick={() => setShowIosModal(true)}
+          aria-label="Installer Scogestia sur iPhone / App Store"
+          className={`inline-flex items-center border transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer ${buttonPadding} ${appleCardClasses}`}
+        >
+          <AppleIcon className={iconSize} />
+          <div className="text-left leading-tight">
+            <span
+              className={`block uppercase tracking-wider text-slate-300 font-semibold ${eyebrowSize}`}
+            >
+              iPhone &amp; iPad (iOS)
+            </span>
+            <span
+              className={`block font-extrabold tracking-tight text-white mt-0.5 ${titleSize}`}
+            >
+              App Store
+            </span>
+          </div>
+        </button>
+      </div>
+      {showIosModal && <IosInstallModal onClose={() => setShowIosModal(false)} />}
+    </>
   )
 }
