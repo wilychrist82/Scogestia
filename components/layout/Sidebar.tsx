@@ -33,6 +33,7 @@ import { logout } from '@/app/actions/auth'
 import { ContactSupportModal } from './ContactSupportModal'
 import { useNotifications } from '@/components/providers/NotificationProvider'
 import { getRequiredFeatureForPath, PRO_FEATURE_LABELS, type PlanFeatureKey } from '@/lib/plans'
+import { AppStoreBadges } from '@/components/shared/AppStoreBadges'
 import { CheckCircle2, Sparkles, ArrowRight } from 'lucide-react'
 
 export type NavItem = {
@@ -640,6 +641,9 @@ export function Sidebar({
               </Link>
             )
           })()}
+
+          {/* Badges Application Mobile (Google Play & App Store) */}
+          <AppStoreBadges variant="sidebar" />
 
           {/* Boutons d'action */}
           <div className="px-3 space-y-1 pb-4 md:pb-1">

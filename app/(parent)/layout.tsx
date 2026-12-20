@@ -5,6 +5,7 @@ import { ParentHeader } from '@/components/parent/ParentHeader'
 import { UnauthorizedAccess } from '@/components/shared/UnauthorizedAccess'
 import { SchoolSuspendedScreen } from '@/components/shared/SchoolSuspendedScreen'
 import { getSchoolSubscriptionStatus } from '@/lib/subscription'
+import { AppStoreBadges } from '@/components/shared/AppStoreBadges'
 
 export default async function ParentLayout({
   children,
@@ -61,10 +62,17 @@ export default async function ParentLayout({
 
         {/* Contenu principal avec padding bottom pour la nav fixe */}
         <main
-          className="flex-1 bg-[#f4f7f6] overflow-y-auto scrollbar-light"
+          className="flex-1 bg-[#f4f7f6] overflow-y-auto scrollbar-light flex flex-col"
           style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
         >
-          {children}
+          <div className="flex-1">{children}</div>
+
+          <footer className="mt-6 border-t border-slate-200/80 bg-white/80 px-4 py-5 text-center print:hidden">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Application mobile Scogestia
+            </p>
+            <AppStoreBadges variant="compact" theme="light" className="justify-center" />
+          </footer>
         </main>
 
         <BottomNav />

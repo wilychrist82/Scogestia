@@ -9,6 +9,7 @@ import {
   GraduationCap, Wallet, BellRing, BarChart3,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { AppStoreBadges } from '@/components/shared/AppStoreBadges'
 
 const features = [
   { icon: GraduationCap, title: 'Notes & bulletins', text: 'Saisie rapide, bulletins PDF en un clic' },
@@ -255,6 +256,12 @@ export default function LoginPage() {
             <p className="leading-relaxed">
               <span className="font-bold">Connexion sécurisée.</span> Vos données et celles de votre école sont chiffrées et protégées.
             </p>
+          </div>
+          <div className="mt-5 text-center">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              Télécharger l&apos;application mobile
+            </p>
+            <AppStoreBadges variant="compact" theme="light" className="justify-center" />
           </div>
           <nav className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-slate-500">
             <Link href="/confidentialite" className="hover:text-emerald-600">Confidentialité</Link>

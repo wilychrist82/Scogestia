@@ -10,6 +10,7 @@ import {
   School, UserCheck, HeartHandshake, Sparkles, ChevronRight, FileCheck, FileSpreadsheet
 } from 'lucide-react'
 import { PricingSection } from '@/components/landing/PricingSection'
+import { AppStoreBadges } from '@/components/shared/AppStoreBadges'
 
 // Animation Variants
 const fadeIn: Variants = {
@@ -283,6 +284,13 @@ export default function Home() {
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                   Paiements en FCFA
                 </div>
+              </motion.div>
+
+              <motion.div variants={fadeIn} className="mt-7 flex flex-col items-center gap-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300/90">
+                  Téléchargez l&apos;application mobile Scogestia
+                </span>
+                <AppStoreBadges variant="default" theme="dark" className="justify-center" />
               </motion.div>
             </motion.div>
 
@@ -1085,8 +1093,14 @@ export default function Home() {
                 <img src="/logo-scogestia-transparent.png" alt="Scogestia Logo" className="h-12 w-auto object-contain" />
               </div>
               <p className="text-slate-400 text-sm leading-relaxed">
-                La gestion scolaire simplifiée. Le système d'information de gestion de l'éducation (SIGE) moderne qui connecte les directeurs, les enseignants et les parents.
+                La gestion scolaire simplifiée. Le système d&apos;information de gestion de l&apos;éducation (SIGE) moderne qui connecte les directeurs, les enseignants et les parents.
               </p>
+              <div className="pt-1 space-y-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                  Application mobile officielle
+                </p>
+                <AppStoreBadges variant="compact" theme="dark" />
+              </div>
             </div>
 
             {/* Colonne 2: Liens Rapides */}
