@@ -599,14 +599,8 @@ export function ImportGradesModal({
     matchedStudentsByRowIndex,
   ])
 
-  if (!isOpen) return null
-
-  const matchedStudentsCount = studentMatches.filter(m => m.matchedStudentId !== null).length
-  const unmatchedStudentsCount = studentMatches.length - matchedStudentsCount
-  const matchedSubjectsCount = subjectMappings.filter(m => m.matchedSubjectId !== null).length
-  const unmatchedSubjectsCount = subjectMappings.length - matchedSubjectsCount
-
   // Détecter les conflits réels (2+ colonnes Excel pointant vers la même matière Scogestia hors paire Dictée + Questions)
+  // Toujours appelé AVANT `if (!isOpen) return null` pour respecter les règles des hooks React.
   const conflictingSubjectIds = useMemo(() => {
     const grouped = new Map<string, string[]>()
     for (const m of subjectMappings) {
@@ -623,6 +617,13 @@ export function ImportGradesModal({
     }
     return conflicts
   }, [subjectMappings, isPrimary])
+
+  if (!isOpen) return null
+
+  const matchedStudentsCount = studentMatches.filter(m => m.matchedStudentId !== null).length
+  const unmatchedStudentsCount = studentMatches.length - matchedStudentsCount
+  const matchedSubjectsCount = subjectMappings.filter(m => m.matchedSubjectId !== null).length
+  const unmatchedSubjectsCount = subjectMappings.length - matchedSubjectsCount
 
   const partialMappingsCount = subjectMappings.filter(m => m.confidence === 'partial').length
 
