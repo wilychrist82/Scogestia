@@ -1904,6 +1904,8 @@ export function NotesManager({
         isTeacher={isTeacher}
         onImportSaved={({
           classId: importedClassId,
+          monthNumber: importedMonthNumber,
+          term: importedTerm,
           savedPrimaryGrades,
           savedSecondaryGrades,
           createdStudents,
@@ -1947,6 +1949,15 @@ export function NotesManager({
           }
           if (importedClassId) {
             setSelectedClass(importedClassId)
+          }
+          if (importedMonthNumber && importedMonthNumber >= 1 && importedMonthNumber <= 9) {
+            const targetTrim = Math.min(3, Math.max(1, Math.ceil(importedMonthNumber / 3))) as TrimesterNumber
+            const targetMonthInTrim = (((importedMonthNumber - 1) % 3) + 1) as TrimesterMonthIndex
+            setSelectedTrimester(targetTrim)
+            setSelectedTrimMonth(targetMonthInTrim)
+          }
+          if (importedTerm) {
+            setSelectedTerm(importedTerm)
           }
           const savedCount = (savedPrimaryGrades?.length || 0) + (savedSecondaryGrades?.length || 0)
           setSuccess(`Importation Excel réussie : ${savedCount} note(s) enregistrée(s) et synchronisée(s) dans Scogestia !`)

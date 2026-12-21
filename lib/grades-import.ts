@@ -323,6 +323,20 @@ function isStopOrFooterRow(nameText: string): boolean {
     'pourcentage',
     'recapitulation',
     'observations',
+    'bareme',
+    'baremes',
+    'note max',
+    'notes max',
+    'note maximale',
+    'notes maximales',
+    'sur',
+    'max',
+    'coef',
+    'coeff',
+    'coefficient',
+    'coefficients',
+    'points',
+    'total points',
   ])
   if (exactFooters.has(norm)) return true
   const prefixes = [
@@ -340,6 +354,10 @@ function isStopOrFooterRow(nameText: string): boolean {
     'le directeur',
     'la directrice',
     'le censeur',
+    'bareme ',
+    'note max',
+    'coefficient',
+    'sur ',
   ]
   return prefixes.some(p => norm.startsWith(p.trim()))
 }
@@ -740,6 +758,16 @@ export function parseExcelWorkbookGrades(
   const parsedRows: ParsedExcelStudentRow[] = []
   const colMaxObserved: Record<number, number> = {}
   const colHasGrade: Record<number, boolean> = {}
+  const explicitScaleByColIndex: Record<number, number> = {}
+
+  const parseScaleCell = (raw: unknown): number | null => {
+    if (typeof raw === 'number' && (raw === 10 || raw === 20)) return raw
+    if (typeof raw === 'string') {
+      const m = raw.trim().match(/^(?:\/|sur\s*)?(10|20)(?:\s*pts?)?$/i)
+      if (m) return parseInt(m[1], 10)
+    }
+    return null
+  }
 
   for (let r = dataStartRowIdx; r < matrix.length; r++) {
     const row = matrix[r] || []
@@ -759,9 +787,26 @@ export function parseExcelWorkbookGrades(
       rawFullName = `${lastName} ${firstName}`.trim()
     }
 
+    // Détecter une éventuelle sous-ligne de barèmes ("Barème", "Sur", ou nom vide) située avant les élèves
+    if (parsedRows.length === 0 && (!rawFullName || isStopOrFooterRow(rawFullName))) {
+      let scaleCellsCount = 0
+      const candidateScales: Record<number, number> = {}
+      for (const disc of disciplineCandidates) {
+        const sc = parseScaleCell(row[disc.colIndex])
+        if (sc !== null) {
+          scaleCellsCount++
+          candidateScales[disc.colIndex] = sc
+        }
+      }
+      if (scaleCellsCount >= 2) {
+        Object.assign(explicitScaleByColIndex, candidateScales)
+        continue
+      }
+    }
+
     if (!rawFullName) continue
 
-    // Arrêter / sauter les lignes de légende ou totaux de bas de page
+    // Arrêter / sauter les lignes de légende, barèmes ou totaux de bas de page
     if (isStopOrFooterRow(rawFullName)) continue
 
     // Vérifier aussi si toute la ligne ressemble à une ligne de légende (ex: N° vide et col 1 très long avec "Appréciations :")
@@ -834,12 +879,15 @@ export function parseExcelWorkbookGrades(
     const curriculumMax = isSplitDicteeOnly
       ? 10
       : getPrimarySubjectMaxScore(dc.cleanName, options?.className, options?.classLevel)
+    const explicitScale = explicitScaleByColIndex[dc.colIndex]
     const suggestedMaxScore =
       maxObserved > 10
         ? 20
-        : sheetIsAllOutOf10 || (gradedCnt >= 10 && maxObserved <= 10)
-          ? 10
-          : curriculumMax
+        : explicitScale === 10 || explicitScale === 20
+          ? explicitScale
+          : sheetIsAllOutOf10 || (gradedCnt >= 10 && maxObserved <= 10)
+            ? 10
+            : curriculumMax
     return {
       colIndex: dc.colIndex,
       rawHeader: dc.rawHeader,
@@ -864,7 +912,13 @@ export function parseExcelWorkbookGrades(
   }
 }
 
-const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[] }> = [
+type SubjectSynonymGroup = {
+  excelAliases: string[]
+  dbAliases: string[]
+  forbidExcelTokens?: string[]
+}
+
+const SUBJECT_SYNONYM_GROUPS: SubjectSynonymGroup[] = [
   {
     excelAliases: ['copie'],
     dbAliases: ['copie'],
@@ -872,10 +926,19 @@ const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[
   {
     excelAliases: ['dictee', 'ecrire les mots'],
     dbAliases: ['dictee', 'je sais ecrire les mots'],
+    forbidExcelTokens: ['copie'],
   },
   {
-    excelAliases: ['je produis un texte', 'redaction', 'production ecrite', 'expression ecrite', 'constru'],
-    dbAliases: ['je produis un texte', 'redaction'],
+    excelAliases: [
+      'je produis un texte',
+      'je sais produire un texte',
+      'produire un texte',
+      'redaction',
+      'production ecrite',
+      'expression ecrite',
+      'constru',
+    ],
+    dbAliases: ['je produis un texte', 'je sais produire un texte', 'produire un texte', 'redaction'],
   },
   {
     excelAliases: ['etude de texte', 'etude texte', 'comprehension'],
@@ -918,16 +981,12 @@ const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[
     dbAliases: ['education sociale', 'ecm'],
   },
   {
-    excelAliases: ['education artistique', 'arts plastiques', 'dessin'],
-    dbAliases: ['arts plastiques', 'dessin', 'education artistique'],
+    excelAliases: ['education artistique', 'arts plastiques', 'dessin', 'travaux manuels'],
+    dbAliases: ['arts plastiques', 'dessin', 'education artistique', 'travaux manuels'],
   },
   {
     excelAliases: ['education musicale', 'chant', 'musique'],
     dbAliases: ['chant', 'education musicale', 'musique'],
-  },
-  {
-    excelAliases: ['recitation'],
-    dbAliases: ['recitation'],
   },
   {
     excelAliases: ['eps', 'sport', 'education physique'],
@@ -936,6 +995,14 @@ const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[
   {
     excelAliases: ['anglais', 'english'],
     dbAliases: ['anglais'],
+  },
+  {
+    excelAliases: ['espagnol'],
+    dbAliases: ['espagnol'],
+  },
+  {
+    excelAliases: ['allemand'],
+    dbAliases: ['allemand'],
   },
   {
     excelAliases: ['francais'],
@@ -959,8 +1026,59 @@ const SUBJECT_SYNONYM_GROUPS: Array<{ excelAliases: string[]; dbAliases: string[
   },
 ]
 
+const AMBIGUOUS_GENERIC_PARTIAL_HEADERS = new Set<string>([
+  'sciences',
+  'science',
+  'education',
+  'calcul',
+  'texte',
+  'langue',
+  'langues',
+  'je sais',
+  'notes',
+  'devoir',
+  'devoirs',
+  'composition',
+  'epreuve',
+  'matiere',
+  'discipline',
+])
+
 /**
- * Associe de manière 1-pour-1 les rubriques d'un fichier Excel aux matières de l'école dans Scogestia.
+ * Teste si `normalizedAlias` correspond à `normalizedText` en respectant les frontières de mots
+ * (évite qu'un alias court comme "sp", "pc" ou "hg" matche à l'intérieur d'un autre mot tel que "espagnol" ou "sport").
+ */
+function matchesNormalizedAlias(normalizedText: string, normalizedAlias: string): boolean {
+  if (!normalizedText || !normalizedAlias) return false
+  if (normalizedText === normalizedAlias) return true
+  if (` ${normalizedText} `.includes(` ${normalizedAlias} `)) return true
+  // Sous-chaîne autorisée uniquement pour des racines longues (>= 6 caractères, sans espace) ex: "constru"
+  if (normalizedAlias.length >= 6 && !normalizedAlias.includes(' ')) {
+    return normalizedText.includes(normalizedAlias)
+  }
+  return false
+}
+
+/**
+ * Seule combinaison intentionnelle autorisée vers une même matière Scogestia :
+ * les colonnes séparées "Je sais écrire les mots (Dictée)" + "Questions" -> matière combinée Dictée-Questions (/20).
+ */
+export function isIntentionalDicteeQuestionsPair(colNames: string[]): boolean {
+  if (colNames.length !== 2) return false
+  const norms = colNames.map(n => normalizeImportText(n))
+  const hasDictee = norms.some(
+    n =>
+      (matchesNormalizedAlias(n, 'ecrire les mots') || matchesNormalizedAlias(n, 'dictee')) &&
+      !matchesNormalizedAlias(n, 'copie')
+  )
+  const hasQuestions = norms.some(n => n === 'questions' || n === 'question')
+  return hasDictee && hasQuestions
+}
+
+/**
+ * Associe de manière 1-pour-1 les rubriques d'un fichier Excel aux matières de l'école dans Scogestia
+ * en 3 passes globales (Exact -> Synonymes à frontières de mots -> Partiel non ambigu) pour éviter
+ * qu'une colonne générique ou mal nommée ne vole la matière d'une colonne suivante.
  */
 export function suggestSubjectMappings(
   parsedCols: ParsedExcelColumn[],
@@ -977,6 +1095,11 @@ export function suggestSubjectMappings(
     return cyc === 'secondaire'
   })
 
+  const candidateMeta = candidateSubjects.map(s => ({
+    subject: s,
+    norm: normalizeImportText(s.name),
+  }))
+
   const usedDbIds = new Set<string>()
   const hasSeparateQuestionsCol = parsedCols.some(c => {
     const n = normalizeImportText(c.cleanName)
@@ -984,54 +1107,103 @@ export function suggestSubjectMappings(
   })
   const hasSeparateDicteeCol = parsedCols.some(c => {
     const n = normalizeImportText(c.cleanName)
-    return (n.includes('ecrire les mots') || n === 'dictee') && !n.includes('question')
+    return (
+      (matchesNormalizedAlias(n, 'ecrire les mots') || matchesNormalizedAlias(n, 'dictee')) &&
+      !matchesNormalizedAlias(n, 'question') &&
+      !matchesNormalizedAlias(n, 'questions') &&
+      !matchesNormalizedAlias(n, 'copie')
+    )
   })
-  const hasDedicatedDbQuestions = candidateSubjects.some(s => {
-    const n = normalizeImportText(s.name)
-    return n === 'questions' || n === 'question'
+  const hasDedicatedDbQuestions = candidateMeta.some(
+    c => c.norm === 'questions' || c.norm === 'question'
+  )
+
+  const colMeta = parsedCols.map(col => {
+    const excelNorm = normalizeImportText(col.cleanName)
+    const isCopieOnly =
+      matchesNormalizedAlias(excelNorm, 'copie') && !matchesNormalizedAlias(excelNorm, 'dictee')
+    const isDicteeSplitCol =
+      (matchesNormalizedAlias(excelNorm, 'ecrire les mots') || matchesNormalizedAlias(excelNorm, 'dictee')) &&
+      !matchesNormalizedAlias(excelNorm, 'question') &&
+      !matchesNormalizedAlias(excelNorm, 'questions') &&
+      !isCopieOnly
+    const isDisallowedPrimary =
+      isPrimary &&
+      !isPrimarySubjectAllowedForClass(col.cleanName, classItem?.name, classItem?.level || undefined)
+    return { col, excelNorm, isCopieOnly, isDicteeSplitCol, isDisallowedPrimary }
   })
+
+  const assignments: Array<{ matchedSubjectId: string | null; confidence: SubjectMappingItem['confidence'] }> =
+    parsedCols.map(() => ({ matchedSubjectId: null, confidence: 'unmatched' }))
+
   let matchedCombinedDicteeSubjectId: string | null = null
 
-  return parsedCols.map(col => {
-    const excelNorm = normalizeImportText(col.cleanName)
-    let matchedSubjectId: string | null = null
-    let confidence: SubjectMappingItem['confidence'] = 'unmatched'
-
-    // 1. Exact match
-    const exact = candidateSubjects.find(
-      s => !usedDbIds.has(s.id) && normalizeImportText(s.name) === excelNorm
-    )
-    if (exact) {
-      matchedSubjectId = exact.id
-      confidence = 'exact'
-    }
-
-    // 2. Synonym groups
-    if (!matchedSubjectId) {
-      for (const group of SUBJECT_SYNONYM_GROUPS) {
-        const excelMatches = group.excelAliases.some(
-          alias => excelNorm === alias || excelNorm.includes(alias)
-        )
-        if (!excelMatches) continue
-
-        const dbMatch = candidateSubjects.find(s => {
-          if (usedDbIds.has(s.id)) return false
-          const dbNorm = normalizeImportText(s.name)
-          return group.dbAliases.some(alias => dbNorm === alias || dbNorm.includes(alias))
-        })
-        if (dbMatch) {
-          matchedSubjectId = dbMatch.id
-          confidence = 'synonym'
-          break
+  const recordMatch = (idx: number, subjectId: string, confidence: SubjectMappingItem['confidence']) => {
+    assignments[idx] = { matchedSubjectId: subjectId, confidence }
+    usedDbIds.add(subjectId)
+    if (colMeta[idx].isDicteeSplitCol) {
+      const dbEntry = candidateMeta.find(c => c.subject.id === subjectId)
+      if (dbEntry) {
+        if (
+          dbEntry.norm.includes('question') ||
+          getPrimarySubjectMaxScore(dbEntry.subject.name, classItem?.name, classItem?.level || undefined) >= 20
+        ) {
+          matchedCombinedDicteeSubjectId = subjectId
         }
       }
     }
+  }
 
-    // 2b. Si Excel sépare "Je sais écrire les mots" et "Questions", et que Scogestia utilise la matière combinée
-    //     "Je sais écrire les mots (dictée, questions)" sans matière "Questions" séparée, associer "Questions"
-    //     à la même matière combinée pour additionner les deux notes (/10 + /10 = /20) lors de l'enregistrement.
+  // PASSE 1 GLOBALE : Correspondances exactes sur toutes les colonnes d'abord
+  for (let i = 0; i < colMeta.length; i++) {
+    const { excelNorm, isDisallowedPrimary } = colMeta[i]
+    if (isDisallowedPrimary || !excelNorm) continue
+    const exact = candidateMeta.find(
+      c => !usedDbIds.has(c.subject.id) && c.norm === excelNorm
+    )
+    if (exact) {
+      recordMatch(i, exact.subject.id, 'exact')
+    }
+  }
+
+  // PASSE 2 GLOBALE : Groupes de synonymes avec frontières de mots strictes
+  for (let i = 0; i < colMeta.length; i++) {
+    if (assignments[i].matchedSubjectId) continue
+    const { excelNorm, isCopieOnly, isDisallowedPrimary } = colMeta[i]
+    if (isDisallowedPrimary || !excelNorm) continue
+
+    for (const group of SUBJECT_SYNONYM_GROUPS) {
+      // Si la colonne Excel concerne "Copie" (sans "Dictée"), n'autoriser que le groupe Copie
+      if (isCopieOnly && !group.excelAliases.includes('copie')) continue
+      if (
+        group.forbidExcelTokens &&
+        group.forbidExcelTokens.some(tok => matchesNormalizedAlias(excelNorm, tok))
+      ) {
+        continue
+      }
+
+      const excelMatches = group.excelAliases.some(alias => matchesNormalizedAlias(excelNorm, alias))
+      if (!excelMatches) continue
+
+      const dbMatch = candidateMeta.find(c => {
+        if (usedDbIds.has(c.subject.id)) return false
+        return group.dbAliases.some(alias => matchesNormalizedAlias(c.norm, alias))
+      })
+      if (dbMatch) {
+        recordMatch(i, dbMatch.subject.id, 'synonym')
+        break
+      }
+    }
+  }
+
+  // PASSE 2b : Si Excel sépare "Je sais écrire les mots" et "Questions", et que Scogestia utilise la matière combinée
+  //            "Je sais écrire les mots (dictée, questions)" sans matière "Questions" séparée, associer "Questions"
+  //            à la même matière combinée pour additionner (/10 + /10 = /20) lors de l'enregistrement.
+  for (let i = 0; i < colMeta.length; i++) {
+    if (assignments[i].matchedSubjectId) continue
+    const { excelNorm, isDisallowedPrimary } = colMeta[i]
+    if (isDisallowedPrimary) continue
     if (
-      !matchedSubjectId &&
       isPrimary &&
       (excelNorm === 'questions' || excelNorm === 'question') &&
       hasSeparateDicteeCol &&
@@ -1039,46 +1211,44 @@ export function suggestSubjectMappings(
     ) {
       const combinedDb =
         (matchedCombinedDicteeSubjectId
-          ? candidateSubjects.find(s => s.id === matchedCombinedDicteeSubjectId)
+          ? candidateMeta.find(c => c.subject.id === matchedCombinedDicteeSubjectId)
           : undefined) ||
-        candidateSubjects.find(s => {
-          const n = normalizeImportText(s.name)
-          return (n.includes('ecrire les mots') || n.includes('dictee')) && n.includes('question')
-        })
-      if (combinedDb) {
-        matchedSubjectId = combinedDb.id
-        confidence = 'synonym'
-      }
-    }
-
-    // 3. Partial containment (with >= 4 chars token overlap)
-    if (!matchedSubjectId && excelNorm.length >= 4) {
-      const partial = candidateSubjects.find(s => {
-        if (usedDbIds.has(s.id)) return false
-        const dbNorm = normalizeImportText(s.name)
-        return (
-          dbNorm.length >= 4 &&
-          (dbNorm.includes(excelNorm) || excelNorm.includes(dbNorm))
+        candidateMeta.find(
+          c =>
+            (matchesNormalizedAlias(c.norm, 'ecrire les mots') || matchesNormalizedAlias(c.norm, 'dictee')) &&
+            c.norm.includes('question')
         )
-      })
-      if (partial) {
-        matchedSubjectId = partial.id
-        confidence = 'partial'
+      if (combinedDb) {
+        assignments[i] = { matchedSubjectId: combinedDb.subject.id, confidence: 'synonym' }
+        usedDbIds.add(combinedDb.subject.id)
       }
     }
+  }
 
-    if (matchedSubjectId) {
-      usedDbIds.add(matchedSubjectId)
-      if ((excelNorm.includes('ecrire les mots') || excelNorm === 'dictee') && !excelNorm.includes('question')) {
-        const dbObj = candidateSubjects.find(s => s.id === matchedSubjectId)
-        if (dbObj) {
-          const dbNorm = normalizeImportText(dbObj.name)
-          if (dbNorm.includes('question') || getPrimarySubjectMaxScore(dbObj.name, classItem?.name, classItem?.level || undefined) >= 20) {
-            matchedCombinedDicteeSubjectId = matchedSubjectId
-          }
-        }
-      }
+  // PASSE 3 GLOBALE : Correspondance partielle stricte & NON AMBIGUË uniquement
+  for (let i = 0; i < colMeta.length; i++) {
+    if (assignments[i].matchedSubjectId) continue
+    const { excelNorm, isCopieOnly, isDisallowedPrimary } = colMeta[i]
+    if (isDisallowedPrimary || isCopieOnly) continue
+    if (excelNorm.length < 5 || AMBIGUOUS_GENERIC_PARTIAL_HEADERS.has(excelNorm)) continue
+
+    const matchingCandidates = candidateMeta.filter(c => {
+      if (usedDbIds.has(c.subject.id)) return false
+      if (c.norm.length < 5) return false
+      return (
+        matchesNormalizedAlias(c.norm, excelNorm) ||
+        matchesNormalizedAlias(excelNorm, c.norm)
+      )
+    })
+
+    // N'associer automatiquement en Passe 3 que s'il n'existe QU'UN SEUL candidat non ambigu
+    if (matchingCandidates.length === 1) {
+      recordMatch(i, matchingCandidates[0].subject.id, 'partial')
     }
+  }
+
+  return colMeta.map(({ col, isDicteeSplitCol }, i) => {
+    const { matchedSubjectId, confidence } = assignments[i]
 
     const coef = isPrimary
       ? 1
@@ -1090,11 +1260,7 @@ export function suggestSubjectMappings(
         2
       )
 
-    const isSplitDicteeOnly =
-      hasSeparateQuestionsCol &&
-      (excelNorm.includes('ecrire les mots') || excelNorm === 'dictee') &&
-      !excelNorm.includes('question') &&
-      !excelNorm.includes('copie')
+    const isSplitDicteeOnly = hasSeparateQuestionsCol && isDicteeSplitCol
 
     const dynamicMaxScore = isPrimary
       ? col.maxObservedScore > 10

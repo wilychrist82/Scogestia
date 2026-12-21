@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { X, Share, PlusSquare, Smartphone, CheckCircle2 } from 'lucide-react'
+import { isCapacitorNative } from '@/lib/mobile-file-share'
 
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.scogestia.app'
@@ -161,6 +162,15 @@ export function AppStoreBadges({
   className = '',
 }: AppStoreBadgesProps) {
   const [showIosModal, setShowIosModal] = useState(false)
+  const [isNativeApp, setIsNativeApp] = useState(false)
+
+  useEffect(() => {
+    setIsNativeApp(isCapacitorNative())
+  }, [])
+
+  if (isNativeApp) {
+    return null
+  }
 
   if (variant === 'sidebar') {
     return (

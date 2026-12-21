@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import { MessageCircle, Printer, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { triggerPrintOrNotify } from '@/lib/mobile-file-share'
+import { isCapacitorNative, triggerPrintOrNotify } from '@/lib/mobile-file-share'
 
 type ReceiptData = {
   receiptNumber: string
@@ -41,7 +41,11 @@ export function ReceiptPrint({ data, onClose }: { data: ReceiptData, onClose: ()
       `*Scogestia ERP Scolaire*`
 
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`
-    window.open(url, '_blank')
+    if (isCapacitorNative()) {
+      window.location.href = url
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
   }
 
   const renderReceiptBox = (isSouche: boolean = false) => (

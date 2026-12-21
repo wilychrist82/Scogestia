@@ -34,6 +34,7 @@ import {
 } from '@/lib/grades-export'
 import {
   buildReportFromImportedData,
+  isIntentionalDicteeQuestionsPair,
   matchStudentsToClass,
   ParsedExcelSheetResult,
   parseExcelWorkbookGrades,
@@ -67,7 +68,9 @@ export type ImportGradesModalProps = {
   onImportSaved?: (result: {
     classId: string
     cycle: ExportCycle
-    savedPrimaryGrades?: Array<{ student_id: string; subject_id: string; month_number: number; score: number }>
+    monthNumber?: number
+    term?: string
+    savedPrimaryGrades?: Array<{ student_id: string; subject_id: string; month_number: number; score: number; max_score?: number | null }>
     savedSecondaryGrades?: Array<{ student_id: string; subject_id: string; term: string; class_score: number | null; comp_score: number | null }>
     createdStudents?: Array<{ id: string; last_name: string; first_name: string; matricule: string; class_id: string; gender: string | null }>
     createdSubjects?: Array<{ id: string; name: string; cycle: string; category: string | null; coefficient: number }>
@@ -360,6 +363,8 @@ export function ImportGradesModal({
   const [createMissingSubjects, setCreateMissingSubjects] = useState<boolean>(true)
   const [createMissingStudents, setCreateMissingStudents] = useState<boolean>(false)
   const [showUnmatchedStudentsOnly, setShowUnmatchedStudentsOnly] = useState<boolean>(false)
+  const [hasReviewedMappingTab, setHasReviewedMappingTab] = useState<boolean>(false)
+  const lastAutoMapKeyRef = useRef<string>('')
 
   const [isExporting, setIsExporting] = useState<boolean>(false)
   const [isSavingDb, setIsSavingDb] = useState<boolean>(false)
@@ -405,15 +410,30 @@ export function ImportGradesModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [isOpen, onClose])
 
-  // Recalculer automatiquement les correspondances élèves & matières si la classe cible change
+  // Recalculer automatiquement les correspondances élèves & matières uniquement quand le fichier ou la classe cible change
+  // (évite d'écraser les corrections manuelles du directeur après une sauvegarde qui enrichit `subjects`/`classStudents`).
   useEffect(() => {
-    if (!parsed) return
+    if (!parsed) {
+      lastAutoMapKeyRef.current = ''
+      return
+    }
+    const autoMapKey = `${parsed.sheetName}|${parsed.columns.map(c => c.cleanName).join(',')}|${parsed.rows.length}|${targetClassObj.id}|${isPrimary}`
+    if (lastAutoMapKeyRef.current === autoMapKey) return
+    lastAutoMapKeyRef.current = autoMapKey
+
     setSubjectMappings(suggestSubjectMappings(parsed.columns, subjects, targetClassObj, isPrimary))
     setStudentMatches(matchStudentsToClass(parsed.rows, classStudents))
+    setHasReviewedMappingTab(false)
     // Si la classe possède déjà un effectif dans Scogestia, éviter de créer automatiquement des doublons :
     // l'admin peut cocher manuellement l'ajout s'il importe de vrais nouveaux élèves.
     setCreateMissingStudents(!isTeacher && classStudents.length === 0)
   }, [parsed, targetClassObj, classStudents, subjects, isPrimary, isTeacher])
+
+  useEffect(() => {
+    if (activeTab === 'mapping') {
+      setHasReviewedMappingTab(true)
+    }
+  }, [activeTab])
 
   const handleResetToUpload = () => {
     setParsed(null)
@@ -586,6 +606,26 @@ export function ImportGradesModal({
   const matchedSubjectsCount = subjectMappings.filter(m => m.matchedSubjectId !== null).length
   const unmatchedSubjectsCount = subjectMappings.length - matchedSubjectsCount
 
+  // Détecter les conflits réels (2+ colonnes Excel pointant vers la même matière Scogestia hors paire Dictée + Questions)
+  const conflictingSubjectIds = useMemo(() => {
+    const grouped = new Map<string, string[]>()
+    for (const m of subjectMappings) {
+      if (!m.matchedSubjectId) continue
+      const arr = grouped.get(m.matchedSubjectId) || []
+      arr.push(m.excelName)
+      grouped.set(m.matchedSubjectId, arr)
+    }
+    const conflicts = new Set<string>()
+    for (const [subId, colNames] of grouped.entries()) {
+      if (colNames.length > 1 && !(isPrimary && isIntentionalDicteeQuestionsPair(colNames))) {
+        conflicts.add(subId)
+      }
+    }
+    return conflicts
+  }, [subjectMappings, isPrimary])
+
+  const partialMappingsCount = subjectMappings.filter(m => m.confidence === 'partial').length
+
   const handleDownloadResults = async (mode: 'complete' | 'merit_only') => {
     if (!report) return
     setIsExporting(true)
@@ -643,6 +683,31 @@ export function ImportGradesModal({
       })
       return
     }
+
+    // Bloquer tout enregistrement si deux colonnes Excel pointent par erreur vers la même matière Scogestia
+    if (conflictingSubjectIds.size > 0) {
+      setActiveTab('mapping')
+      const conflictNames = Array.from(conflictingSubjectIds)
+        .map(id => cycleSubjects.find(s => s.id === id)?.name || 'Matière')
+        .join(', ')
+      setSaveMessage({
+        type: 'error',
+        text: `Conflit détecté : plusieurs colonnes Excel sont associées à la même matière (${conflictNames}). Corrigez l'association ci-dessous pour éviter de mélanger les notes.`,
+      })
+      return
+    }
+
+    // Si des associations approximatives existent et que l'utilisateur n'a pas encore ouvert l'onglet de vérification,
+    // lui montrer l'onglet de correspondance avant d'écrire en base.
+    if (partialMappingsCount > 0 && activeTab !== 'mapping' && !hasReviewedMappingTab) {
+      setActiveTab('mapping')
+      setSaveMessage({
+        type: 'error',
+        text: `${partialMappingsCount} rubrique(s) ont été associées par rapprochement approximatif (« À vérifier »). Vérifiez les matières ci-dessous puis cliquez sur « Enregistrer dans Scogestia ».`,
+      })
+      return
+    }
+
     setIsSavingDb(true)
     setSaveMessage(null)
 
@@ -695,6 +760,8 @@ export function ImportGradesModal({
           onImportSaved({
             classId: targetClassObj.id,
             cycle,
+            monthNumber: isPrimary ? monthNumber : undefined,
+            term: !isPrimary ? secondaryTerm : undefined,
             savedPrimaryGrades: res.savedPrimaryGrades,
             savedSecondaryGrades: res.savedSecondaryGrades,
             createdStudents: res.createdStudents,
@@ -1207,6 +1274,15 @@ export function ImportGradesModal({
                 >
                   <Database className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Enregistrer dans Scogestia</span>
+                  {conflictingSubjectIds.size > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold leading-none">
+                      {conflictingSubjectIds.size} conflit
+                    </span>
+                  ) : partialMappingsCount > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold leading-none">
+                      {partialMappingsCount} à vérifier
+                    </span>
+                  ) : null}
                 </button>
               </div>
 
@@ -1887,21 +1963,52 @@ export function ImportGradesModal({
                             <td className="py-2 px-3 text-center">
                               {m.matchedSubjectId ? (
                                 (() => {
+                                  const isConflict = conflictingSubjectIds.has(m.matchedSubjectId)
+                                  if (isConflict) {
+                                    return (
+                                      <span
+                                        className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-bold text-[10px]"
+                                        title="Plusieurs colonnes Excel pointent vers cette même matière Scogestia. Corrigez la sélection."
+                                      >
+                                        Conflit doublon
+                                      </span>
+                                    )
+                                  }
                                   const isCombinedTarget =
                                     subjectMappings.filter(other => other.matchedSubjectId === m.matchedSubjectId).length > 1
-                                  return isCombinedTarget ? (
-                                    <span
-                                      className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]"
-                                      title="Les notes des colonnes associées à cette même matière seront additionnées automatiquement à l'enregistrement"
-                                    >
-                                      Combinée (somme)
-                                    </span>
-                                  ) : (
+                                  if (isCombinedTarget) {
+                                    return (
+                                      <span
+                                        className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]"
+                                        title="Dictée + Questions : les notes seront combinées (/10 + /10 = /20) à l'enregistrement"
+                                      >
+                                        Combinée (Dictée + Q.)
+                                      </span>
+                                    )
+                                  }
+                                  if (m.confidence === 'partial') {
+                                    return (
+                                      <span
+                                        className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]"
+                                        title="Association approximative : vérifiez que cette matière correspond bien à la colonne Excel"
+                                      >
+                                        À vérifier
+                                      </span>
+                                    )
+                                  }
+                                  return (
                                     <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
                                       Associée
                                     </span>
                                   )
                                 })()
+                              ) : isPrimary && !isPrimarySubjectAllowedForClass(m.excelName, targetClassObj.name, targetClassObj.level || undefined) ? (
+                                <span
+                                  className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-bold text-[10px]"
+                                  title="Discipline non enseignée dans cette classe (CP/CE) : ignorée à l'enregistrement"
+                                >
+                                  Hors programme
+                                </span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
                                   {createMissingSubjects ? 'À créer' : 'Calcul aperçu seul'}

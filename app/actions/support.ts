@@ -21,31 +21,23 @@ export async function sendSupportMessage(formData: FormData) {
     return { error: 'Vous devez être connecté.' }
   }
 
-  // Enregistrement dans la base de données (si on a une table support_tickets)
-  // Pour l'instant, on simule l'envoi d'email
-  console.log('--- NOUVEAU MESSAGE DE SUPPORT ---')
-  console.log(`De: ${userEmail} (Utilisateur ID: ${user.id})`)
-  console.log(`Sujet: ${subject}`)
-  console.log(`Message: ${message}`)
-  console.log(`-> Cet email devrait être envoyé à : wilfried2025@gmail.com`)
-  console.log('-----------------------------------')
-
-  // Envoi d'email via Resend
+  // Envoi d'email via Resend (expéditeur configurable via RESEND_FROM_EMAIL)
   try {
-    const { data, error: resendError } = await resend.emails.send({
-      from: 'Scogestia Support <onboarding@resend.dev>', // par defaut, resend utilise cette adresse de test. Remplacez par votre domaine plus tard.
-      to: 'wilfried2025@gmail.com',
+    const fromEmail =
+      process.env.RESEND_FROM_EMAIL || 'Scogestia Support <onboarding@resend.dev>'
+    const toEmail = process.env.SUPPORT_INBOX_EMAIL || 'wilfried2025@gmail.com'
+    const { error: resendError } = await resend.emails.send({
+      from: fromEmail,
+      to: toEmail,
       replyTo: userEmail,
       subject: `[Support Scogestia] ${subject}`,
-      text: `Nouveau message de support reçu :\n\nUtilisateur: ${userEmail}\nSujet: ${subject}\n\nMessage:\n${message}`
+      text: `Nouveau message de support reçu :\n\nUtilisateur: ${userEmail} (ID: ${user.id})\nSujet: ${subject}\n\nMessage:\n${message}`
     })
 
     if (resendError) {
       console.error('Erreur Resend:', resendError)
       return { error: 'Le message n\'a pas pu être envoyé. Vérifiez la configuration de l\'email.' }
     }
-    
-    console.log('Email envoyé avec succès via Resend, ID:', data?.id)
   } catch (err) {
     console.error('Erreur lors de l\'envoi de l\'email:', err)
     return { error: 'Une erreur interne est survenue lors de l\'envoi de l\'email.' }

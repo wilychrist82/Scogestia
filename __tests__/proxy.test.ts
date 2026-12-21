@@ -44,7 +44,9 @@ const { supabaseMockState } = vi.hoisted(() => {
   return {
     supabaseMockState: {
       mockUser: null as any,
-      mockRole: null as string | null
+      mockRole: null as string | null,
+      mockSchoolId: null as string | null,
+      mockSchoolStatus: 'active' as string,
     }
   }
 })
@@ -58,12 +60,25 @@ vi.mock('@supabase/ssr', () => {
         })
       },
       rpc: vi.fn().mockImplementation(async () => ({ data: false, error: null })),
-      from: vi.fn().mockImplementation(() => ({
+      from: vi.fn().mockImplementation((table: string) => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockImplementation(async () => {
+          if (table === 'schools') {
+            return { data: { subscription_status: supabaseMockState.mockSchoolStatus } }
+          }
+          return { data: null }
+        }),
         limit: vi.fn().mockImplementation(async () => {
           if (supabaseMockState.mockRole) {
-            return { data: [{ role: supabaseMockState.mockRole }] }
+            return {
+              data: [
+                {
+                  role: supabaseMockState.mockRole,
+                  school_id: supabaseMockState.mockSchoolId,
+                },
+              ],
+            }
           }
           return { data: [] }
         })
@@ -79,6 +94,8 @@ describe('Middleware Route Protection', () => {
     vi.clearAllMocks()
     supabaseMockState.mockUser = null
     supabaseMockState.mockRole = null
+    supabaseMockState.mockSchoolId = null
+    supabaseMockState.mockSchoolStatus = 'active'
   })
 
   it('devrait laisser passer un utilisateur non authentifié vers /connexion', async () => {
@@ -130,5 +147,22 @@ describe('Middleware Route Protection', () => {
     const authReq = new NextRequest('http://localhost:3000/api/plans') as any
     await proxy(authReq)
     expect(mockRedirect).not.toHaveBeenCalled()
+  })
+
+  it('devrait autoriser un admin d’école suspendue sur /admin/abonnement pour régulariser, tout en bloquant /admin/dashboard', async () => {
+    supabaseMockState.mockUser = { id: 'admin-susp' }
+    supabaseMockState.mockRole = 'admin'
+    supabaseMockState.mockSchoolId = 'school-susp'
+    supabaseMockState.mockSchoolStatus = 'suspended'
+
+    const billingReq = new NextRequest('http://localhost:3000/admin/abonnement') as any
+    await proxy(billingReq)
+    expect(mockRedirect).not.toHaveBeenCalled()
+
+    const dashboardReq = new NextRequest('http://localhost:3000/admin/dashboard') as any
+    await proxy(dashboardReq)
+    expect(mockRedirect).toHaveBeenCalled()
+    const redirectUrl = mockRedirect.mock.calls[0][0]
+    expect(redirectUrl.pathname).toBe('/suspended')
   })
 })

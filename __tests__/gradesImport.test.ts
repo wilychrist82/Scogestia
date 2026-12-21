@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
 import {
   buildReportFromImportedData,
+  isIntentionalDicteeQuestionsPair,
   matchStudentsToClass,
   parseExcelWorkbookGrades,
   suggestSubjectMappings,
@@ -579,6 +580,107 @@ describe('grades-import Excel parsing, auto-computation & merit export', () => {
     // Unknown sibling sharing KOUNYABOR -> stays unmatched so siblings are never mixed up
     expect(matches[2].matchedStudentId).toBeNull()
     expect(matches[2].matchMethod).toBe('unmatched')
+  })
+
+  it('prevents column stealing via 3-pass global mapping, blocks 2-letter alias collisions (Espagnol/Sport != Sciences physiques), and never maps Copie onto Dictée-Questions', () => {
+    // 1. Primaire : une colonne générique "Sciences" en premier ne doit JAMAIS voler "Sciences Humaines",
+    //    et "Je sais écrire les mots (Copie)" ne doit JAMAIS écraser "Je sais écrire les mots (dictée, questions)".
+    const primaryAoa: any[][] = [
+      [
+        'Nom et Prénom',
+        'Sciences',
+        'Je sais écrire les mots (Copie)',
+        'Je sais écrire les mots (dictée, questions)',
+        'Sciences Humaines',
+        'Sciences et Technologie',
+        'Je sais produire un texte',
+        'Travaux manuels',
+      ],
+      ['KOFFI Ama', 8, 9, 14, 7, 8, 6, 7],
+    ]
+    const parsedPrimary = parseExcelWorkbookGrades(
+      buildXlsxArrayBuffer({ Notes: primaryAoa }),
+      { className: 'CM2', classLevel: 'CM2' }
+    )
+    const primaryDbSubjects: ExportSubjectItem[] = [
+      { id: 'sub_dictee', name: 'Je sais écrire les mots (dictée, questions)', cycle: 'primaire' },
+      { id: 'sub_sh', name: 'Sciences Humaines (Histoire-Géographie)', cycle: 'primaire' },
+      { id: 'sub_st', name: 'Sciences et Technologie (Edusivip)', cycle: 'primaire' },
+      { id: 'sub_prod', name: 'Je produis un texte (Rédaction)', cycle: 'primaire' },
+      { id: 'sub_art', name: 'Arts plastiques (Dessin)', cycle: 'primaire' },
+    ]
+    const primaryMaps = suggestSubjectMappings(parsedPrimary.columns, primaryDbSubjects, cm2Class, true)
+
+    // Col 0 "Sciences" est ambigu -> doit rester unmatched (ne vole ni SH ni ST)
+    expect(primaryMaps[0].matchedSubjectId).toBeNull()
+    // Col 1 "Copie" sans matière Copie en base -> doit rester unmatched (ne vole JAMAIS Dictée-Questions)
+    expect(primaryMaps[1].matchedSubjectId).toBeNull()
+    // Col 2 "Dictée-Questions" -> exactement sub_dictee
+    expect(primaryMaps[2].matchedSubjectId).toBe('sub_dictee')
+    // Col 3 "Sciences Humaines" -> exactement sub_sh
+    expect(primaryMaps[3].matchedSubjectId).toBe('sub_sh')
+    // Col 4 "Sciences et Technologie" -> exactement sub_st
+    expect(primaryMaps[4].matchedSubjectId).toBe('sub_st')
+    // Col 5 libellé officiel bulletin "Je sais produire un texte" -> sub_prod
+    expect(primaryMaps[5].matchedSubjectId).toBe('sub_prod')
+    // Col 6 "Travaux manuels" -> sub_art
+    expect(primaryMaps[6].matchedSubjectId).toBe('sub_art')
+
+    // 2. Secondaire : "Espagnol" et "Sport" contiennent "sp" -> ne doivent JAMAIS matcher "Sciences physiques"
+    const secClass: ExportClassItem = { id: '3e', name: '3ème A', level: '3ème' }
+    const secAoa: any[][] = [
+      ['Nom et Prénom', 'Espagnol', 'Sport', 'Sciences physiques'],
+      ['MENSAH Paul', 14, 16, 12],
+    ]
+    const parsedSec = parseExcelWorkbookGrades(
+      buildXlsxArrayBuffer({ Notes: secAoa }),
+      { className: '3ème A', classLevel: '3ème' }
+    )
+    const secDbSubjects: ExportSubjectItem[] = [
+      { id: 'sec_sp', name: 'Sciences physiques', cycle: 'secondaire' },
+      { id: 'sec_esp', name: 'Espagnol', cycle: 'secondaire' },
+    ]
+    const secMaps = suggestSubjectMappings(parsedSec.columns, secDbSubjects, secClass, false)
+    expect(secMaps[0].matchedSubjectId).toBe('sec_esp')
+    expect(secMaps[1].matchedSubjectId).toBeNull() // Sport sans EPS en base != Sciences physiques !
+    expect(secMaps[2].matchedSubjectId).toBe('sec_sp')
+  })
+
+  it('skips Barème/Note max sub-rows instead of importing them as students, filters disallowed CP/CE disciplines, and validates Dictée+Questions pair strictly', () => {
+    const ce1Class: ExportClassItem = { id: 'ce1', name: 'CE1', level: 'CE1' }
+    const aoa: any[][] = [
+      ['Nom et Prénom', 'Sexe', 'Lecture', 'Calcul écrit', 'Langage'],
+      ['Barème', '', 10, 20, 10],
+      ['KODJO Afi', 'F', 8, 16, 7],
+      ['AMAH Luc', 'M', 7, 14, 6],
+    ]
+    const parsed = parseExcelWorkbookGrades(
+      buildXlsxArrayBuffer({ Notes: aoa }),
+      { className: 'CE1', classLevel: 'CE1' }
+    )
+
+    // La ligne "Barème" ne doit jamais apparaître comme un élève et renseigne les barèmes /10 et /20
+    expect(parsed.rows).toHaveLength(2)
+    expect(parsed.rows.map(r => r.fullName)).toEqual(['KODJO Afi', 'AMAH Luc'])
+    expect(parsed.columns[0].suggestedMaxScore).toBe(10)
+    expect(parsed.columns[1].suggestedMaxScore).toBe(20)
+
+    // "Langage" interdit au CE1 -> reste unmatched (ne vole aucune autre discipline)
+    const dbSubjects: ExportSubjectItem[] = [
+      { id: 'sub_lec', name: 'Lecture', cycle: 'primaire' },
+      { id: 'sub_ce', name: 'Calcul Écrit', cycle: 'primaire' },
+      { id: 'sub_lang', name: 'Langage', cycle: 'primaire' },
+    ]
+    const maps = suggestSubjectMappings(parsed.columns, dbSubjects, ce1Class, true)
+    expect(maps[0].matchedSubjectId).toBe('sub_lec')
+    expect(maps[1].matchedSubjectId).toBe('sub_ce')
+    expect(maps[2].matchedSubjectId).toBeNull()
+
+    // Seule la paire Dictée + Questions est autorisée en double association sur la même matière
+    expect(isIntentionalDicteeQuestionsPair(['Je sais écrire les mots', 'Questions'])).toBe(true)
+    expect(isIntentionalDicteeQuestionsPair(['Dictée', 'Questions'])).toBe(true)
+    expect(isIntentionalDicteeQuestionsPair(['Je sais écrire les mots (Copie)', 'Questions'])).toBe(false)
+    expect(isIntentionalDicteeQuestionsPair(['Calcul mental', 'Calcul écrit'])).toBe(false)
   })
 })
 

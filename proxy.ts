@@ -149,7 +149,12 @@ export async function proxy(request: NextRequest) {
     }
 
     // Check school suspension status for non-super admins
-    if (!isSuperAdmin && schoolId && pathname !== '/suspended') {
+    // Autoriser les rôles direction/comptable sur /admin/abonnement afin qu'ils puissent régulariser et réactiver leur abonnement
+    const canRegularizeBilling =
+      pathname.startsWith('/admin/abonnement') &&
+      ['admin', 'directeur', 'comptable'].includes(userRole)
+
+    if (!isSuperAdmin && schoolId && pathname !== '/suspended' && !canRegularizeBilling) {
       const { data: school } = await supabase
         .from('schools')
         .select('subscription_status')

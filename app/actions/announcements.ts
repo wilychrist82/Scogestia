@@ -61,6 +61,20 @@ export async function createAnnouncement(
     }
 
     const adminClient = createAdminClient()
+
+    if (targetType === 'class' && targetClassId) {
+      const { data: clsRow } = await adminClient
+        .from('classes')
+        .select('id')
+        .eq('id', targetClassId)
+        .eq('school_id', roleData.school_id)
+        .maybeSingle()
+
+      if (!clsRow) {
+        return { error: 'Classe cible introuvable dans cet établissement.' }
+      }
+    }
+
     const { data: insertedData, error } = await adminClient
       .from('announcements')
       .insert({

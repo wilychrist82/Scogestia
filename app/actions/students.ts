@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { STUDENT_MANAGEMENT_ROLES } from '@/lib/roles'
+import { fetchAllRows } from '@/lib/supabase/pagination'
 
 export type ActionState = {
   error?: string;
@@ -27,15 +28,17 @@ async function getActiveSchoolId() {
   return roleData.school_id;
 }
 
-// Génère un matricule séquentiel simple pour l'école (1000, 1001, 1002...)
+// Génère un matricule séquentiel simple pour l'école (1000, 1001, 1002...) — paginé pour écoles > 1000 élèves
 async function generateUniqueMatricule(supabase: any, school_id: string): Promise<string> {
-  const { data, error } = await supabase
-    .from('students')
-    .select('matricule')
-    .eq('school_id', school_id);
-    
-  if (error) throw new Error('Erreur lors de la récupération des matricules');
-  
+  const data = await fetchAllRows((from, to) =>
+    supabase
+      .from('students')
+      .select('matricule')
+      .eq('school_id', school_id)
+      .order('id')
+      .range(from, to)
+  );
+
   if (!data || data.length === 0) {
     return '1000';
   }

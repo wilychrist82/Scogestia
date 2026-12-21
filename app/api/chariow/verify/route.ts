@@ -40,7 +40,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
     }
 
-    const body = await req.json()
+    let body: { sale_id?: unknown }
+    try {
+      body = await req.json()
+    } catch {
+      return NextResponse.json({ error: 'Corps de requête JSON invalide' }, { status: 400 })
+    }
     const rawSaleId = typeof body?.sale_id === 'string' ? body.sale_id.trim() : ''
     const cookieStore = await cookies()
     const pendingToken = verifyPendingCheckoutToken(

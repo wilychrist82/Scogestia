@@ -543,4 +543,137 @@ describe('Vérifications finales : Plans, Quotas, Gating serveur, Panier & Lectu
     expect(expiredDiscount.hasDiscount).toBe(false)
     expect(expiredDiscount.finalPrice).toBe(25000)
   })
+
+  it('Scénario 8 : Le retour Chariow préserve l’origine Android (scogestia.vercel.app) et rejette les origines non fiables / JSON invalide', async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://www.scogestia.com'
+
+    try {
+      const futureEnd = new Date(Date.now() + 10 * 86400_000).toISOString()
+      mockGetChariowProducts.mockResolvedValue([
+        { id: 'ch_std_m', name: 'SCOGESTIA - Plan Standard Mensuel', price: 10000, currency: 'XOF', status: 'active' },
+      ])
+      mockCreateChariowCheckout.mockResolvedValue({
+        purchase: { id: 'SALE_ANDROID_1', amount: { value: 10000, currency: 'XOF' } },
+        payment: { checkout_url: 'https://checkout.chariow.com/pay/SALE_ANDROID_1' },
+      })
+
+      const serverClient = {
+        auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u1', email: 'dir@ecole.tg' } } }) },
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              in: vi.fn(() => ({
+                limit: vi.fn(() => ({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: { school_id: 'sch-1', role: 'admin', full_name: 'Jean Admin' } }),
+                })),
+              })),
+            })),
+          })),
+        })),
+      }
+      const serviceClient = {
+        from: vi.fn((table: string) => {
+          if (table === 'plans_prices') {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  eq: vi.fn(() => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: MOCK_PLANS_PRICES[0], error: null }),
+                  })),
+                })),
+              })),
+            }
+          }
+          if (table === 'schools') {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: 'sch-1', subscription_status: 'active', subscription_plan: 'trial', is_test_school: false },
+                  }),
+                })),
+              })),
+            }
+          }
+          if (table === 'saas_subscriptions') {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { status: 'trial', plan_name: 'Essai Gratuit', current_period_end: futureEnd },
+                  }),
+                })),
+              })),
+            }
+          }
+          if (table === 'students') {
+            return {
+              select: vi.fn(() => ({
+                eq: vi.fn().mockResolvedValue({ count: 25, error: null }),
+              })),
+            }
+          }
+          if (table === 'saas_payments') {
+            return {
+              insert: vi.fn().mockResolvedValue({ error: null }),
+            }
+          }
+          return {}
+        }),
+      }
+      mockCreateClient.mockResolvedValue(serverClient)
+      mockCreateServiceRoleClient.mockReturnValue(serviceClient)
+
+      // 1. Appel depuis l'app Android (scogestia.vercel.app) -> redirect_url doit rester sur scogestia.vercel.app
+      const androidReq = new Request('https://scogestia.vercel.app/api/chariow/checkout', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://scogestia.vercel.app',
+        },
+        body: JSON.stringify({ plan_price_id: 'standard_monthly', phone: '+22890001122', phoneCountry: 'TG' }),
+      })
+      const androidRes = await checkoutPOST(androidReq)
+      expect(androidRes.status).toBe(200)
+      expect(mockCreateChariowCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          redirect_url: 'https://scogestia.vercel.app/admin/abonnement/success',
+        }),
+      )
+
+      // 2. Appel avec une origine tierce non fiable -> retombe sur NEXT_PUBLIC_SITE_URL (www.scogestia.com)
+      mockCreateChariowCheckout.mockClear()
+      const untrustedReq = new Request('https://evil.example.com/api/chariow/checkout', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://evil.example.com',
+        },
+        body: JSON.stringify({ plan_price_id: 'standard_monthly', phone: '+22890001122', phoneCountry: 'TG' }),
+      })
+      const untrustedRes = await checkoutPOST(untrustedReq)
+      expect(untrustedRes.status).toBe(200)
+      expect(mockCreateChariowCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          redirect_url: 'https://www.scogestia.com/admin/abonnement/success',
+        }),
+      )
+
+      // 3. JSON malformé -> 400 au lieu de 500
+      const badJsonReq = new Request('https://www.scogestia.com/api/chariow/checkout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{invalid-json',
+      })
+      const badJsonRes = await checkoutPOST(badJsonReq)
+      expect(badJsonRes.status).toBe(400)
+    } finally {
+      if (prevSiteUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_SITE_URL
+      } else {
+        process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+      }
+    }
+  })
 })

@@ -127,30 +127,36 @@ export default async function EnseignantNotesPage() {
       .range(from, to)
   )
 
-  // 3. Récupérer toutes les notes existantes (paginé pour éviter la troncature PostgREST à 1 000 lignes)
-  const [primaryGrades, secondaryGrades] = await Promise.all([
-    fetchAllRows((from, to) =>
-      supabase
-        .from('primary_grades')
-        .select('*')
-        .eq('school_id', schoolId)
-        .order('id')
-        .range(from, to)
-    ),
-    fetchAllRows((from, to) =>
-      supabase
-        .from('secondary_grades')
-        .select('*')
-        .eq('school_id', schoolId)
-        .order('id')
-        .range(from, to)
-    ),
-  ])
+  // 3. Récupérer uniquement les notes des élèves des classes assignées (paginé)
+  const studentIds = (students || []).map((s: any) => s.id).filter(Boolean)
+  const [primaryGrades, secondaryGrades] =
+    studentIds.length > 0
+      ? await Promise.all([
+        fetchAllRows((from, to) =>
+          supabase
+            .from('primary_grades')
+            .select('*')
+            .eq('school_id', schoolId)
+            .in('student_id', studentIds)
+            .order('id')
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
+            .from('secondary_grades')
+            .select('*')
+            .eq('school_id', schoolId)
+            .in('student_id', studentIds)
+            .order('id')
+            .range(from, to)
+        ),
+      ])
+      : [[], []]
 
   const schoolObj = (roleData as any)?.school
 
   return (
-    <TeacherNotesWrapper 
+    <TeacherNotesWrapper
       classes={classes}
       assignedSubjects={assignedSubjects}
       students={(students as any) || []}

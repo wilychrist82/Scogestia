@@ -35,19 +35,19 @@ export async function GET() {
 
     // Requête légère pour réveiller et maintenir active la base de données
     const dbStart = Date.now()
-    const { count, error } = await supabase
+    const { error } = await supabase
       .from('schools')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { head: true })
       .limit(1)
 
     const dbLatency = Date.now() - dbStart
 
     if (error) {
+      console.error('[Health] Supabase check failed:', error.message)
       return NextResponse.json(
         {
           status: 'degraded',
-          message: 'Erreur lors de la requête vers Supabase',
-          error: error.message,
+          message: 'Base de données temporairement indisponible',
           database: {
             connected: false,
             latency_ms: dbLatency,
@@ -66,11 +66,9 @@ export async function GET() {
         database: {
           connected: true,
           latency_ms: dbLatency,
-          schools_count: count ?? 0,
         },
         total_duration_ms: Date.now() - startTime,
         timestamp: new Date().toISOString(),
-        environment: process.env.NODE_ENV || 'production',
       },
       {
         status: 200,
@@ -79,12 +77,12 @@ export async function GET() {
         },
       }
     )
-  } catch (err: any) {
+  } catch (err: unknown) {
+    console.error('[Health] Unexpected error:', err)
     return NextResponse.json(
       {
         status: 'down',
         message: 'Échec de connexion au serveur de données',
-        error: err.message || 'Erreur inattendue',
         total_duration_ms: Date.now() - startTime,
         timestamp: new Date().toISOString(),
       },

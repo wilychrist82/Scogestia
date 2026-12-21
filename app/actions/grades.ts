@@ -40,11 +40,26 @@ export async function saveGrade(payload: GradeSavePayload): Promise<{ error?: st
     // La classe doit appartenir à l'école de l'utilisateur
     const { data: cls } = await supabase
       .from('classes')
-      .select('id, name, level')
+      .select('id, name, level, main_teacher_id')
       .eq('id', payload.class_id)
       .eq('school_id', roleData.school_id)
       .maybeSingle()
     if (!cls) return { error: 'Classe introuvable' }
+
+    // Un enseignant ne peut saisir des notes que dans les classes qui lui sont attribuées
+    if (roleData.role === 'enseignant' && cls.main_teacher_id !== user.id) {
+      const { data: assignment } = await supabase
+        .from('teacher_class_subjects')
+        .select('class_id')
+        .eq('teacher_id', user.id)
+        .eq('class_id', payload.class_id)
+        .limit(1)
+        .maybeSingle()
+
+      if (!assignment) {
+        return { error: "Vous n'êtes pas affecté à cette classe." }
+      }
+    }
 
     // Calculer le barème max officiel
     const primLevel = detectPrimaryLevel(cls.name, cls.level)

@@ -14,19 +14,12 @@ export const usePushNotifications = () => {
 
   const registerPushNotifications = async () => {
     try {
-      // Demander la permission
-      const permStatus = await PushNotifications.requestPermissions();
-
-      if (permStatus.receive === 'granted') {
-        // Enregistrer l'appareil pour les notifications push
-        await PushNotifications.register();
-      } else {
-        console.log('Permission de notification push refusée');
-      }
+      // Nettoyer d'éventuels anciens listeners puis attacher tous les écouteurs AVANT PushNotifications.register()
+      // afin de ne jamais manquer un événement 'registration' émis immédiatement depuis le cache FCM.
+      await PushNotifications.removeAllListeners();
 
       // Écouter l'enregistrement réussi
-      PushNotifications.addListener('registration', async (token: Token) => {
-        console.log('FCM Token:', token.value);
+      await PushNotifications.addListener('registration', async (token: Token) => {
         setFcmToken(token.value);
         
         // Sauvegarder le token via l'action serveur (adminClient) pour dissocier proprement tout ancien compte
@@ -38,12 +31,12 @@ export const usePushNotifications = () => {
       });
 
       // Écouter les erreurs d'enregistrement
-      PushNotifications.addListener('registrationError', (error: unknown) => {
+      await PushNotifications.addListener('registrationError', (error: unknown) => {
         console.error('Erreur d\'enregistrement Push:', error);
       });
 
       // Écouter les notifications reçues lorsque l'app est au premier plan
-      PushNotifications.addListener('pushNotificationReceived', async (notification) => {
+      await PushNotifications.addListener('pushNotificationReceived', async (notification) => {
         console.log('Notification reçue (foreground):', notification);
 
         try {
@@ -133,10 +126,9 @@ export const usePushNotifications = () => {
       });
 
       // Écouter l'action d'ouverture de notification (quand cliquée)
-      PushNotifications.addListener(
+      await PushNotifications.addListener(
         'pushNotificationActionPerformed',
         (notification: ActionPerformed) => {
-          console.log('Action de notification effectuée:', notification);
           const data = notification.notification.data;
           if (data && data.link) {
              router.push(data.link);
@@ -154,6 +146,15 @@ export const usePushNotifications = () => {
         sound: 'notification_sound',
         vibration: true,
       });
+
+      // Demander la permission et enregistrer l'appareil UNE FOIS les écouteurs prêts
+      const permStatus = await PushNotifications.requestPermissions();
+
+      if (permStatus.receive === 'granted') {
+        await PushNotifications.register();
+      } else {
+        console.log('Permission de notification push refusée');
+      }
 
     } catch (error) {
       console.error('Erreur lors de la configuration des notifications:', error);

@@ -18,6 +18,50 @@ import {
 } from '@/lib/plans'
 import { formatSubscriptionPlanLabel, getSchoolSubscriptionStatus } from '@/lib/subscription'
 
+const TRUSTED_CHECKOUT_ORIGINS = new Set<string>([
+  'https://www.scogestia.com',
+  'https://scogestia.com',
+  'https://scogestia.vercel.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+])
+
+function normalizeOrigin(raw?: string | null): string | null {
+  if (!raw) return null
+  try {
+    return new URL(raw).origin
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Résout l'URL de retour Chariow en préservant l'origine réelle de l'appelant
+ * si celle-ci fait partie des origines de confiance Scogestia (ex: l'app Android
+ * Capacitor sur scogestia.vercel.app garde ainsi sa session et son cookie HMAC).
+ */
+function resolveTrustedCheckoutBaseUrl(req: Request): string {
+  const allowed = new Set<string>(TRUSTED_CHECKOUT_ORIGINS)
+  const envSite = normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL)
+  const envApp = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL)
+  if (envSite) allowed.add(envSite)
+  if (envApp) allowed.add(envApp)
+
+  const candidates = [
+    normalizeOrigin(req.headers.get('origin')),
+    normalizeOrigin(req.headers.get('referer')),
+    normalizeOrigin(req.url),
+  ]
+
+  for (const candidate of candidates) {
+    if (candidate && allowed.has(candidate)) {
+      return candidate
+    }
+  }
+
+  return (envSite || envApp || normalizeOrigin(req.url) || 'https://www.scogestia.com').replace(/\/$/, '')
+}
+
 export async function POST(req: Request) {
   try {
     const supabase = await createClient()
@@ -39,10 +83,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Permissions insuffisantes' }, { status: 403 })
     }
 
-    const body = await req.json()
+    let body: { plan_price_id?: unknown; phone?: unknown; phoneCountry?: unknown }
+    try {
+      body = await req.json()
+    } catch {
+      return NextResponse.json({ error: 'Corps de requête JSON invalide' }, { status: 400 })
+    }
     const planPriceId = typeof body?.plan_price_id === 'string' ? body.plan_price_id.trim() : ''
     const phone = body?.phone
-    const phoneCountry = body?.phoneCountry
+    const phoneCountry = typeof body?.phoneCountry === 'string' ? body.phoneCountry : undefined
 
     if (!planPriceId || !phone) {
       return NextResponse.json({ error: 'Identifiant du plan et téléphone requis' }, { status: 400 })
@@ -117,14 +166,9 @@ export async function POST(req: Request) {
     const firstName = nameParts[0] || (user.user_metadata?.first_name as string) || 'Admin'
     const lastName = nameParts.slice(1).join(' ') || (user.user_metadata?.last_name as string) || 'Ecole'
 
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.headers.get('origin') ||
-      new URL(req.url).origin
-    ).replace(/\/$/, '')
+    const baseUrl = resolveTrustedCheckoutBaseUrl(req)
 
-    const resolvedPhone = resolveChariowPhone(phone, phoneCountry)
+    const resolvedPhone = resolveChariowPhone(String(phone), phoneCountry)
 
     const chariowRes = await createChariowCheckout({
       product_id: resolvedChariowProductId,

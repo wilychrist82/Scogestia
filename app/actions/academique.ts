@@ -4,7 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { ActionState } from "./finance";
-import { getPrimarySubjectMaxScore, resolvePrimarySubjectMaxScore } from "@/lib/academic-curriculum";
+import {
+  getPrimarySubjectMaxScore,
+  isPrimarySubjectAllowedForClass,
+  resolvePrimarySubjectMaxScore,
+} from "@/lib/academic-curriculum";
+import { isIntentionalDicteeQuestionsPair } from "@/lib/grades-import";
 import { resolveVirtualPrimarySubjectDefaults, serializePrimaryBulletinInfoRecord, type PrimaryBulletinExtras } from "@/lib/primary-bulletin-template";
 import { getDynamicAcademicYear as computeDynamicAcademicYear } from "@/lib/academic-year";
 import { assertSchoolWritable, getSchoolSubscriptionStatus } from "@/lib/subscription";
@@ -36,6 +41,31 @@ async function getActiveSchoolId(options: { writable?: boolean } = { writable: t
 
 function getDynamicAcademicYear() {
   return computeDynamicAcademicYear("/");
+}
+
+async function isTeacherAssignedToClass(
+  admin: ReturnType<typeof createAdminClient>,
+  schoolId: string,
+  teacherUserId: string,
+  classId: string,
+): Promise<boolean> {
+  const [{ data: clsRow }, { data: tcsRow }] = await Promise.all([
+    admin
+      .from("classes")
+      .select("id")
+      .eq("id", classId)
+      .eq("school_id", schoolId)
+      .eq("main_teacher_id", teacherUserId)
+      .maybeSingle(),
+    admin
+      .from("teacher_class_subjects")
+      .select("class_id")
+      .eq("teacher_id", teacherUserId)
+      .eq("class_id", classId)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  return Boolean(clsRow || tcsRow);
 }
 
 export async function saveSchoolSubject(
@@ -358,6 +388,13 @@ export async function saveClassMonthPrimaryGrades(
 
     if (clsErr || !clsData) {
       return { error: "Classe introuvable dans cet établissement." };
+    }
+
+    if (roleData.role === "enseignant") {
+      const assigned = await isTeacherAssignedToClass(admin, school_id, user.id, payload.classId);
+      if (!assigned) {
+        return { error: "Vous n'êtes pas affecté à cette classe." };
+      }
     }
 
     // 2. Vérifier que les élèves concernés appartiennent à cette classe et école
@@ -1206,7 +1243,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
   savedGradesCount?: number;
   createdStudentsCount?: number;
   createdSubjectsCount?: number;
-  savedPrimaryGrades?: Array<{ student_id: string; subject_id: string; month_number: number; score: number }>;
+  savedPrimaryGrades?: Array<{ student_id: string; subject_id: string; month_number: number; score: number; max_score?: number | null }>;
   savedSecondaryGrades?: Array<{ student_id: string; subject_id: string; term: string; class_score: number | null; comp_score: number | null }>;
   createdStudents?: Array<{ id: string; last_name: string; first_name: string; matricule: string; class_id: string; gender: string | null }>;
   createdSubjects?: Array<{ id: string; name: string; cycle: string; category: string | null; coefficient: number }>;
@@ -1254,6 +1291,13 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
       return { error: "Classe introuvable dans cet établissement." };
     }
 
+    if (roleData.role === "enseignant") {
+      const assigned = await isTeacherAssignedToClass(admin, school_id, user.id, payload.classId);
+      if (!assigned) {
+        return { error: "Vous n'êtes pas affecté à cette classe." };
+      }
+    }
+
     const isPrimary = payload.cycle === "primaire" || payload.cycle === "maternelle";
     const dbCycle = isPrimary ? (payload.cycle === "maternelle" ? "maternelle" : "primaire") : "secondaire";
     const academicYear = getDynamicAcademicYear();
@@ -1273,7 +1317,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         .replace(/[\u0300-\u036f]/g, "")
         .trim();
 
-    const colSubjectMap = new Map<string, { subjectId: string; name: string; maxScore: number }>();
+    const colSubjectMap = new Map<string, { subjectId: string; name: string; excelName: string; maxScore: number }>();
     const createdSubjects: Array<{ id: string; name: string; cycle: string; category: string | null; coefficient: number }> = [];
 
     for (const col of payload.columns) {
@@ -1284,10 +1328,16 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
           colSubjectMap.set(col.colKey, {
             subjectId: found.id,
             name: found.name,
+            excelName: col.name,
             maxScore: col.maxScore || 10,
           });
           continue;
         }
+      }
+
+      // Au primaire, ne jamais auto-rattacher ou auto-créer une discipline hors programme pour cette classe (ex: Sciences au CP, Langage au CE)
+      if (isPrimary && !isPrimarySubjectAllowedForClass(col.name, clsData.name, clsData.level)) {
+        continue;
       }
 
       // Chercher par nom si virtual ou non mappé
@@ -1306,6 +1356,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         colSubjectMap.set(col.colKey, {
           subjectId: existingByName.id,
           name: existingByName.name,
+          excelName: col.name,
           maxScore: col.maxScore || 10,
         });
       } else if (payload.createMissingSubjects) {
@@ -1329,6 +1380,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         colSubjectMap.set(col.colKey, {
           subjectId: insertedSub.id,
           name: insertedSub.name,
+          excelName: col.name,
           maxScore: col.maxScore || 10,
         });
       }
@@ -1339,6 +1391,25 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
         error:
           "Aucune rubrique n'est associée à une matière Scogestia. Associez au moins une colonne ou activez la création automatique des rubriques manquantes.",
       };
+    }
+
+    // Contrôle anti-mélange : refuser que plusieurs colonnes Excel pointent vers une même matière Scogestia
+    // (sauf la paire explicite Dictée + Questions au primaire).
+    const colsBySubjectId = new Map<string, Array<{ excelName: string; dbName: string }>>();
+    for (const entry of colSubjectMap.values()) {
+      const list = colsBySubjectId.get(entry.subjectId) || [];
+      list.push({ excelName: entry.excelName, dbName: entry.name });
+      colsBySubjectId.set(entry.subjectId, list);
+    }
+    for (const list of colsBySubjectId.values()) {
+      if (list.length > 1) {
+        const excelNames = list.map(l => l.excelName);
+        if (!(isPrimary && isIntentionalDicteeQuestionsPair(excelNames))) {
+          return {
+            error: `Conflit de correspondance : les colonnes Excel (${excelNames.join(" + ")}) pointent toutes vers la même matière « ${list[0].dbName} ». Corrigez l'association avant d'enregistrer.`,
+          };
+        }
+      }
     }
 
     // 2. Résoudre ou créer les élèves manquants si demandé
@@ -1518,6 +1589,7 @@ export async function importClassGrades(payload: ImportClassGradesPayload): Prom
           subject_id: r.subject_id,
           month_number: r.month_number,
           score: r.score,
+          max_score: r.max_score,
         })),
         createdStudents,
         createdSubjects,

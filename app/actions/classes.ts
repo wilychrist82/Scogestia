@@ -53,7 +53,17 @@ async function syncClassTitulaire(params: {
 
   const cleanKey = (titulaireKey || '').trim()
   if (cleanKey.startsWith('user:')) {
-    nextMainTeacherUserId = cleanKey.slice('user:'.length) || null
+    const candidateUserId = cleanKey.slice('user:'.length) || null
+    if (candidateUserId) {
+      const { data: memberRow } = await serviceClient
+        .from('user_school_roles')
+        .select('user_id')
+        .eq('user_id', candidateUserId)
+        .eq('school_id', school_id)
+        .limit(1)
+        .maybeSingle()
+      nextMainTeacherUserId = memberRow?.user_id || null
+    }
   } else if (cleanKey.startsWith('profile:')) {
     selectedProfileId = cleanKey.slice('profile:'.length) || null
     if (selectedProfileId) {
