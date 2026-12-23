@@ -13,13 +13,15 @@ import {
   User, 
   Shield, 
   Building2, 
-  Lock
+  Lock,
+  Clock
 } from 'lucide-react'
 import { logout } from '@/app/actions/auth'
 import { useNotifications } from '@/components/providers/NotificationProvider'
 import { useState, useRef, useEffect } from 'react'
 import { CommandPalette } from '@/components/search/CommandPalette'
 import { NetworkStatusIndicator } from '@/components/ui/NetworkStatusIndicator'
+import { isCapacitorNative } from '@/lib/mobile-file-share'
 
 export function TopHeader({ 
   userFullName, 
@@ -28,7 +30,9 @@ export function TopHeader({
   onMenuClick,
   schoolName,
   schoolCity,
-  navVariant = 'admin'
+  navVariant = 'admin',
+  isTrial = false,
+  daysRemaining = 0,
 }: { 
   userFullName: string, 
   userRoleLabel: string, 
@@ -36,7 +40,9 @@ export function TopHeader({
   onMenuClick?: () => void,
   schoolName?: string,
   schoolCity?: string,
-  navVariant?: 'admin' | 'comptable' | 'enseignant' | 'super_admin'
+  navVariant?: 'admin' | 'comptable' | 'enseignant' | 'super_admin',
+  isTrial?: boolean,
+  daysRemaining?: number,
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -46,8 +52,13 @@ export function TopHeader({
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
+  const [isNativeApp, setIsNativeApp] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setIsNativeApp(isCapacitorNative())
+  }, [])
 
   const showAvatar = Boolean(userAvatar && failedAvatarSrc !== userAvatar)
 
@@ -217,6 +228,18 @@ export function TopHeader({
 
         {/* Indicateur de connectivité réseau */}
         <NetworkStatusIndicator />
+
+        {/* Compteur discret d'essai gratuit (jours 1 à 11 sur le Web ; dès le 12e jour le bandeau rouge prend le relais) */}
+        {!isNativeApp && !isSuperAdmin && isTrial && daysRemaining > 3 && (
+          <Link
+            href="/admin/abonnement"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100/80 transition-colors"
+            title="Période d'essai gratuit en cours"
+          >
+            <Clock size={12} className="text-emerald-600 shrink-0" />
+            <span>Essai · {daysRemaining}j</span>
+          </Link>
+        )}
 
         {/* Badge École actif */}
         {schoolName && !isSuperAdmin && (

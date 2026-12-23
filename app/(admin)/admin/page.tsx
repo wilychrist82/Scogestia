@@ -305,7 +305,13 @@ export default async function AdminDashboard() {
     <div className="mx-auto max-w-[1400px] space-y-6 px-1 pb-10">
 
       {/* ── ONBOARDING WIZARD ── */}
-      <OnboardingWizard classesCount={classesCount || 0} staffCount={staffCount || 0} studentCount={studentCount || 0} />
+      <OnboardingWizard
+        classesCount={classesCount || 0}
+        staffCount={staffCount || 0}
+        studentCount={studentCount || 0}
+        feesCount={schedulesData?.length || 0}
+        gradesCount={(primGradesAlert?.length || 0) + (secGradesAlert?.length || 0) + (recentGrades?.length || 0)}
+      />
 
       {/* ── HERO AURORA ── */}
       <DashboardHero

@@ -24,6 +24,7 @@ export function AdminLayoutWrapper({
   isInGracePeriod = false,
   isReadOnly = false,
   isPro = true,
+  isTrial = false,
   daysRemaining = 0,
   isSuperAdmin = false
 }: {
@@ -40,6 +41,7 @@ export function AdminLayoutWrapper({
   isInGracePeriod?: boolean,
   isReadOnly?: boolean,
   isPro?: boolean,
+  isTrial?: boolean,
   daysRemaining?: number,
   isSuperAdmin?: boolean
 }) {
@@ -119,6 +121,8 @@ export function AdminLayoutWrapper({
               schoolName={schoolName}
               schoolCity={schoolCity}
               navVariant={navVariant}
+              isTrial={isTrial}
+              daysRemaining={daysRemaining}
             />
           </div>
           <main className={`flex-1 ${navVariant === 'enseignant' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 lg:p-8' : 'p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-6 lg:p-8'} overflow-y-auto scrollbar-light relative print:p-0 print:overflow-visible`}>

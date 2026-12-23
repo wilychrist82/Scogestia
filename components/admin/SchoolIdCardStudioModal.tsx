@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { isCapacitorNative } from '@/lib/mobile-file-share'
 import {
   SchoolIdCardTogoPreview,
   TOGO_CARD_DESIGN_WIDTH,
@@ -1774,6 +1775,13 @@ export function SchoolIdCardStudioModal({
 
   const handleDirectPrint = () => {
     if (typeof window === 'undefined' || paperPagesForPrint.length === 0) return
+    if (isCapacitorNative()) {
+      const targetList = printableStudents.length > 0 ? printableStudents : [activeStudent]
+      void handleGenerateSheets(targetList, undefined, {
+        centerSingleCard: targetList.length === 1,
+      })
+      return
+    }
     setIsPrinting(true)
     document.body.classList.add('idcard-printing')
     const cleanup = () => {

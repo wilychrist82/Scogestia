@@ -115,3 +115,21 @@ export function buildReminderSmsMessage(
   }
   return `Urgent Scogestia: Votre paiement de ${remaining} FCFA pour "${label}" est en retard. Merci de régulariser la situation au plus vite.`
 }
+
+export function buildReminderPushNotification(
+  type: ReminderType,
+  remaining: number,
+  label: string,
+): { title: string; message: string } {
+  const formattedAmount = Number(remaining || 0).toLocaleString('fr-FR')
+  if (type === 'j-3') {
+    return {
+      title: 'Échéance de scolarité à J-3',
+      message: `Votre règlement de ${formattedAmount} FCFA pour « ${label} » arrive à échéance dans 3 jours.`,
+    }
+  }
+  return {
+    title: 'Échéance de scolarité en retard',
+    message: `Votre règlement de ${formattedAmount} FCFA pour « ${label} » est arrivé à échéance. Merci de régulariser auprès de l'établissement.`,
+  }
+}

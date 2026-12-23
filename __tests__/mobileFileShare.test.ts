@@ -1,5 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { mockWriteFile, mockGetUri, mockNativeShare } = vi.hoisted(() => ({
+  mockWriteFile: vi.fn(),
+  mockGetUri: vi.fn(),
+  mockNativeShare: vi.fn(),
+}))
+
+vi.mock('@capacitor/filesystem', () => ({
+  Directory: { Cache: 'CACHE' },
+  Filesystem: {
+    writeFile: mockWriteFile,
+    getUri: mockGetUri,
+  },
+}))
+
+vi.mock('@capacitor/share', () => ({
+  Share: {
+    share: mockNativeShare,
+  },
+}))
+
 import {
+  hasNativeFilesystemShare,
   isCapacitorNative,
   saveOrShareBlob,
   saveOrSharePdf,
@@ -31,6 +53,9 @@ describe('mobile-file-share helpers', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    mockWriteFile.mockReset()
+    mockGetUri.mockReset()
+    mockNativeShare.mockReset()
   })
 
   it('detects Capacitor native platform safely', () => {
@@ -151,5 +176,50 @@ describe('mobile-file-share helpers', () => {
     const printedOnWeb = triggerPrintOrNotify(notify)
     expect(printedOnWeb).toBe(true)
     expect(printMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses Capacitor Filesystem + Share native plugins on Android WebView (V1.1+) where navigator.share fails', async () => {
+    const dom = stubBrowserDom()
+    mockWriteFile.mockResolvedValue({ uri: 'content://com.scogestia.app.fileprovider/my_cache_images/exports/bulletin.pdf' })
+    mockNativeShare.mockResolvedValue({ activityType: 'com.whatsapp' })
+
+    vi.stubGlobal('window', {
+      Capacitor: {
+        isNativePlatform: () => true,
+        isPluginAvailable: (name: string) => name === 'Filesystem' || name === 'Share',
+      },
+    })
+    // Même si WebView Android n'expose aucun navigator.share
+    vi.stubGlobal('navigator', {})
+
+    expect(hasNativeFilesystemShare()).toBe(true)
+
+    const pdfBlob = new Blob(['%PDF-1.4 bulletin'], { type: 'application/pdf' })
+    const doc = {
+      output: vi.fn(() => pdfBlob),
+      save: vi.fn(),
+    }
+
+    const pdfOutcome = await saveOrSharePdf(doc, 'Bulletin Éléonore CE1.pdf', 'Bulletin CE1', 'Trimestre 1')
+    expect(pdfOutcome).toBe('shared')
+    expect(mockWriteFile).toHaveBeenCalledTimes(1)
+    expect(mockNativeShare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Bulletin CE1',
+        files: ['content://com.scogestia.app.fileprovider/my_cache_images/exports/bulletin.pdf'],
+      }),
+    )
+    expect(doc.save).not.toHaveBeenCalled()
+    expect(dom.click).not.toHaveBeenCalled()
+
+    // Si l'utilisateur ferme la feuille Android ("Share canceled") -> 'cancelled' sans téléchargement fantôme
+    mockNativeShare.mockRejectedValueOnce(new Error('Share canceled'))
+    const cancelOutcome = await saveOrShareBlob({
+      blob: new Blob(['xlsx'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+      filename: 'notes.xlsx',
+      title: 'Notes',
+    })
+    expect(cancelOutcome).toBe('cancelled')
+    expect(dom.click).not.toHaveBeenCalled()
   })
 })

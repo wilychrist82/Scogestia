@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   aggregatePaidBySchedule,
+  buildReminderPushNotification,
   buildReminderSmsMessage,
   buildSentReminderSet,
   collectScheduleQueryKeys,
@@ -96,9 +97,17 @@ describe('payment-reminders helpers', () => {
     expect(parentUserIds).toEqual(['u1', 'u2'])
   })
 
-  it('formats distinct SMS messages for J-3 vs overdue', () => {
+  it('formats distinct SMS and Push messages for J-3 vs overdue', () => {
     expect(buildReminderSmsMessage('j-3', 15000, '2ème Tranche')).toContain('dans 3 jours')
     expect(buildReminderSmsMessage('overdue', 15000, '2ème Tranche')).toContain('en retard')
+
+    const j3Push = buildReminderPushNotification('j-3', 15000, '2ème Tranche')
+    expect(j3Push.title).toContain('J-3')
+    expect(j3Push.message).toContain('dans 3 jours')
+
+    const overduePush = buildReminderPushNotification('overdue', 15000, '2ème Tranche')
+    expect(overduePush.title).toContain('retard')
+    expect(overduePush.message).toContain('échéance')
   })
 })
 

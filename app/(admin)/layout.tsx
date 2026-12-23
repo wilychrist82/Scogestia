@@ -1,8 +1,7 @@
 import { AdminLayoutWrapper } from '@/components/layout/AdminLayoutWrapper'
+import { SubscriptionTopBanner } from '@/components/layout/SubscriptionTopBanner'
 import { SupportWidget } from '@/components/layout/SupportWidget'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { AlertTriangle } from 'lucide-react'
 import { UnauthorizedAccess } from '@/components/shared/UnauthorizedAccess'
 import { getRequestAdminContext, getRequestSubscriptionStatus } from '@/lib/auth/request-context'
 import { getSubscriptionBannerState } from '@/lib/subscription'
@@ -53,6 +52,7 @@ export default async function AdminLayout({
   let isInGracePeriod = false
   let isReadOnly = false
   let isPro = true
+  let isTrial = false
   let daysRemaining = 0
 
   if (isPrivileged) {
@@ -68,6 +68,7 @@ export default async function AdminLayout({
     isInGracePeriod = subStatus.isInGracePeriod
     isReadOnly = subStatus.isReadOnly
     isPro = subStatus.isPro
+    isTrial = subStatus.status === 'trial' && !subStatus.isTestSchool
     daysRemaining = subStatus.daysRemaining
 
     const bannerState = getSubscriptionBannerState(subStatus)
@@ -91,30 +92,17 @@ export default async function AdminLayout({
         isInGracePeriod={isInGracePeriod}
         isReadOnly={isReadOnly}
         isPro={isPro}
+        isTrial={isTrial}
         daysRemaining={daysRemaining}
         isSuperAdmin={isPrivileged}
         banner={
           showBanner ? (
-            <div
-              className={`px-4 py-3 flex items-center justify-between shadow-sm z-50 text-white ${
-                bannerVariant === 'grace' ? 'bg-amber-600' : 'bg-[#d93025]'
-              }`}
-            >
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-                <span>{bannerMessage}</span>
-              </div>
-              <Link
-                href="/admin/abonnement"
-                className={`text-xs font-bold bg-white px-3 py-1.5 rounded transition-colors whitespace-nowrap ml-4 shadow-xs ${
-                  bannerVariant === 'grace'
-                    ? 'text-amber-700 hover:bg-amber-50'
-                    : 'text-[#d93025] hover:bg-red-50'
-                }`}
-              >
-                {ctaLabel}
-              </Link>
-            </div>
+            <SubscriptionTopBanner
+              variant={bannerVariant}
+              message={bannerMessage}
+              ctaLabel={ctaLabel}
+              daysRemaining={daysRemaining}
+            />
           ) : null
         }
       >

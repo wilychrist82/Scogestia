@@ -3,7 +3,7 @@
 	"appName": "Scogestia",
 	"webDir": "public",
 	"server": {
-		"url": "https://scogestia.vercel.app",
+		"url": "https://www.scogestia.com",
 		"cleartext": false
 	},
 	"plugins": {

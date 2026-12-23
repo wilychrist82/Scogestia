@@ -1,17 +1,24 @@
 'use client'
 
-import { PlusSquare, UserPlus, Users, CheckCircle2, ChevronRight, X, Sparkles } from 'lucide-react'
+import { PlusSquare, Users, Wallet, GraduationCap, CheckCircle2, ChevronRight, X, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 type OnboardingWizardProps = {
   classesCount: number
-  staffCount: number
+  staffCount?: number
   studentCount: number
+  feesCount?: number
+  gradesCount?: number
 }
 
-export function OnboardingWizard({ classesCount, staffCount, studentCount }: OnboardingWizardProps) {
+export function OnboardingWizard({
+  classesCount,
+  studentCount,
+  feesCount = 0,
+  gradesCount = 0,
+}: OnboardingWizardProps) {
   const [isVisible, setIsVisible] = useState(true)
   const [mounted, setMounted] = useState(false)
 
@@ -22,28 +29,36 @@ export function OnboardingWizard({ classesCount, staffCount, studentCount }: Onb
   const steps = [
     {
       id: 1,
-      title: "Créer votre première classe",
-      description: "Commencez par configurer la structure de votre école.",
+      title: '1. Créer vos classes',
+      description: 'Configurez les niveaux et classes de votre établissement.',
       isComplete: classesCount > 0,
-      href: "/admin/classes",
-      icon: <PlusSquare className="w-5 h-5" />
+      href: '/admin/classes',
+      icon: <PlusSquare className="w-5 h-5" />,
     },
     {
       id: 2,
-      title: "Inviter du personnel",
-      description: "Ajoutez un enseignant ou un comptable à votre équipe.",
-      isComplete: staffCount > 1, // > 1 car l'admin compte déjà
-      href: "/admin/personnel",
-      icon: <UserPlus className="w-5 h-5" />
+      title: '2. Inscrire vos élèves',
+      description: 'Ajoutez vos élèves manuellement ou par import Excel.',
+      isComplete: studentCount > 0,
+      href: '/admin/eleves/nouveau',
+      icon: <Users className="w-5 h-5" />,
     },
     {
       id: 3,
-      title: "Ajouter un élève",
-      description: "Inscrivez votre premier élève dans une classe.",
-      isComplete: studentCount > 0,
-      href: "/admin/eleves/nouveau",
-      icon: <Users className="w-5 h-5" />
-    }
+      title: '3. Configurer les frais',
+      description: 'Définissez les échéances de scolarité pour suivre la caisse.',
+      isComplete: feesCount > 0,
+      href: '/admin/finance/echeances',
+      icon: <Wallet className="w-5 h-5" />,
+    },
+    {
+      id: 4,
+      title: '4. Saisir la première note',
+      description: 'Saisissez ou importez des notes pour générer vos bulletins.',
+      isComplete: gradesCount > 0,
+      href: '/admin/academique/notes',
+      icon: <GraduationCap className="w-5 h-5" />,
+    },
   ]
 
   const completedSteps = steps.filter(s => s.isComplete).length
@@ -92,8 +107,8 @@ export function OnboardingWizard({ classesCount, staffCount, studentCount }: Onb
               Bienvenue sur <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Scogestia</span>
             </h2>
             
-            <p className="text-slate-400 text-sm sm:text-base leading-relaxed mb-8 max-w-sm">
-              Votre espace est prêt. Suivez ces 3 étapes simples pour propulser la gestion de votre établissement.
+            <p className="text-slate-300 text-sm sm:text-base leading-relaxed mb-8 max-w-sm">
+              Votre espace est prêt. Suivez ces 4 étapes clés pour tester Scogestia de bout en bout.
             </p>
 
             <div className="space-y-3">
@@ -116,7 +131,7 @@ export function OnboardingWizard({ classesCount, staffCount, studentCount }: Onb
           </div>
 
           {/* Right Side: Interactive Steps */}
-          <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {steps.map((step, idx) => (
               <motion.div
                 key={step.id}

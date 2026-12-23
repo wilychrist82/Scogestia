@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { ChariowCheckout } from './ChariowCheckout'
-import { AlertCircle, CheckCircle2, MessageCircle, PackageX, Sparkles } from 'lucide-react'
+import { AlertCircle, CheckCircle2, MessageCircle, PackageX, RefreshCw, ShieldCheck, Smartphone, Sparkles } from 'lucide-react'
+import { isCapacitorNative } from '@/lib/mobile-file-share'
 import {
   type BillingPeriod,
   buildPremiumWhatsAppUrl,
@@ -40,11 +42,61 @@ export function AbonnementManager({
   founderDiscountPercent = null,
   founderDiscountExpiresAt = null,
 }: Props) {
+  const router = useRouter()
   const [period, setPeriod] = useState<BillingPeriod>('monthly')
   const [checkoutTarget, setCheckoutTarget] = useState<{
     priceRow: PlanPriceRow
     transition: PlanTransitionPreview
   } | null>(null)
+  const [isNativeApp, setIsNativeApp] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  useEffect(() => {
+    setIsNativeApp(isCapacitorNative())
+  }, [])
+
+  // Mode compagnon mobile conforme aux règles Google Play pour les SaaS B2B multi-utilisateurs :
+  // aucun formulaire d'achat numérique ni lien de vente externe n'est affiché dans l'application Android.
+  if (isNativeApp) {
+    return (
+      <div className="max-w-2xl mx-auto bg-[var(--color-surface-container-lowest)] rounded-2xl border border-[var(--color-outline-variant)] p-6 sm:p-8 shadow-sm">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+            <Smartphone className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Application Compagnon Établissement</span>
+            </div>
+            <h3 className="text-lg font-bold text-[var(--color-on-surface)]">
+              Accès mobile rattaché à {schoolName || 'votre établissement'}
+            </h3>
+            <p className="text-sm text-[var(--color-on-surface-variant)] leading-relaxed">
+              L&apos;application mobile Scogestia permet aux directeurs, enseignants, comptables et parents d&apos;accéder au compte de leur établissement scolaire. Aucune facturation ni souscription n&apos;est effectuée depuis l&apos;application mobile.
+            </p>
+            <p className="text-xs text-[var(--color-on-surface-variant)] leading-relaxed pt-1">
+              Si l&apos;administration de votre établissement vient de mettre à jour son compte, appuyez ci-dessous pour synchroniser immédiatement vos accès.
+            </p>
+            <div className="pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRefreshing(true)
+                  router.refresh()
+                  window.setTimeout(() => setIsRefreshing(false), 1200)
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <span>Actualiser le statut du compte</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const stdMonthly = plansPrices.find((p) => p.id === 'standard_monthly' || (p.plan === 'standard' && p.periode === 'monthly'))
   const stdYearly = plansPrices.find((p) => p.id === 'standard_yearly' || (p.plan === 'standard' && p.periode === 'yearly'))

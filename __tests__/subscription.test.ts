@@ -311,4 +311,30 @@ describe('SaaS Subscription & Multi-Tenant Entitlements', () => {
     expect(roStatus.isReadOnly).toBe(true);
     expect(getSubscriptionBannerState(roStatus).variant).toBe('readonly');
   });
+
+  it('does not falsely expire or block a school when Supabase returns a transient query error', async () => {
+    const mockTransientError = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: null,
+              error: { message: 'upstream connect error or disconnect/reset before headers' },
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const status = await getSchoolSubscriptionStatus(mockTransientError, 'school-network-blip');
+    expect(status.transientError).toBe(true);
+    expect(status.isExpired).toBe(false);
+    expect(status.isHardBlocked).toBe(false);
+    expect(status.isReadOnly).toBe(false);
+    expect(getSubscriptionBannerState(status).showBanner).toBe(false);
+
+    await expect(assertActiveSubscription(mockTransientError, 'school-network-blip')).rejects.toThrow(
+      /temporairement indisponible/,
+    );
+  });
 });

@@ -1,9 +1,12 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Lock, Sparkles, CheckCircle2, ShieldAlert, LogOut, ArrowRight } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Lock, Sparkles, CheckCircle2, ShieldAlert, LogOut, ArrowRight, RefreshCw } from 'lucide-react'
 import { logout } from '@/app/actions/auth'
 import { PRO_MAX_STUDENTS, STANDARD_MAX_STUDENTS } from '@/lib/plans'
+import { isCapacitorNative } from '@/lib/mobile-file-share'
 
 type Props = {
   schoolName?: string
@@ -11,7 +14,61 @@ type Props = {
 }
 
 export function PaywallOverlay({ schoolName, daysRemaining = 0 }: Props) {
+  const router = useRouter()
+  const [isNativeApp, setIsNativeApp] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const isTrialFinished = daysRemaining <= 0
+
+  useEffect(() => {
+    setIsNativeApp(isCapacitorNative())
+  }, [])
+
+  if (isNativeApp) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-300">
+        <div className="w-full max-w-xl bg-[var(--color-surface-container-lowest)] rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-9 text-center space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+            <ShieldAlert size={32} strokeWidth={2.2} />
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wider">
+            <Lock size={12} />
+            <span>Compte établissement inactif</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--color-on-surface)] tracking-tight">
+            Accès mobile temporairement indisponible
+          </h2>
+          <p className="text-sm text-[var(--color-on-surface-variant)] leading-relaxed">
+            L&apos;accès mobile pour {schoolName ? <strong>{schoolName}</strong> : 'votre établissement'} nécessite un compte établissement actif. Toutes vos données scolaires (élèves, notes, présences et comptabilité) sont intégralement conservées.
+          </p>
+          <p className="text-xs text-[var(--color-on-surface-variant)] leading-relaxed">
+            Rapprochez-vous de l&apos;administration de votre établissement ou actualisez cette page une fois le compte activé.
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setIsRefreshing(true)
+                router.refresh()
+                window.setTimeout(() => setIsRefreshing(false), 1200)
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-colors cursor-pointer"
+            >
+              <RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} />
+              <span>Actualiser mon accès</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-outline-variant)] text-[var(--color-on-surface-variant)] font-semibold text-sm transition-colors cursor-pointer"
+            >
+              <LogOut size={16} />
+              <span>Se déconnecter</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-300">

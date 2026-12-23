@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { sendSms } from '@/lib/sms'
-import { chunkArray, runInBatches } from '@/lib/collections'
+import { chunkArray } from '@/lib/collections'
 import {
   aggregatePaidBySchedule,
-  buildReminderSmsMessage,
+  buildReminderPushNotification,
   buildSentReminderSet,
   collectScheduleQueryKeys,
   formatLocalDate,
-  parentPhoneOf,
   remainingOf,
   type ExistingReminderRecord,
   type PaymentRecord,
@@ -32,8 +30,6 @@ const SCHEDULE_SELECT = `
     )
   )
 `
-
-const SMS_CONCURRENCY = 5
 
 async function fetchSentReminders(
   supabase: SupabaseClient,
@@ -76,67 +72,76 @@ async function fetchPaymentsForSchedules(
   return rows
 }
 
-async function fetchParentPhones(
-  supabase: SupabaseClient,
-  parentUserIds: string[],
-): Promise<Map<string, string>> {
-  const phoneByUserId = new Map<string, string>()
-  for (const chunk of chunkArray(parentUserIds, 200)) {
-    const { data, error } = await supabase
-      .from('user_school_roles')
-      .select('user_id, phone')
-      .eq('role', 'parent')
-      .in('user_id', chunk)
-
-    if (error) {
-      console.error('Erreur chargement téléphones parents:', error.message)
-      continue
-    }
-    for (const r of data ?? []) {
-      if (r.phone) phoneByUserId.set(r.user_id, r.phone)
-    }
-  }
-  return phoneByUserId
-}
-
 async function dispatchReminderBatch(params: {
   supabase: SupabaseClient
   type: ReminderType
   schedules: ReminderScheduleRow[]
   alreadySentIds: Set<string>
   paidBySchedule: Map<string, number>
-  phoneByUserId: Map<string, string>
 }): Promise<{ sentIds: string[]; failedIds: string[] }> {
-  const { supabase, type, schedules, alreadySentIds, paidBySchedule, phoneByUserId } = params
+  const { supabase, type, schedules, alreadySentIds, paidBySchedule } = params
 
-  const candidates: Array<{ id: string; phone: string; message: string }> = []
+  const notificationsToInsert: Array<{
+    school_id: string
+    user_id: string
+    title: string
+    message: string
+    type: string
+    action_url: string
+    is_read: boolean
+  }> = []
+  const trackedSchedules: Array<{ due_id: string }> = []
+
   for (const row of schedules) {
     if (alreadySentIds.has(row.id)) continue
     const remaining = remainingOf(row, paidBySchedule)
-    const phone = parentPhoneOf(row, phoneByUserId)
-    if (remaining <= 0 || !phone) continue
+    if (remaining <= 0 || !row.school_id) continue
 
-    candidates.push({
-      id: row.id,
-      phone,
-      message: buildReminderSmsMessage(type, remaining, row.label),
-    })
+    const parentIds = Array.from(
+      new Set(
+        (row.student?.parent_links ?? [])
+          .map((l) => l.parent_user_id)
+          .filter((uid): uid is string => Boolean(uid)),
+      ),
+    )
+
+    if (parentIds.length === 0) continue
+
+    const { title, message } = buildReminderPushNotification(type, remaining, row.label)
+    for (const parentUserId of parentIds) {
+      notificationsToInsert.push({
+        school_id: row.school_id,
+        user_id: parentUserId,
+        title,
+        message,
+        type: 'rappel',
+        action_url: '/parent/paiements',
+        is_read: false,
+      })
+    }
+    trackedSchedules.push({ due_id: row.id })
   }
 
-  if (candidates.length === 0) {
+  if (trackedSchedules.length === 0) {
     return { sentIds: [], failedIds: [] }
   }
 
-  const results = await runInBatches(candidates, SMS_CONCURRENCY, async (item) => {
-    const ok = await sendSms(item.phone, item.message)
-    return {
-      due_id: item.id,
-      type,
-      status: ok ? ('sent' as const) : ('failed' as const),
+  let pushInsertFailed = false
+  for (const notifChunk of chunkArray(notificationsToInsert, 200)) {
+    const { error } = await supabase.from('notifications').insert(notifChunk)
+    if (error) {
+      pushInsertFailed = true
+      console.error(`Erreur insertion notifications rappel (${type}):`, error.message)
     }
-  })
+  }
 
-  for (const insertChunk of chunkArray(results, 200)) {
+  const reminderRows = trackedSchedules.map((item) => ({
+    due_id: item.due_id,
+    type,
+    status: pushInsertFailed ? ('failed' as const) : ('sent' as const),
+  }))
+
+  for (const insertChunk of chunkArray(reminderRows, 200)) {
     const { error } = await supabase.from('payment_reminders').insert(insertChunk)
     if (error) {
       console.error(`Erreur insertion payment_reminders (${type}):`, error.message)
@@ -144,8 +149,8 @@ async function dispatchReminderBatch(params: {
   }
 
   return {
-    sentIds: results.filter((r) => r.status === 'sent').map((r) => r.due_id),
-    failedIds: results.filter((r) => r.status === 'failed').map((r) => r.due_id),
+    sentIds: reminderRows.filter((r) => r.status === 'sent').map((r) => r.due_id),
+    failedIds: reminderRows.filter((r) => r.status === 'failed').map((r) => r.due_id),
   }
 }
 
@@ -213,12 +218,11 @@ export async function GET(request: Request) {
       })
     }
 
-    // 2. Charger uniquement les relances, paiements et téléphones liés aux échéances ciblées
-    const { scheduleIds, parentUserIds } = collectScheduleQueryKeys(allSchedules)
-    const [existingReminders, paymentRows, phoneByUserId] = await Promise.all([
+    // 2. Charger uniquement les relances et paiements liés aux échéances ciblées (zéro SMS, 100 % Push/In-App)
+    const { scheduleIds } = collectScheduleQueryKeys(allSchedules)
+    const [existingReminders, paymentRows] = await Promise.all([
       fetchSentReminders(supabase, scheduleIds),
       fetchPaymentsForSchedules(supabase, scheduleIds),
-      fetchParentPhones(supabase, parentUserIds),
     ])
 
     const paidBySchedule = aggregatePaidBySchedule(paymentRows)
@@ -232,7 +236,6 @@ export async function GET(request: Request) {
         schedules: approaching,
         alreadySentIds: sentJ3Set,
         paidBySchedule,
-        phoneByUserId,
       }),
       dispatchReminderBatch({
         supabase,
@@ -240,7 +243,6 @@ export async function GET(request: Request) {
         schedules: overdue,
         alreadySentIds: sentOverdueSet,
         paidBySchedule,
-        phoneByUserId,
       }),
     ])
 

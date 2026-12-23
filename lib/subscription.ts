@@ -42,6 +42,7 @@ export type SubscriptionStatus = {
   scheduledStartsAt: string | null
   founderDiscountPercent: number | null
   founderDiscountExpiresAt: string | null
+  transientError?: boolean
 }
 
 export type PlanDetails = {
@@ -148,18 +149,34 @@ export async function getSchoolSubscriptionStatus(
       scheduledStartsAt: null,
       founderDiscountPercent: null,
       founderDiscountExpiresAt: null,
+      transientError: false,
       ...partial,
     }
   }
 
   // 1. Vérifier le statut directement depuis la table schools
-  const { data: school } = await supabase
+  const { data: school, error: schoolError } = await supabase
     .from('schools')
     .select(
       'id, name, subscription_status, subscription_plan, max_students, is_test_school, student_limit_override, founder_discount_percent, founder_discount_expires_at, created_at',
     )
     .eq('id', schoolId)
     .maybeSingle()
+
+  if (schoolError && !school) {
+    console.error('[Subscription] Erreur passagère lors de la lecture de schools:', schoolError.message || schoolError)
+    return buildResult({
+      planKey: 'standard',
+      status: 'active',
+      isExpired: false,
+      isTrialExpired: false,
+      isHardBlocked: false,
+      isReadOnly: false,
+      daysRemaining: 30,
+      planName: 'Plan Standard',
+      transientError: true,
+    })
+  }
 
   if (!school) {
     return buildResult({
@@ -545,6 +562,11 @@ export async function assertActiveSubscription(
   schoolId: string,
 ): Promise<SubscriptionStatus> {
   const status = await getSchoolSubscriptionStatus(supabase, schoolId)
+  if (status.transientError) {
+    throw new Error(
+      'Vérification de votre compte temporairement indisponible. Veuillez vérifier votre connexion et réessayer dans quelques secondes.',
+    )
+  }
   if (status.isReadOnly || (status.isExpired && !status.isInGracePeriod)) {
     throw new Error(
       "Abonnement requis : Votre période d'essai ou votre abonnement a expiré (mode lecture seule). Veuillez renouveler votre accès depuis l'espace Abonnement.",
@@ -573,6 +595,11 @@ export async function assertSchoolFeatureAccess(
   options: { requireWritable?: boolean } = {},
 ): Promise<SubscriptionStatus> {
   const status = await getSchoolSubscriptionStatus(supabase, schoolId)
+  if (status.transientError) {
+    throw new Error(
+      'Vérification de votre compte temporairement indisponible. Veuillez réessayer dans quelques secondes.',
+    )
+  }
   if (!status.isTestSchool && !planHasFeature(status.planKey, feature)) {
     throw new Error(
       'Fonctionnalité réservée au Plan Pro ou Premium. Passez au Plan Pro depuis /admin/abonnement pour débloquer ce module.',

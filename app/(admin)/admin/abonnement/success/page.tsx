@@ -11,7 +11,7 @@ function AbonnementSuccessContent() {
   const searchParams = useSearchParams()
   const saleId = resolveChariowReturnSaleId(searchParams)
 
-  const [status, setStatus] = useState<'verifying' | 'success' | 'failed' | 'pending'>('verifying')
+  const [status, setStatus] = useState<'verifying' | 'success' | 'failed' | 'pending' | 'external_return'>('verifying')
   const [attempts, setAttempts] = useState(0)
 
   useEffect(() => {
@@ -29,6 +29,11 @@ function AbonnementSuccessContent() {
         
         const data = await res.json()
         if (!active) return
+
+        if (res.status === 401) {
+          setStatus('external_return')
+          return
+        }
 
         if (data.status === 'succeeded') {
           setStatus('success')
@@ -115,6 +120,24 @@ function AbonnementSuccessContent() {
               className="bg-[var(--color-primary)] text-white px-8 py-3 rounded-lg font-bold hover:opacity-90 transition-opacity w-full block"
             >
               Vérifier le statut
+            </Link>
+          </div>
+        )}
+
+        {status === 'external_return' && (
+          <div className="flex flex-col items-center">
+            <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mb-6 text-emerald-600">
+              <CheckCircle2 className="w-10 h-10" />
+            </div>
+            <h2 className="text-2xl font-bold text-[var(--color-on-surface)] mb-2">Transaction enregistrée</h2>
+            <p className="text-[var(--color-on-surface-variant)] text-sm mb-8 leading-relaxed">
+              Votre règlement a bien été transmis à Chariow. Notre serveur active automatiquement la licence de votre établissement dès validation par votre opérateur. Vous pouvez rouvrir votre espace Scogestia.
+            </p>
+            <Link
+              href="/admin/abonnement"
+              className="bg-[var(--color-primary)] text-white px-8 py-3 rounded-lg font-bold hover:opacity-90 transition-opacity w-full block"
+            >
+              Ouvrir mon espace Scogestia
             </Link>
           </div>
         )}
