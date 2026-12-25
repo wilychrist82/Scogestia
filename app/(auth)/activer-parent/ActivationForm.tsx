@@ -3,7 +3,8 @@
 import { useState, useTransition, useRef, KeyboardEvent } from 'react'
 import { activateParentAccount } from '@/app/actions/invitations'
 import { useRouter } from 'next/navigation'
-import { BookOpen, Phone, Lock, Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucide-react'
+import { BookOpen, Phone, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, Loader2, AlertCircle } from 'lucide-react'
+import Link from 'next/link'
 
 export function ActivationForm({ initialCode = '' }: { initialCode?: string }) {
   const router = useRouter()
@@ -94,6 +95,16 @@ export function ActivationForm({ initialCode = '' }: { initialCode?: string }) {
 
   return (
     <main className="w-full max-w-md bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)] rounded-2xl p-6 md:p-8 shadow-sm flex flex-col gap-6">
+      <div>
+        <Link
+          href="/connexion"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all hover:border-emerald-300 hover:bg-emerald-50/60 hover:text-emerald-700 active:scale-95"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Retour</span>
+        </Link>
+      </div>
+
       {/* Header & Logo */}
       <div className="flex flex-col items-center text-center gap-2">
         <div className="w-16 h-16 bg-blue-50 text-[var(--color-primary)] rounded-2xl flex items-center justify-center mb-2 shadow-sm border border-blue-100">

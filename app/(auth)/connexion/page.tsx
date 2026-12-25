@@ -5,12 +5,12 @@ import { loginStaff } from '@/app/actions/auth'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import {
-  Mail, Lock, Eye, EyeOff, ShieldCheck, AlertCircle, ArrowRight, Loader2,
+  Mail, Lock, Eye, EyeOff, ShieldCheck, AlertCircle, ArrowLeft, ArrowRight, Loader2,
   GraduationCap, Wallet, BellRing, BarChart3,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { AppStoreBadges } from '@/components/shared/AppStoreBadges'
-import { isCapacitorNative } from '@/lib/mobile-file-share'
+import { hasNativeBrowserOAuth, isCapacitorNative } from '@/lib/mobile-file-share'
 
 const features = [
   { icon: GraduationCap, title: 'Notes & bulletins', text: 'Saisie rapide, bulletins PDF en un clic' },
@@ -24,14 +24,29 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [isNativeApp, setIsNativeApp] = useState(false)
+  const [canUseGoogleAuth, setCanUseGoogleAuth] = useState(true)
   const supabase = createClient()
 
   useEffect(() => {
-    setIsNativeApp(isCapacitorNative())
+    const native = isCapacitorNative()
+    setIsNativeApp(native)
+    setCanUseGoogleAuth(!native || hasNativeBrowserOAuth())
   }, [])
 
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true)
+    if (isCapacitorNative() && hasNativeBrowserOAuth()) {
+      try {
+        const { Browser } = await import('@capacitor/browser')
+        await Browser.open({ url: `${window.location.origin}/api/auth/mobile-google` })
+      } catch {
+        // Ignorer si fermé par l'utilisateur
+      } finally {
+        setGoogleLoading(false)
+      }
+      return
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/api/auth/callback` },
@@ -116,11 +131,21 @@ export default function LoginPage() {
       </aside>
 
       {/* ── Formulaire ── */}
-      <section className="relative flex w-full flex-col px-5 py-8 sm:px-12 lg:w-[54%] xl:w-7/12">
-        <div className="mb-8 flex justify-center lg:hidden">
-          <Link href="/" className="rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+      <section
+        className="relative flex w-full flex-col px-5 py-8 sm:px-12 lg:w-[54%] xl:w-7/12"
+        style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+      >
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 shadow-2xs transition-all hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Retour</span>
+          </Link>
+          <Link href="/" className="lg:hidden rounded-xl border border-slate-100 bg-white px-3 py-1.5 shadow-2xs">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="Scogestia" src="/logo-scogestia-transparent.png" className="h-10 object-contain" />
+            <img alt="Scogestia" src="/logo-scogestia-transparent.png" className="h-8 object-contain" />
           </Link>
         </div>
 
@@ -203,7 +228,7 @@ export default function LoginPage() {
               )}
             </button>
 
-            {!isNativeApp && (
+            {canUseGoogleAuth && (
               <>
                 <div className="relative py-1">
                   <div className="absolute inset-0 flex items-center">

@@ -1,5 +1,6 @@
 import { ClassDetailsView } from '@/components/admin/ClassDetailsView'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { DataErrorCard } from '@/components/shared/DataErrorCard'
@@ -46,6 +47,8 @@ export default async function ClassDetailsPage({
     )
   }
 
+  const serviceAdmin = createServiceRoleClient()
+
   // 2. Fetch all students in this class + timetable + attendance + school info
   const [
     { data: students },
@@ -59,10 +62,11 @@ export default async function ClassDetailsPage({
       .eq('class_id', id)
       .eq('school_id', roleData.school_id)
       .order('last_name', { ascending: true }),
-    supabase
+    serviceAdmin
       .from('timetable_slots')
       .select('id, day_of_week, start_time, end_time, subject_name, teacher_name, room, color')
       .eq('class_id', id)
+      .eq('school_id', roleData.school_id)
       .order('day_of_week', { ascending: true })
       .order('start_time', { ascending: true }),
     supabase

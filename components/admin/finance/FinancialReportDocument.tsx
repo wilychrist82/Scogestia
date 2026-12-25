@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Printer, FileSpreadsheet, X, Download, ShieldCheck, CheckCircle2, Building2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatCFA, PAYMENT_METHOD_LABELS as METHOD_LABELS } from '@/lib/format'
-import { triggerPrintOrNotify } from '@/lib/mobile-file-share'
+import { isCapacitorNative, saveOrSharePdf, triggerPrintOrNotify } from '@/lib/mobile-file-share'
 
 export type SchoolInfo = {
   id?: string
@@ -97,7 +97,94 @@ export function FinancialReportDocument({ school, userFullName, stats, payments,
     }
   }
 
+  const handleExportPdf = async () => {
+    try {
+      const { jsPDF } = await import('jspdf')
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+      const fmt = (n: number) => Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+
+      doc.setFillColor(15, 23, 42)
+      doc.rect(0, 0, 210, 34, 'F')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(15)
+      doc.setTextColor(255, 255, 255)
+      doc.text(schoolName.toUpperCase(), 14, 15)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9.5)
+      doc.setTextColor(167, 243, 208)
+      doc.text(`Bilan & Rapport Financier Officiel · Année ${academicYear}`, 14, 22)
+      doc.setTextColor(203, 213, 225)
+      doc.setFontSize(8.5)
+      doc.text(`Réf : ${reference} · Généré le ${todayStr} à ${nowTime}`, 14, 28)
+
+      const rows: Array<[string, string]> = [
+        ['Total attendu (échéances)', `${fmt(stats.totalAttendu)} FCFA`],
+        ['Total encaissé', `${fmt(stats.totalEncaisse)} FCFA`],
+        ['Solde restant à recouvrer', `${fmt(soldeRestant)} FCFA`],
+        ['Taux de recouvrement', `${tauxRecouvrement} %`],
+        ['Nombre de paiements enregistrés', String(stats.nbPaiements)],
+        ['Échéances en retard / impayées', String(stats.nbImpayes)],
+      ]
+
+      let y = 46
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11)
+      doc.setTextColor(15, 23, 42)
+      doc.text('Synthèse Financière', 14, y)
+      y += 6
+
+      rows.forEach(([label, val], idx) => {
+        if (idx % 2 === 0) {
+          doc.setFillColor(248, 250, 252)
+          doc.rect(14, y, 182, 8.5, 'F')
+        }
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(9.5)
+        doc.setTextColor(71, 85, 105)
+        doc.text(label, 18, y + 5.8)
+        doc.setFont('helvetica', 'bold')
+        doc.setTextColor(15, 23, 42)
+        doc.text(val, 192, y + 5.8, { align: 'right' })
+        doc.setDrawColor(226, 232, 240)
+        doc.line(14, y + 8.5, 196, y + 8.5)
+        y += 8.5
+      })
+
+      if (moisEntries.length > 0) {
+        y += 12
+        doc.setFont('helvetica', 'bold')
+        doc.setFontSize(11)
+        doc.setTextColor(15, 23, 42)
+        doc.text('Encaissements par mois', 14, y)
+        y += 6
+        moisEntries.slice(0, 14).forEach(([mois, montant], idx) => {
+          if (idx % 2 === 0) {
+            doc.setFillColor(248, 250, 252)
+            doc.rect(14, y, 182, 8, 'F')
+          }
+          doc.setFont('helvetica', 'normal')
+          doc.setFontSize(9)
+          doc.setTextColor(71, 85, 105)
+          doc.text(mois, 18, y + 5.4)
+          doc.setFont('helvetica', 'bold')
+          doc.setTextColor(5, 150, 105)
+          doc.text(`${fmt(montant)} FCFA`, 192, y + 5.4, { align: 'right' })
+          y += 8
+        })
+      }
+
+      await saveOrSharePdf(doc, `Bilan_Financier_${reference}.pdf`, `Bilan Financier - ${schoolName}`)
+    } catch (err) {
+      console.error('[Financial PDF Error]', err)
+      toast.error('Impossible de générer le PDF financier.')
+    }
+  }
+
   const handlePrint = () => {
+    if (isCapacitorNative()) {
+      void handleExportPdf()
+      return
+    }
     triggerPrintOrNotify((msg) => toast(msg, { icon: '📱' }))
   }
 

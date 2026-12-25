@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FileSpreadsheet, FileText, Printer, Download, Loader2, ChevronDown } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { saveOrShareBlob, triggerPrintOrNotify } from '@/lib/mobile-file-share'
+import { isCapacitorNative, saveOrShareBlob, saveOrSharePdf, triggerPrintOrNotify } from '@/lib/mobile-file-share'
 
 type Props = {
   data: any[]
@@ -76,8 +76,90 @@ export function ExportButtons({ data, filename, headers, title }: Props) {
     }
   }
 
-  // ── Print ─────────────────────────────────────────────────────────────────
+  // ── Print / PDF ───────────────────────────────────────────────────────────
+  const exportTablePdf = async () => {
+    if (isEmpty) return
+    setLoading('print')
+    try {
+      const { jsPDF } = await import('jspdf')
+      const keys = headers ? headers.map(h => h.key) : Object.keys(data[0])
+      const columnLabels = headers ? headers.map(h => h.label) : keys
+      const isWide = columnLabels.length > 5
+      const doc = new jsPDF({
+        orientation: isWide ? 'landscape' : 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      })
+
+      const pageW = doc.internal.pageSize.getWidth()
+      const pageH = doc.internal.pageSize.getHeight()
+      const marginX = 12
+      const usableW = pageW - marginX * 2
+      const colW = usableW / Math.max(1, columnLabels.length)
+
+      const drawHeader = (startY: number) => {
+        doc.setFillColor(15, 23, 42)
+        doc.rect(marginX, startY, usableW, 8, 'F')
+        doc.setFont('helvetica', 'bold')
+        doc.setFontSize(8)
+        doc.setTextColor(255, 255, 255)
+        columnLabels.forEach((lbl, idx) => {
+          const clipped = String(lbl || '').slice(0, 22)
+          doc.text(clipped, marginX + idx * colW + 2, startY + 5.3)
+        })
+        return startY + 8
+      }
+
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(13)
+      doc.setTextColor(15, 23, 42)
+      doc.text(String(title || filename), marginX, 15)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8.5)
+      doc.setTextColor(100, 116, 139)
+      doc.text(`Exporté le ${today()} · ${data.length} ligne(s)`, marginX, 20.5)
+
+      let y = drawHeader(25)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+
+      data.forEach((row, rIdx) => {
+        if (y + 7 > pageH - 12) {
+          doc.addPage()
+          y = drawHeader(14)
+          doc.setFont('helvetica', 'normal')
+          doc.setFontSize(8)
+        }
+        if (rIdx % 2 === 1) {
+          doc.setFillColor(248, 250, 252)
+          doc.rect(marginX, y, usableW, 6.8, 'F')
+        }
+        doc.setTextColor(30, 41, 59)
+        keys.forEach((k, cIdx) => {
+          const rawVal = row[k]
+          const val = rawVal === null || rawVal === undefined ? '' : String(rawVal)
+          doc.text(val.slice(0, 26), marginX + cIdx * colW + 2, y + 4.6)
+        })
+        doc.setDrawColor(226, 232, 240)
+        doc.line(marginX, y + 6.8, marginX + usableW, y + 6.8)
+        y += 6.8
+      })
+
+      await saveOrSharePdf(doc, `${filename}_${today()}.pdf`, title ?? filename)
+    } catch (err) {
+      console.error('[PDF Export Error]', err)
+      toast.error('Impossible de générer le PDF.')
+    } finally {
+      setLoading(null)
+      setMenuOpen(false)
+    }
+  }
+
   const handlePrint = () => {
+    if (isCapacitorNative()) {
+      void exportTablePdf()
+      return
+    }
     setLoading('print')
     setTimeout(() => {
       triggerPrintOrNotify((msg) => toast(msg, { icon: '📱' }))

@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { assertSchoolWritable } from '@/lib/subscription'
 
@@ -26,10 +27,23 @@ type ActionResult = { success: boolean; error?: string; data?: any }
 // ── Lire tous les créneaux d'une classe ──────────────────────────────────────
 export async function getTimetableSlots(classId: string): Promise<TimetableSlot[]> {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return []
 
-  const { data, error } = await supabase
+  const { data: roleData } = await supabase
+    .from('user_school_roles')
+    .select('school_id')
+    .eq('user_id', user.id)
+    .limit(1)
+    .maybeSingle()
+
+  if (!roleData?.school_id) return []
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
     .from('timetable_slots')
     .select('*')
+    .eq('school_id', roleData.school_id)
     .eq('class_id', classId)
     .order('day_of_week')
     .order('start_time')
@@ -75,7 +89,19 @@ export async function createTimetableSlot(
     return { success: false, error: 'L\'heure de fin doit être après l\'heure de début.' }
   }
 
-  const { data, error } = await supabase
+  const admin = createAdminClient()
+  const { data: clsRow } = await admin
+    .from('classes')
+    .select('id')
+    .eq('id', classId)
+    .eq('school_id', roleData.school_id)
+    .maybeSingle()
+
+  if (!clsRow) {
+    return { success: false, error: 'Classe introuvable dans votre établissement.' }
+  }
+
+  const { data, error } = await admin
     .from('timetable_slots')
     .insert({
       school_id: roleData.school_id,
@@ -142,7 +168,8 @@ export async function updateTimetableSlot(
   if (updates.room !== undefined) safeUpdate.room = updates.room?.trim() || null
   if (updates.color !== undefined) safeUpdate.color = updates.color
 
-  const { data, error } = await supabase
+  const admin = createAdminClient()
+  const { data, error } = await admin
     .from('timetable_slots')
     .update(safeUpdate)
     .eq('id', slotId)
@@ -186,7 +213,8 @@ export async function deleteTimetableSlot(slotId: string): Promise<ActionResult>
     return { success: false, error: err.message }
   }
 
-  const { error } = await supabase
+  const admin = createAdminClient()
+  const { error } = await admin
     .from('timetable_slots')
     .delete()
     .eq('id', slotId)

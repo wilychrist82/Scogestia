@@ -99,12 +99,12 @@ export default async function BulletinsPage() {
     ? await Promise.all([
       Promise.all(
         studentChunks.map((chunk) =>
-          supabase.from('primary_monthly_ranks').select('*').in('student_id', chunk),
+          serviceAdmin.from('primary_monthly_ranks').select('*').in('student_id', chunk),
         ),
       ),
       Promise.all(
         studentChunks.map((chunk) =>
-          supabase.from('primary_bulletin_info').select('*').in('student_id', chunk),
+          serviceAdmin.from('primary_bulletin_info').select('*').in('student_id', chunk),
         ),
       ),
     ])

@@ -8,9 +8,9 @@ import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import { createClient } from '@/lib/supabase/client'
 import { sortClasses } from '@/lib/classes'
-import { ShieldCheck, FileDown, GraduationCap, Printer, Send } from 'lucide-react'
+import { ShieldCheck, FileDown, GraduationCap, Loader2, Printer, Send } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { saveOrShareBlob, triggerPrintOrNotify } from '@/lib/mobile-file-share'
+import { isCapacitorNative, saveOrShareBlob, triggerPrintOrNotify } from '@/lib/mobile-file-share'
 import {
   getCoefficientForSubject,
   detectClassSeriesKey,
@@ -103,6 +103,7 @@ export function BulletinsManager({
   const [publishStatus, setPublishStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [isPrintingAllClass, setIsPrintingAllClass] = useState(false)
   const [isPublishingClass, setIsPublishingClass] = useState(false)
+  const [isDownloadingSinglePdf, setIsDownloadingSinglePdf] = useState(false)
   const [stampText, setStampText] = useState(schoolName.toUpperCase())
 
   useEffect(() => {
@@ -301,6 +302,10 @@ export function BulletinsManager({
   }, [student, selectedLevel, selectedTerm, primaryGrades, secondaryGrades, availableStudents.length, subjects, cls])
 
   const handlePrint = () => {
+    if (isCapacitorNative()) {
+      void handleDownloadSinglePDF()
+      return
+    }
     setIsPrintingAllClass(false)
     setTimeout(() => {
       triggerPrintOrNotify((msg) => toast(msg, { icon: '📱' }))
@@ -309,6 +314,10 @@ export function BulletinsManager({
 
   const handlePrintAllClass = () => {
     if (!selectedClass || availableStudents.length === 0) return
+    if (isCapacitorNative()) {
+      void handleGenerateClassPDF()
+      return
+    }
     setIsPrintingAllClass(true)
     setTimeout(() => {
       triggerPrintOrNotify((msg) => toast(msg, { icon: '📱' }))
@@ -405,10 +414,17 @@ export function BulletinsManager({
   const saveActiveStudentGrades = async () => {
     if (!selectedStudent) return
     if (selectedLevel === 'primaire' || selectedLevel === 'maternelle') {
+      const effectiveRanks: Record<number, string> = { ...localPrimRanks }
+      for (let m = 1; m <= 9; m++) {
+        if (!effectiveRanks[m] || effectiveRanks[m].trim() === '') {
+          const auto = computedPrimaryRanks[m]?.[selectedStudent]?.rankText
+          if (auto) effectiveRanks[m] = auto
+        }
+      }
       if (selectedClass && classTeacherOverrides[selectedClass] !== undefined) {
         await saveClassTitulaireByName(selectedClass, classTeacherOverrides[selectedClass])
       }
-      await saveBulletinPrimaryGrades(selectedStudent, localPrimGrades, localPrimRanks, {
+      await saveBulletinPrimaryGrades(selectedStudent, localPrimGrades, effectiveRanks, {
         ...localPrimInfo,
         extras: {
           ...localPrimExtras,
@@ -437,6 +453,38 @@ export function BulletinsManager({
     }
 
     return response
+  }
+
+  const handleDownloadSinglePDF = async () => {
+    if (!selectedStudent || isDownloadingSinglePdf) return
+    try {
+      setIsDownloadingSinglePdf(true)
+      await saveActiveStudentGrades()
+      const payload = buildBulletinPayload(selectedStudent)
+      if (!payload) return
+      const response = await callBulletinsApi([payload], 'download')
+      const blob = await response.blob()
+      const safeStu =
+        `${student?.last_name || ''}_${student?.first_name || ''}`
+          .trim()
+          .replace(/\s+/g, '_') || 'Eleve'
+      const fileName = `Bulletin_${safeStu}_${cls?.name || 'Classe'}.pdf`
+      const outcome = await saveOrShareBlob({
+        blob,
+        filename: fileName,
+        title: `Bulletin - ${student?.last_name || ''} ${student?.first_name || ''}`.trim(),
+      })
+      if (outcome === 'shared') {
+        toast.success('Bulletin PDF prêt à être partagé ou enregistré !')
+      } else if (outcome === 'downloaded') {
+        toast.success('Bulletin PDF téléchargé !')
+      }
+    } catch (err: any) {
+      console.error(err)
+      toast.error('Erreur génération PDF : ' + (err?.message || 'Impossible de générer le bulletin PDF'))
+    } finally {
+      setIsDownloadingSinglePdf(false)
+    }
   }
 
   const handlePublishPDF = async () => {
@@ -2247,12 +2295,25 @@ export function BulletinsManager({
                   {publishStatus === 'loading' ? 'Génération...' : publishStatus === 'success' ? '✔ Publié' : publishStatus === 'error' ? '✖ Erreur' : 'Publier vers Espace Parent'}
                 </button>
                 <button
+                  onClick={handleDownloadSinglePDF}
+                  disabled={!selectedStudent || isDownloadingSinglePdf}
+                  className="px-4 py-2 bg-[#004532] text-white rounded-lg hover:opacity-90 disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  title="Télécharger ou partager le bulletin en PDF"
+                >
+                  {isDownloadingSinglePdf ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <FileDown className="w-4 h-4" />
+                  )}
+                  <span>{isDownloadingSinglePdf ? 'Préparation PDF…' : 'Télécharger PDF'}</span>
+                </button>
+                <button
                   onClick={handlePrint}
-                  disabled={!selectedStudent}
+                  disabled={!selectedStudent || isDownloadingSinglePdf}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  Imprimer / PDF
+                  <span>Imprimer / PDF</span>
                 </button>
                 <button
                   onClick={selectedLevel === 'primaire' || selectedLevel === 'maternelle' ? handleSavePrimary : handleSaveSecondary}

@@ -34,6 +34,16 @@ export function hasNativeFilesystemShare(): boolean {
   return Boolean(cap.isPluginAvailable('Filesystem') && cap.isPluginAvailable('Share'))
 }
 
+/**
+ * Vérifie que le plugin natif @capacitor/browser (Chrome Custom Tabs) est disponible pour Google OAuth mobile (V1.2+).
+ */
+export function hasNativeBrowserOAuth(): boolean {
+  if (!isCapacitorNative()) return false
+  const cap = (window as unknown as CapacitorWindowLike).Capacitor
+  if (typeof cap?.isPluginAvailable !== 'function') return false
+  return Boolean(cap.isPluginAvailable('Browser'))
+}
+
 function isUserShareCancellation(err: unknown): boolean {
   if (!err) return false
   if (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') {

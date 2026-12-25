@@ -1,23 +1,68 @@
 'use client'
 
 import { useEffect } from 'react'
+import { createClient } from '@/lib/supabase/client'
 
 const ROOT_EXIT_PATHS = new Set([
   '/',
-  '/connexion',
   '/admin',
   '/enseignant',
   '/parent',
   '/super_admin',
 ])
 
+const AUTH_RETURN_TO_LANDING_PATHS = [
+  '/connexion',
+  '/inscription-ecole',
+  '/activer-parent',
+  '/activer-personnel',
+  '/mot-de-passe-oublie',
+]
+
 export const CLOSE_TOP_LAYER_EVENT = 'scogestia:close-top-layer'
+
+async function handleOAuthDeepLink(rawUrl: string): Promise<boolean> {
+  if (!rawUrl || !rawUrl.startsWith('com.scogestia.app://auth-callback')) {
+    return false
+  }
+
+  try {
+    const { Browser } = await import('@capacitor/browser')
+    await Browser.close().catch(() => {})
+  } catch {
+    // Ignorer si le plugin Browser n'est pas ouvert
+  }
+
+  const hashIndex = rawUrl.indexOf('#')
+  if (hashIndex === -1) return false
+
+  const params = new URLSearchParams(rawUrl.slice(hashIndex + 1))
+  const accessToken = params.get('access_token')
+  const refreshToken = params.get('refresh_token')
+  const rawNext = params.get('next') || '/'
+  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/'
+
+  if (!accessToken || !refreshToken) return false
+
+  const supabase = createClient()
+  const { error } = await supabase.auth.setSession({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  })
+
+  if (!error) {
+    window.location.replace(nextPath)
+    return true
+  }
+  return false
+}
 
 /**
  * Pont natif Capacitor :
  * - Intercepte le bouton Retour matériel Android pour fermer d'abord menus/modales,
- *   puis revenir dans l'historique ou minimiser proprement sur l'écran d'accueil.
- * - S'exécute sans erreur même sur un ancien APK n'incluant pas encore @capacitor/app.
+ *   revenir sur la landing page `/` depuis `/connexion` / `/inscription-ecole`,
+ *   ou minimiser proprement sur l'écran d'accueil.
+ * - Réceptionne le retour Google OAuth (`com.scogestia.app://auth-callback`) depuis Chrome Custom Tabs.
  */
 export function CapacitorMobileBridge() {
   useEffect(() => {
@@ -40,7 +85,17 @@ export function CapacitorMobileBridge() {
           return
         }
 
-        const listener = await App.addListener('backButton', ({ canGoBack }) => {
+        // Vérifier si l'app a été ouverte via un deep link Google OAuth
+        const launchUrl = await App.getLaunchUrl().catch(() => null)
+        if (launchUrl?.url) {
+          await handleOAuthDeepLink(launchUrl.url)
+        }
+
+        const urlOpenListener = await App.addListener('appUrlOpen', ({ url }) => {
+          void handleOAuthDeepLink(url)
+        })
+
+        const backListener = await App.addListener('backButton', ({ canGoBack }) => {
           // 1. Laisser d'abord les tiroirs/modales écouter cet évènement
           const closeEvent = new CustomEvent(CLOSE_TOP_LAYER_EVENT, {
             cancelable: true,
@@ -69,21 +124,32 @@ export function CapacitorMobileBridge() {
             return
           }
 
-          // 3. Revenir en arrière si on n'est pas sur un écran racine
+          // 3. Sur les pages d'authentification (/connexion, /inscription-ecole...), revenir vers la landing page `/`
           const currentPath = window.location.pathname
-          const isRootScreen = ROOT_EXIT_PATHS.has(currentPath)
+          const isAuthScreen = AUTH_RETURN_TO_LANDING_PATHS.some((p) => currentPath.startsWith(p))
+          if (isAuthScreen) {
+            if (canGoBack && window.history.length > 1) {
+              window.history.back()
+            } else {
+              window.location.href = '/'
+            }
+            return
+          }
 
+          // 4. Revenir en arrière si on n'est pas sur un écran racine
+          const isRootScreen = ROOT_EXIT_PATHS.has(currentPath)
           if (!isRootScreen && (canGoBack || window.history.length > 1)) {
             window.history.back()
             return
           }
 
-          // 4. Sur l'accueil du rôle, minimiser proprement l'application Android
+          // 5. Sur la landing page `/` ou l'accueil du rôle, minimiser proprement l'application Android
           void App.minimizeApp()
         })
 
         cleanup = () => {
-          void listener.remove()
+          void urlOpenListener.remove()
+          void backListener.remove()
         }
       } catch {
         // Ignorer silencieusement sur navigateur Web ou APK sans plugin App

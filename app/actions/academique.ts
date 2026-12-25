@@ -669,27 +669,51 @@ export async function saveBulletinPrimaryGrades(
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    if (!user) return { error: "Non authentifié" };
 
-    // Récupérer la classe de l'élève pour le barème officiel
-    const { data: stuData } = await supabase
+    const admin = createAdminClient();
+
+    // Vérifier strictement que l'élève appartient bien à l'établissement de l'utilisateur
+    const { data: stuData, error: stuErr } = await admin
       .from("students")
-      .select("class_id, classes:classes(name, level)")
+      .select("id, class_id, classes:classes(name, level)")
       .eq("id", studentId)
+      .eq("school_id", school_id)
       .maybeSingle();
+
+    if (stuErr || !stuData) {
+      return { error: "Élève introuvable dans cet établissement." };
+    }
+
+    const { data: roleRow } = await admin
+      .from("user_school_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("school_id", school_id)
+      .limit(1)
+      .maybeSingle();
+
+    if (roleRow?.role === "enseignant" && stuData.class_id) {
+      const assigned = await isTeacherAssignedToClass(admin, school_id, user.id, stuData.class_id);
+      if (!assigned) {
+        return { error: "Vous n'êtes pas affecté à la classe de cet élève." };
+      }
+    }
 
     const className = (stuData?.classes as any)?.name;
     const classLevel = (stuData?.classes as any)?.level;
 
-    const { data: subjectsData } = await supabase
+    const { data: subjectsData } = await admin
       .from("subjects")
       .select("id, name, cycle")
       .eq("school_id", school_id);
     const subjectsMap = new Map((subjectsData || []).map((s) => [s.id, s.name]));
 
-    const { data: existingStuGrades } = await supabase
+    const { data: existingStuGrades } = await admin
       .from("primary_grades")
       .select("subject_id, month_number, score, max_score")
-      .eq("student_id", studentId);
+      .eq("student_id", studentId)
+      .eq("school_id", school_id);
 
     const academicYear = getDynamicAcademicYear();
     const gradesToUpsert: any[] = [];
@@ -718,7 +742,7 @@ export async function saveBulletinPrimaryGrades(
       if (existingSub) {
         virtualSubjectResolution.set(subjectId, existingSub.id);
       } else {
-        const { data: createdSub, error: subCreateErr } = await supabase
+        const { data: createdSub, error: subCreateErr } = await admin
           .from("subjects")
           .insert({
             school_id,
@@ -789,7 +813,7 @@ export async function saveBulletinPrimaryGrades(
     }
 
     if (gradesToUpsert.length > 0) {
-      const { error: upsertErr } = await supabase
+      const { error: upsertErr } = await admin
         .from("primary_grades")
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, month_number, academic_year",
@@ -801,7 +825,7 @@ export async function saveBulletinPrimaryGrades(
 
     if (gradesToDelete.length > 0) {
       for (const del of gradesToDelete) {
-        await supabase
+        await admin
           .from("primary_grades")
           .delete()
           .eq("school_id", school_id)
@@ -821,7 +845,7 @@ export async function saveBulletinPrimaryGrades(
       .filter((r) => r.rank_text.trim() !== "");
 
     if (ranksToUpsert.length > 0) {
-      const { error: ranksErr } = await supabase
+      const { error: ranksErr } = await admin
         .from("primary_monthly_ranks")
         .upsert(ranksToUpsert, { onConflict: "student_id, month_number" });
       if (ranksErr) {
@@ -851,7 +875,7 @@ export async function saveBulletinPrimaryGrades(
         decision: info.decision,
         extras: info.extras,
       });
-      const { error: infoErr } = await supabase.from("primary_bulletin_info").upsert(
+      const { error: infoErr } = await admin.from("primary_bulletin_info").upsert(
         {
           student_id: studentId,
           appreciation: serialized.appreciation,
@@ -860,7 +884,9 @@ export async function saveBulletinPrimaryGrades(
         },
         { onConflict: "student_id" },
       );
-      if (infoErr) throw infoErr;
+      if (infoErr) {
+        return { error: `Erreur d'enregistrement des observations : ${infoErr.message}` };
+      }
     }
 
     revalidatePath("/admin/academique/bulletins");
@@ -882,6 +908,35 @@ export async function saveBulletinSecondaryGrades(
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    if (!user) return { error: "Non authentifié" };
+
+    const admin = createAdminClient();
+
+    const { data: stuData, error: stuErr } = await admin
+      .from("students")
+      .select("id, class_id")
+      .eq("id", studentId)
+      .eq("school_id", school_id)
+      .maybeSingle();
+
+    if (stuErr || !stuData) {
+      return { error: "Élève introuvable dans cet établissement." };
+    }
+
+    const { data: roleRow } = await admin
+      .from("user_school_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("school_id", school_id)
+      .limit(1)
+      .maybeSingle();
+
+    if (roleRow?.role === "enseignant" && stuData.class_id) {
+      const assigned = await isTeacherAssignedToClass(admin, school_id, user.id, stuData.class_id);
+      if (!assigned) {
+        return { error: "Vous n'êtes pas affecté à la classe de cet élève." };
+      }
+    }
 
     const gradesToUpsert = [];
     for (const [subjectId, scores] of Object.entries(grades)) {
@@ -904,7 +959,7 @@ export async function saveBulletinSecondaryGrades(
     }
 
     if (gradesToUpsert.length > 0) {
-      const { error: upsertErr } = await supabase
+      const { error: upsertErr } = await admin
         .from("secondary_grades")
         .upsert(gradesToUpsert, {
           onConflict: "student_id, subject_id, term, academic_year",

@@ -3,21 +3,32 @@
 import { useActionState, useEffect, useState } from 'react'
 import { registerSchool } from '@/app/actions/auth'
 import Link from 'next/link'
-import { Mail, Lock, Eye, EyeOff, ShieldCheck, Building, User, MapPin } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, ShieldCheck, Building, User, MapPin, ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { isCapacitorNative } from '@/lib/mobile-file-share'
+import { hasNativeBrowserOAuth, isCapacitorNative } from '@/lib/mobile-file-share'
 
 export default function RegisterPage() {
   const [state, formAction, isPending] = useActionState(registerSchool, null);
   const [showPassword, setShowPassword] = useState(false);
-  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [canUseGoogleAuth, setCanUseGoogleAuth] = useState(true);
   const supabase = createClient();
 
   useEffect(() => {
-    setIsNativeApp(isCapacitorNative());
+    const native = isCapacitorNative();
+    setCanUseGoogleAuth(!native || hasNativeBrowserOAuth());
   }, []);
 
   const handleGoogleSignIn = async () => {
+    if (isCapacitorNative() && hasNativeBrowserOAuth()) {
+      try {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: `${window.location.origin}/api/auth/mobile-google` });
+      } catch {
+        // Ignorer si fermé par l'utilisateur
+      }
+      return;
+    }
+
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -63,15 +74,24 @@ export default function RegisterPage() {
       </div>
 
       {/* Colonne de droite - Formulaire */}
-      <div className="w-full lg:w-7/12 flex flex-col justify-between p-6 sm:p-12 relative bg-slate-50 overflow-y-auto">
-        
-        {/* Logo sur mobile uniquement */}
-        <div className="flex justify-center mb-8 mt-2 lg:hidden shrink-0">
-          <Link href="/">
-             <div className="flex items-center gap-2">
-               <img alt="Scogestia Logo" src="/logo.png" className="h-10 object-contain" />
-               <span className="text-xl font-bold text-slate-800">Scogestia</span>
-             </div>
+      <div
+        className="w-full lg:w-7/12 flex flex-col justify-between p-6 sm:p-12 relative bg-slate-50 overflow-y-auto"
+        style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+      >
+        {/* Barre supérieure : Bouton Retour vers Landing Page + Logo sur mobile */}
+        <div className="flex items-center justify-between mb-6 shrink-0">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 shadow-2xs transition-all hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Retour</span>
+          </Link>
+          <Link href="/" className="lg:hidden">
+            <div className="flex items-center gap-2">
+              <img alt="Scogestia Logo" src="/logo.png" className="h-8 object-contain" />
+              <span className="text-lg font-bold text-slate-800">Scogestia</span>
+            </div>
           </Link>
         </div>
 
@@ -273,7 +293,7 @@ export default function RegisterPage() {
                  </span>
               )}
             </button>
-            {!isNativeApp && (
+            {canUseGoogleAuth && (
               <>
                 <div className="relative my-6">
                   <div className="absolute inset-0 flex items-center">
